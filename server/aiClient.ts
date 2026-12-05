@@ -178,7 +178,7 @@ export async function runStructuredJsonCompletion(
             ]
           : params.prompt;
         const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const tid = ac ? setTimeout(() => ac.abort(), 32_000) : null;
+        const tid = ac ? setTimeout(() => ac.abort(), 52_000) : null;
         let res: Response;
         try {
           res = await fetch(`${base}/chat/completions`, {
@@ -226,7 +226,7 @@ export async function runStructuredJsonCompletion(
             ]
           : params.prompt;
         const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const tid = ac ? setTimeout(() => ac.abort(), 32_000) : null;
+        const tid = ac ? setTimeout(() => ac.abort(), 52_000) : null;
         let res: Response;
         try {
           res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {

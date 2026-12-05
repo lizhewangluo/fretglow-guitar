@@ -54,9 +54,16 @@ export async function generateBoardLesson(payload: {
   mimeType?: string;
   preferredStyle?: BoardStyle;
   creatorName?: string;
-}): Promise<{ ok: boolean; id?: string; shareUrl?: string; lesson?: BoardLesson; error?: string }> {
+}): Promise<{
+  ok: boolean;
+  id?: string;
+  shareUrl?: string;
+  usedBespokeHtml?: boolean;
+  lesson?: BoardLesson;
+  error?: string;
+}> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? window.setTimeout(() => controller.abort(), 85_000) : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 95_000) : null;
   try {
     const res = await fetch(`${getApiBase()}/api/board-lesson`, {
       method: 'POST',
@@ -73,6 +80,7 @@ export async function generateBoardLesson(payload: {
       ok?: boolean;
       id?: string;
       shareUrl?: string;
+      usedBespokeHtml?: boolean;
       lesson?: BoardLesson;
       error?: string;
     };
@@ -80,6 +88,7 @@ export async function generateBoardLesson(payload: {
       ok: Boolean(res.ok && data.ok && data.lesson),
       id: data.id,
       shareUrl: data.shareUrl,
+      usedBespokeHtml: data.usedBespokeHtml,
       lesson: data.lesson,
       error: data.error,
     };
