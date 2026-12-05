@@ -14,13 +14,17 @@ import {
   Music2,
   Wand2,
   MapPin,
+  ListChecks,
+  Play,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { compressPhotoForOcr, PUBLIC_WEB_BASE } from '../services/apiBase';
 import {
+  extractProblemsFromPhoto,
   fetchRecentBoardLessons,
   fetchSharedBoardLesson,
   generateBoardLesson,
+  type ExtractedProblemItem,
 } from '../services/boardLessonApi';
 import { DEMO_BOARD_LESSONS } from '../data/boardLessonDemos';
 import { BoardLessonPlayer } from '../components/BoardLessonPlayer';
@@ -37,7 +41,13 @@ export const BoardStudioPage: React.FC = () => {
   const [promptText, setPromptText] = useState('');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
+  const [photoSizeKB, setPhotoSizeKB] = useState<number>(0);
   const [generating, setGenerating] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [extractedList, setExtractedList] = useState<ExtractedProblemItem[]>([]);
+  const [batchLessons, setBatchLessons] = useState<Record<number, { lesson: BoardLesson; shareUrl: string; id?: string }>>({});
+  const [activeGeneratingIdx, setActiveGeneratingIdx] = useState<number | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [activeLesson, setActiveLesson] = useState<BoardLesson>(DEMO_BOARD_LESSONS[0]);
@@ -126,14 +136,78 @@ export const BoardStudioPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     setErrorMsg(null);
+    setExtractedList([]);
+    setBatchLessons({});
     try {
-      const compressed = await compressPhotoForOcr(file, 1400, 0.84);
+      const compressed = await compressPhotoForOcr(file, 1080, 0.72, 180_000);
       setPhotoPreview(compressed.dataUrl);
       setPhotoMime(compressed.mimeType);
+      setPhotoSizeKB(compressed.sizeKB);
     } catch {
       setErrorMsg('读取照片失败，请重新拍照或选择图片');
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleExtractWorksheet = async () => {
+    if (!photoPreview || extracting || generating) return;
+    setExtracting(true);
+    setErrorMsg(null);
+    const res = await extractProblemsFromPhoto({
+      mode,
+      imageBase64: photoPreview,
+      mimeType: photoMime,
+      hintText: promptText.trim() || undefined,
+    });
+    setExtracting(false);
+    if (res.ok && res.questions && res.questions.length > 0) {
+      setExtractedList(res.questions);
+      setBatchLessons({});
+    } else {
+      setErrorMsg(res.error || '整页拆题失败，请重试');
+    }
+  };
+
+  const handleGenerateOneExtracted = async (item: ExtractedProblemItem): Promise<boolean> => {
+    const cached = batchLessons[item.index];
+    if (cached) {
+      setActiveLesson(cached.lesson);
+      setShareUrl(cached.shareUrl);
+      window.setTimeout(() => playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      return true;
+    }
+    setActiveGeneratingIdx(item.index);
+    setErrorMsg(null);
+    const res = await generateBoardLesson({
+      mode,
+      promptText: `【${item.label} · ${item.subject}】${item.text}`,
+      imageBase64: item.hasFigure && photoPreview ? photoPreview : undefined,
+      mimeType: item.hasFigure ? photoMime : undefined,
+      preferredStyle,
+      creatorName: user.loggedIn ? user.displayName : '佳茵琴友',
+    });
+    setActiveGeneratingIdx(null);
+    if (res.ok && res.lesson) {
+      const url = res.shareUrl || (res.id ? `${PUBLIC_WEB_BASE}/lesson/${res.id}` : '');
+      setBatchLessons((prev) => ({ ...prev, [item.index]: { lesson: res.lesson!, shareUrl: url, id: res.id } }));
+      setActiveLesson(res.lesson);
+      setShareUrl(url);
+      void fetchRecentBoardLessons().then(setRecentItems);
+      window.setTimeout(() => playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+      return true;
+    }
+    setErrorMsg(res.error || `${item.label} 生成失败，请重试`);
+    return false;
+  };
+
+  const handleGenerateAllExtracted = async () => {
+    if (batchRunning || extractedList.length === 0) return;
+    setBatchRunning(true);
+    for (const item of extractedList) {
+      if (batchLessons[item.index]) continue;
+      await handleGenerateOneExtracted(item);
+    }
+    setBatchRunning(false);
   };
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -247,16 +321,94 @@ export const BoardStudioPage: React.FC = () => {
         </div>
 
         {photoPreview && (
-          <div className="relative rounded-[12px] overflow-hidden border border-[var(--border-subtle)] bg-black/5">
-            <img src={photoPreview} alt="待讲解题目照片" className="w-full max-h-52 object-contain" />
-            <button
-              type="button"
-              onClick={() => setPhotoPreview(null)}
-              className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white inline-flex items-center justify-center"
-              aria-label="移除照片"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <div className="space-y-2">
+            <div className="relative rounded-[12px] overflow-hidden border border-[var(--border-subtle)] bg-black/5">
+              <img src={photoPreview} alt="待讲解题目照片" className="w-full max-h-52 object-contain" />
+              <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
+                已极速压缩至 {photoSizeKB} KB
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhotoPreview(null);
+                  setPhotoSizeKB(0);
+                  setExtractedList([]);
+                  setBatchLessons({});
+                }}
+                className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white inline-flex items-center justify-center"
+                aria-label="移除照片"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[var(--bg-muted)] px-3 py-2">
+              <span className="text-[11.5px] text-[var(--text-secondary)]">
+                拍了一整页多道题？先 4 秒拆出全部题目，再点哪道讲哪道！
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleExtractWorksheet()}
+                disabled={extracting || generating}
+                className="h-8 px-3 rounded-full bg-[#007AFF] text-white text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 active:opacity-80 disabled:opacity-60"
+              >
+                {extracting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ListChecks className="w-3.5 h-3.5" />}
+                {extracting ? '正在拆题…' : '整页拆多题'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Extracted Multi-Problem Playlist */}
+        {extractedList.length > 0 && (
+          <div className="rounded-[12px] border border-[#007AFF]/30 bg-[#007AFF]/5 p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-bold text-[#007AFF]">
+                本页已识别 {extractedList.length} 道题（点击任意一题 7 秒出板书讲解）
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleGenerateAllExtracted()}
+                disabled={batchRunning || activeGeneratingIdx !== null}
+                className="h-7 px-2.5 rounded-full bg-[var(--accent)] text-white text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-55 shrink-0"
+              >
+                {batchRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                {batchRunning ? '依次生成中…' : '一键全部生成'}
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {extractedList.map((item) => {
+                const done = Boolean(batchLessons[item.index]);
+                const busy = activeGeneratingIdx === item.index;
+                return (
+                  <div
+                    key={item.index}
+                    className="rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] px-3 py-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[12.5px] font-bold text-[var(--text-primary)] truncate">
+                        {item.label} · {item.title}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-snug mt-0.5">
+                        {item.text}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleGenerateOneExtracted(item)}
+                      disabled={busy || (activeGeneratingIdx !== null && !done)}
+                      className={`h-8 px-3 rounded-full text-[11.5px] font-semibold shrink-0 inline-flex items-center gap-1 ${
+                        done
+                          ? 'bg-[#34C759]/15 text-[#34C759]'
+                          : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      } disabled:opacity-50`}
+                    >
+                      {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                      {busy ? '生成中…' : done ? '✓ 点看视频' : '讲这道'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

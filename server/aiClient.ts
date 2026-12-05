@@ -177,21 +177,29 @@ export async function runStructuredJsonCompletion(
               },
             ]
           : params.prompt;
-        const res = await fetch(`${base}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${env.OPENAI_API_KEY}`,
-          },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: 'system', content: params.systemInstruction },
-              { role: 'user', content: userContent },
-            ],
-            response_format: { type: 'json_object' },
-          }),
-        });
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ac ? setTimeout(() => ac.abort(), 32_000) : null;
+        let res: Response;
+        try {
+          res = await fetch(`${base}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+            },
+            body: JSON.stringify({
+              model,
+              messages: [
+                { role: 'system', content: params.systemInstruction },
+                { role: 'user', content: userContent },
+              ],
+              response_format: { type: 'json_object' },
+            }),
+            signal: ac?.signal,
+          });
+        } finally {
+          if (tid !== null) clearTimeout(tid);
+        }
         if (res.ok) {
           const data = (await res.json()) as {
             choices?: { message?: { content?: string } }[];
@@ -217,22 +225,30 @@ export async function runStructuredJsonCompletion(
               { type: 'image', data: params.cleanBase64, mime_type: params.mimeType },
             ]
           : params.prompt;
-        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': env.GEMINI_API_KEY,
-          },
-          body: JSON.stringify({
-            model,
-            system_instruction: params.systemInstruction,
-            input: inputPayload,
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
+        const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ac ? setTimeout(() => ac.abort(), 32_000) : null;
+        let res: Response;
+        try {
+          res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': env.GEMINI_API_KEY,
             },
-          }),
-        });
+            body: JSON.stringify({
+              model,
+              system_instruction: params.systemInstruction,
+              input: inputPayload,
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+              },
+            }),
+            signal: ac?.signal,
+          });
+        } finally {
+          if (tid !== null) clearTimeout(tid);
+        }
         if (res.ok) {
           const data = (await res.json()) as InteractionResponse;
           const text = extractInteractionText(data)

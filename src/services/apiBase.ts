@@ -67,10 +67,15 @@ export function describeApiTarget(): string {
 }
 
 /**
- * Compresses large mobile camera photos (iPhone 12-48MP) down to <=1400px JPEG
- * so Gemini Vision OCR uploads in <1s even on 4G/5G without hitting payload limits.
+ * Adaptively compresses mobile camera photos (iPhone 12-48MP) so uploads finish in 2-4s
+ * even on slow cross-border mobile links while keeping printed/handwritten text sharp for OCR.
  */
-export async function compressPhotoForOcr(file: File, maxDim = 1400, quality = 0.82): Promise<{ dataUrl: string; mimeType: string }> {
+export async function compressPhotoForOcr(
+  file: File,
+  maxDim = 1080,
+  quality = 0.72,
+  maxChars = 190_000
+): Promise<{ dataUrl: string; mimeType: string; sizeKB: number }> {
   const rawDataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ''));
@@ -86,18 +91,28 @@ export async function compressPhotoForOcr(file: File, maxDim = 1400, quality = 0
       el.src = rawDataUrl;
     });
 
-    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-    const w = Math.max(1, Math.round(img.width * scale));
-    const h = Math.max(1, Math.round(img.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return { dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg' };
-    ctx.drawImage(img, 0, 0, w, h);
-    const jpegUrl = canvas.toDataURL('image/jpeg', quality);
-    return { dataUrl: jpegUrl, mimeType: 'image/jpeg' };
+    const render = (dim: number, q: number): string => {
+      const scale = Math.min(1, dim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return rawDataUrl;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL('image/jpeg', q);
+    };
+
+    let jpegUrl = render(maxDim, quality);
+    if (jpegUrl.length > maxChars) jpegUrl = render(Math.min(maxDim, 920), 0.62);
+    if (jpegUrl.length > maxChars) jpegUrl = render(Math.min(maxDim, 780), 0.54);
+    const sizeKB = Math.max(1, Math.round((jpegUrl.length * 0.75) / 1024));
+    return { dataUrl: jpegUrl, mimeType: 'image/jpeg', sizeKB };
   } catch {
-    return { dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg' };
+    const sizeKB = Math.max(1, Math.round((rawDataUrl.length * 0.75) / 1024));
+    return { dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg', sizeKB };
   }
 }

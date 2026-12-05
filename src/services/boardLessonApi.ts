@@ -1,6 +1,52 @@
 import { getApiBase } from './apiBase';
 import type { BoardLesson, BoardLessonSummary, BoardMode, BoardStyle } from '../types/boardLesson';
 
+export interface ExtractedProblemItem {
+  index: number;
+  label: string;
+  subject: string;
+  title: string;
+  text: string;
+  hasFigure?: boolean;
+}
+
+export async function extractProblemsFromPhoto(payload: {
+  mode: BoardMode;
+  imageBase64: string;
+  mimeType?: string;
+  hintText?: string;
+}): Promise<{ ok: boolean; questions?: ExtractedProblemItem[]; error?: string }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 75_000) : null;
+  try {
+    const res = await fetch(`${getApiBase()}/api/board-extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller?.signal,
+    });
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+      return { ok: false, error: '当前页面未挂载云端拆题接口' };
+    }
+    const data = JSON.parse(trimmed) as { ok?: boolean; questions?: ExtractedProblemItem[]; error?: string };
+    return {
+      ok: Boolean(res.ok && data.ok && Array.isArray(data.questions) && data.questions.length > 0),
+      questions: data.questions || [],
+      error: data.error,
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      error: isAbort ? '整页图片上传/识题超时，请靠近拍摄或分半页再试' : '网络连接失败，请稍后重试',
+    };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
 export async function generateBoardLesson(payload: {
   mode: BoardMode;
   promptText?: string;
@@ -10,7 +56,7 @@ export async function generateBoardLesson(payload: {
   creatorName?: string;
 }): Promise<{ ok: boolean; id?: string; shareUrl?: string; lesson?: BoardLesson; error?: string }> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? window.setTimeout(() => controller.abort(), 50_000) : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 85_000) : null;
   try {
     const res = await fetch(`${getApiBase()}/api/board-lesson`, {
       method: 'POST',
