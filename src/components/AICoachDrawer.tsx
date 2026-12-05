@@ -244,6 +244,20 @@ export const AICoachDrawer: React.FC = () => {
           </button>
         </div>
 
+        {/* Quick jump to AI Dynamic Board Lesson Studio */}
+        <div className="px-4 py-2 bg-[var(--accent-soft)]/70 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11.5px]">
+          <span className="font-semibold text-[var(--text-primary)] truncate">
+            🎬 拍照生成语音板书动画（吉他识谱 + 数理化作业）
+          </span>
+          <Link
+            to="/studio"
+            onClick={closeCoach}
+            className="font-bold text-[var(--accent)] shrink-0 underline"
+          >
+            打开讲题室
+          </Link>
+        </div>
+
         {/* Personalized Data Hint */}
         {!user.loggedIn && (
           <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-[11px] font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between">

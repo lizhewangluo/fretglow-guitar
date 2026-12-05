@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './services/appState';
 import { AppShell } from './components/AppShell';
@@ -26,6 +26,8 @@ import { AuthPage } from './pages/AuthPage';
 import { TeacherAdminPage } from './pages/TeacherAdminPage';
 import { DownloadPage } from './pages/DownloadPage';
 
+const BoardStudioPage = lazy(() => import('./pages/BoardStudioPage'));
+
 export const App: React.FC = () => {
   return (
     <AppProvider>
@@ -52,6 +54,22 @@ export const App: React.FC = () => {
             <Route path="/teacher" element={<TeacherAdminPage />} />
             <Route path="/download" element={<DownloadPage />} />
             <Route path="/dl" element={<Navigate to="/download" replace />} />
+            <Route
+              path="/studio"
+              element={
+                <Suspense fallback={<div className="p-8 text-center text-[13px] text-[var(--text-muted)]">正在加载 AI 板书讲题室…</div>}>
+                  <BoardStudioPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/lesson/:id"
+              element={
+                <Suspense fallback={<div className="p-8 text-center text-[13px] text-[var(--text-muted)]">正在加载动态板书讲解…</div>}>
+                  <BoardStudioPage />
+                </Suspense>
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>

@@ -1,0 +1,94 @@
+import { getApiBase } from './apiBase';
+import type { BoardLesson, BoardLessonSummary, BoardMode, BoardStyle } from '../types/boardLesson';
+
+export async function generateBoardLesson(payload: {
+  mode: BoardMode;
+  promptText?: string;
+  imageBase64?: string;
+  mimeType?: string;
+  preferredStyle?: BoardStyle;
+  creatorName?: string;
+}): Promise<{ ok: boolean; id?: string; shareUrl?: string; lesson?: BoardLesson; error?: string }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 50_000) : null;
+  try {
+    const res = await fetch(`${getApiBase()}/api/board-lesson`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller?.signal,
+    });
+    const text = await res.text();
+    const trimmed = text.trim();
+    if (trimmed.startsWith('<!doctype') || trimmed.startsWith('<html')) {
+      return { ok: false, error: '当前页面未挂载云端讲题接口，请通过 https://app.031988.xyz 访问' };
+    }
+    const data = JSON.parse(trimmed) as {
+      ok?: boolean;
+      id?: string;
+      shareUrl?: string;
+      lesson?: BoardLesson;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok && data.lesson),
+      id: data.id,
+      shareUrl: data.shareUrl,
+      lesson: data.lesson,
+      error: data.error,
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError';
+    return {
+      ok: false,
+      error: isAbort ? 'AI 推演耗时较长导致超时，请重试或精简题目图片' : '网络连接失败，请稍后重试',
+    };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+export async function fetchSharedBoardLesson(
+  id: string
+): Promise<{ ok: boolean; lesson?: BoardLesson; shareUrl?: string; error?: string }> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 14_000) : null;
+  try {
+    const res = await fetch(`${getApiBase()}/api/board-lesson?id=${encodeURIComponent(id)}`, {
+      signal: controller?.signal,
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      lesson?: BoardLesson;
+      shareUrl?: string;
+      error?: string;
+    };
+    return {
+      ok: Boolean(res.ok && data.ok && data.lesson),
+      lesson: data.lesson,
+      shareUrl: data.shareUrl,
+      error: data.error,
+    };
+  } catch {
+    return { ok: false, error: '加载云端微课失败' };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+export async function fetchRecentBoardLessons(): Promise<BoardLessonSummary[]> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 10_000) : null;
+  try {
+    const res = await fetch(`${getApiBase()}/api/board-lesson?recent=1`, {
+      signal: controller?.signal,
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { ok?: boolean; items?: BoardLessonSummary[] };
+    return data.ok && Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return [];
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}

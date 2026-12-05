@@ -146,6 +146,112 @@ export async function runTextCompletion(
   return { ok: false, error: lastErr };
 }
 
+export async function runStructuredJsonCompletion(
+  env: AiEnv,
+  params: {
+    systemInstruction: string;
+    prompt: string;
+    cleanBase64?: string;
+    mimeType?: string;
+  }
+): Promise<{ ok: true; rawJson: string; provider: 'gemini' | 'openai'; model: string } | { ok: false; error: string }> {
+  const order = getProviderOrder(env);
+  if (order.length === 0) return { ok: false, error: 'NO_PROVIDER_CONFIGURED' };
+
+  let lastErr = 'UNKNOWN_ERROR';
+  const hasImage = Boolean(params.cleanBase64 && params.mimeType);
+
+  for (const provider of order) {
+    if (provider === 'openai' && env.OPENAI_API_KEY && env.OPENAI_BASE_URL) {
+      const base = normalizeOpenAiBase(env.OPENAI_BASE_URL);
+      const model = hasImage
+        ? env.OPENAI_OCR_MODEL || env.OPENAI_MODEL || 'deepseek-v4.1-flash'
+        : env.OPENAI_MODEL || 'deepseek-v4.1-flash';
+      try {
+        const userContent = hasImage
+          ? [
+              { type: 'text', text: params.prompt },
+              {
+                type: 'image_url',
+                image_url: { url: `data:${params.mimeType};base64,${params.cleanBase64}` },
+              },
+            ]
+          : params.prompt;
+        const res = await fetch(`${base}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: params.systemInstruction },
+              { role: 'user', content: userContent },
+            ],
+            response_format: { type: 'json_object' },
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            choices?: { message?: { content?: string } }[];
+          };
+          const text = (data.choices?.[0]?.message?.content || '')
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/```\s*$/i, '')
+            .trim();
+          if (text) return { ok: true, rawJson: text, provider: 'openai', model };
+          lastErr = 'OPENAI_JSON_EMPTY';
+        } else {
+          lastErr = `OPENAI_JSON_HTTP_${res.status}`;
+        }
+      } catch (err) {
+        lastErr = `OPENAI_JSON_ERR_${String(err).slice(0, 80)}`;
+      }
+    } else if (provider === 'gemini' && env.GEMINI_API_KEY) {
+      const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+      try {
+        const inputPayload = hasImage
+          ? [
+              { type: 'text', text: params.prompt },
+              { type: 'image', data: params.cleanBase64, mime_type: params.mimeType },
+            ]
+          : params.prompt;
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': env.GEMINI_API_KEY,
+          },
+          body: JSON.stringify({
+            model,
+            system_instruction: params.systemInstruction,
+            input: inputPayload,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+            },
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as InteractionResponse;
+          const text = extractInteractionText(data)
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/```\s*$/i, '')
+            .trim();
+          if (text) return { ok: true, rawJson: text, provider: 'gemini', model };
+          lastErr = 'GEMINI_JSON_EMPTY';
+        } else {
+          lastErr = `GEMINI_JSON_HTTP_${res.status}`;
+        }
+      } catch (err) {
+        lastErr = `GEMINI_JSON_ERR_${String(err).slice(0, 80)}`;
+      }
+    }
+  }
+  return { ok: false, error: lastErr };
+}
+
 export async function runVisionJsonCompletion(
   env: AiEnv,
   params: {

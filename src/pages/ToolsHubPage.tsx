@@ -10,6 +10,7 @@ import {
   Compass,
   GraduationCap,
   Ruler,
+  Wand2,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { ALL_CHORDS } from '../data/chords';
@@ -33,6 +34,23 @@ export const ToolsHubPage: React.FC = () => {
   const { lang, t, stats } = useApp();
 
   const sections: { headerZh: string; headerEn: string; items: ToolDef[] }[] = [
+    {
+      headerZh: 'AI 动效微课与助学（双模式）',
+      headerEn: 'AI VIDEO BOARD STUDIO',
+      items: [
+        {
+          to: '/studio',
+          icon: Wand2,
+          bg: 'linear-gradient(135deg, #FA2D48 0%, #5856D6 100%)',
+          titleZh: 'AI 动态板书讲题室',
+          titleEn: 'AI Dynamic Board Studio',
+          subZh: '拍照出语音板书动画 · 吉他乐理/识谱 + 小初高数理化作业',
+          subEn: 'Photo-to-narrated board lessons for guitar & STEM homework',
+          valueZh: '新上线',
+          valueEn: 'NEW',
+        },
+      ],
+    },
     {
       headerZh: '调音与听诊',
       headerEn: 'TUNING & DIAGNOSTICS',
