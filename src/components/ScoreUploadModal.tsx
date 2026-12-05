@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles, Camera, FileAudio } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
+import { compressPhotoForOcr, getApiBase } from '../services/apiBase';
 import { IosSegmentedControl, IosSheetGrabber } from './IosPrimitives';
 
 const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[A-G][#b]?)?)\b/g;
@@ -73,20 +74,15 @@ export const ScoreUploadModal: React.FC = () => {
     setParsing(true);
     setFileStatus(null);
     try {
-      // Read uploaded sheet photo as base64 and send to real /api/ocr-score (Gemini 3.8 Flash Vision)
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('读取图片失败'));
-        reader.readAsDataURL(file);
-      });
-      const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+      // Compress large iPhone/Android photos down to <=1400px JPEG before sending to Gemini 3.8 Flash Vision OCR
+      const { dataUrl, mimeType } = await compressPhotoForOcr(file);
+      const apiBase = getApiBase();
       const res = await fetch(`${apiBase}/api/ocr-score`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           imageBase64: dataUrl,
-          mimeType: file.type || 'image/jpeg',
+          mimeType,
           hintTitle: inferredTitle,
         }),
       });

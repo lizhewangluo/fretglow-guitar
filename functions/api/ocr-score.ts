@@ -15,12 +15,44 @@ interface OcrRequestBody {
   hintTitle?: string;
 }
 
+interface InteractionResponse {
+  output_text?: string;
+  outputs?: { type?: string; text?: string }[];
+  steps?: {
+    type?: string;
+    content?: { type?: string; text?: string }[];
+  }[];
+}
+
+function extractInteractionText(data: InteractionResponse): string {
+  if (typeof data.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+  if (Array.isArray(data.steps)) {
+    for (let i = data.steps.length - 1; i >= 0; i--) {
+      const step = data.steps[i];
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        const hit = step.content.find((c) => typeof c?.text === 'string' && c.text.trim());
+        if (hit?.text) return hit.text.trim();
+      }
+    }
+  }
+  if (Array.isArray(data.outputs)) {
+    const hit = data.outputs.find((o) => typeof o?.text === 'string' && o.text.trim());
+    if (hit?.text) return hit.text.trim();
+  }
+  return '';
+}
+
+const CORS_HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const started = Date.now();
-  const corsHeaders = {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-  };
 
   try {
     const apiKey = context.env.GEMINI_API_KEY;
@@ -31,17 +63,27 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
           fallback: true,
           error: '云端暂未配置 GEMINI_API_KEY 密钥，请先在 Cloudflare Pages 环境变量中设置后再启用云端拍照识谱。',
         }),
-        { status: 503, headers: corsHeaders }
+        { status: 503, headers: CORS_HEADERS }
       );
     }
 
     const body = (await context.request.json()) as OcrRequestBody;
     if (!body.imageBase64) {
-      return new Response(JSON.stringify({ ok: false, error: '缺少图片数据' }), { status: 400, headers: corsHeaders });
+      return new Response(JSON.stringify({ ok: false, error: '缺少图片数据' }), {
+        status: 400,
+        headers: CORS_HEADERS,
+      });
+    }
+
+    const cleanBase64 = body.imageBase64.replace(/^data:[^;]+;base64,/, '');
+    if (cleanBase64.length > 8_000_000) {
+      return new Response(JSON.stringify({ ok: false, error: '图片体积过大，请重新拍摄或裁切后上传' }), {
+        status: 413,
+        headers: CORS_HEADERS,
+      });
     }
 
     const model = context.env.GEMINI_MODEL || 'gemini-3.8-flash';
-    const cleanBase64 = body.imageBase64.replace(/^data:[^;]+;base64,/, '');
     const mimeType = body.mimeType || 'image/jpeg';
 
     const payload = {
@@ -96,15 +138,13 @@ Return strict JSON only.`,
       console.error(JSON.stringify({ event: 'ocr_upstream_error', status: res.status, ms: Date.now() - started }));
       return new Response(
         JSON.stringify({ ok: false, error: `上游视觉服务返回 ${res.status}`, detail: errText.slice(0, 240) }),
-        { status: 502, headers: corsHeaders }
+        { status: 502, headers: CORS_HEADERS }
       );
     }
 
-    const data = (await res.json()) as {
-      outputs?: { type?: string; text?: string }[];
-    };
-    const rawJsonText = data.outputs?.find((o) => typeof o.text === 'string')?.text ?? '{}';
-    const parsed = JSON.parse(rawJsonText);
+    const data = (await res.json()) as InteractionResponse;
+    const rawText = extractInteractionText(data).replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+    const parsed = JSON.parse(rawText || '{}');
 
     console.log(
       JSON.stringify({
@@ -115,12 +155,12 @@ Return strict JSON only.`,
       })
     );
 
-    return new Response(JSON.stringify({ ok: true, result: parsed }), { status: 200, headers: corsHeaders });
+    return new Response(JSON.stringify({ ok: true, result: parsed }), { status: 200, headers: CORS_HEADERS });
   } catch (err) {
     console.error(JSON.stringify({ event: 'ocr_exception', error: String(err), ms: Date.now() - started }));
     return new Response(JSON.stringify({ ok: false, error: '识谱解析异常，请检查图片清晰度后重试' }), {
       status: 500,
-      headers: corsHeaders,
+      headers: CORS_HEADERS,
     });
   }
 };
@@ -128,9 +168,5 @@ Return strict JSON only.`,
 export const onRequestOptions = async (): Promise<Response> =>
   new Response(null, {
     status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-    },
+    headers: CORS_HEADERS,
   });

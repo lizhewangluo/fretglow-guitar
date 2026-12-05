@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles, Mic, User, Bot } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { getApiBase } from '../services/apiBase';
 import { IosSheetGrabber, IosSquircleIcon } from './IosPrimitives';
 import { Link } from 'react-router-dom';
 
@@ -160,8 +161,8 @@ export const AICoachDrawer: React.FC = () => {
     setMessages((prev) => [...prev, userMsg]);
     setThinking(true);
 
-    // Try Cloudflare Pages Function /api/coach (or VITE_API_BASE_URL / VITE_AI_COACH_API_URL), with automatic offline fallback
-    const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+    // Try Cloudflare Pages Function /api/coach (same-origin on web, https://fretglow-guitar.pages.dev on iOS/Android), with automatic offline fallback
+    const apiBase = getApiBase();
     const remoteUrl = (import.meta.env.VITE_AI_COACH_API_URL as string | undefined) || `${apiBase}/api/coach`;
     try {
       const res = await fetch(remoteUrl, {
