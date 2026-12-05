@@ -12,13 +12,9 @@ export default defineConfig({
       renderLegacyChunks: true,
     }),
     VitePWA({
+      selfDestroying: true,
       registerType: 'autoUpdate',
-      injectRegister: 'script-defer',
-      workbox: {
-        navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//],
-        globPatterns: ['index.html', 'manifest.webmanifest', 'assets/index-*.{js,css}', 'icon.svg', 'pwa-*.png'],
-        globIgnores: ['downloads/**', 'assets/*-legacy-*.js'],
-      },
+      injectRegister: 'script',
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
         name: '指板光 FretGlow - 智能吉他练习助手',

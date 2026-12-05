@@ -39,6 +39,18 @@
         }
         var errs = [];
         window.addEventListener('error', function (e) {
+          var t = e && e.target;
+          if (t && t.tagName === 'SCRIPT' && !sessionStorage.getItem('fg_sw_reloaded')) {
+            sessionStorage.setItem('fg_sw_reloaded', '1');
+            if ('serviceWorker' in navigator) {
+              navigator.serviceWorker.getRegistrations().then(function (rs) {
+                Promise.all(rs.map(function (r) { return r.unregister(); })).finally(function () { location.reload(); });
+              });
+            } else {
+              location.reload();
+            }
+            return;
+          }
           errs.push('ERR: ' + (e.message || e.type) + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : ''));
         }, true);
         window.addEventListener('unhandledrejection', function (e) {
