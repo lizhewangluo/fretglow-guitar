@@ -217,7 +217,7 @@ export const MetronomePage: React.FC = () => {
         </div>
 
         {/* Meter, Subdivision (including EP.18 Backbeat 2&4!), Tone & Volume */}
-        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--border-subtle)] text-left text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-[var(--border-subtle)] text-left text-xs">
           <label className="space-y-1">
             <span className="text-[11px] font-bold text-[var(--text-muted)]">{t('拍号', 'Meter')}</span>
             <select

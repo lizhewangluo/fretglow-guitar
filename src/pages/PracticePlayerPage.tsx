@@ -407,7 +407,7 @@ export const PracticePlayerPage: React.FC = () => {
   }, [flatMeasures, curIdx]);
 
   const wrapperCls = performanceMode
-    ? 'fixed inset-0 z-50 bg-[var(--bg-page)] overflow-y-auto p-4 sm:p-6 flex flex-col justify-between gap-4'
+    ? 'fixed inset-0 z-50 bg-[var(--bg-page)] overflow-y-auto safe-stage flex flex-col justify-between gap-4'
     : 'space-y-4';
 
   return (

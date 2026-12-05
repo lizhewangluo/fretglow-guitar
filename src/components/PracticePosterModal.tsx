@@ -144,12 +144,12 @@ export const PracticePosterModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center px-4 safe-modal"
       onClick={() => setPosterOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="w-full max-w-md rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

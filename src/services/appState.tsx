@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import type { DrillCategory } from '../data/drills';
 
@@ -159,6 +161,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.classList.remove('dark');
     }
     try { localStorage.setItem('fretglow_theme', theme); } catch { /* ignore */ }
+    if (Capacitor.isNativePlatform()) {
+      const style = theme === 'dark' ? Style.Dark : Style.Light;
+      StatusBar.setStyle({ style }).catch(() => {});
+      if (Capacitor.getPlatform() === 'android') {
+        StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+        StatusBar.setBackgroundColor({ color: theme === 'dark' ? '#070B14' : '#F5F5F7' }).catch(() => {});
+      }
+    }
   }, [theme]);
 
   useEffect(() => {

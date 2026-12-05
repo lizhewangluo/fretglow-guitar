@@ -43,46 +43,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isPracticeImmersive = location.pathname.startsWith('/practice/') || location.pathname.endsWith('/live');
 
   return (
-    <div className="min-h-screen flex flex-col pb-24">
-      {/* Dismissible Guest Top Banner (Exact Guitar123 Conversion Pattern) */}
-      {!user.loggedIn && !guestBannerDismissed && !isPracticeImmersive && (
-        <div className="bg-gradient-to-r from-[#FF2D55] via-[#FF4D6D] to-[#FF7A59] text-white text-xs sm:text-sm px-3 py-2">
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
-            <span className="truncate font-medium">
-              {t(
-                '登录后解锁拍谱识和弦、云端练琴记录与佳茵学员专属作业',
-                'Log in to unlock AI photo chart scan, cloud history & synced student homework'
-              )}
-            </span>
-            <div className="flex items-center gap-2 shrink-0">
-              <Link
-                to="/auth"
-                className="px-2.5 py-1 rounded-full bg-white text-[#FF2D55] font-bold text-xs shadow-sm hover:opacity-95"
-              >
-                {t('去登录', 'Sign up')}
-              </Link>
-              <button
-                onClick={dismissGuestBanner}
-                aria-label="关闭提示"
-                className="p-0.5 rounded-full hover:bg-white/20"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Global Top Bar */}
-      <header className="sticky top-0 z-30 glass-bar border-x-0 border-t-0">
-        <div className="max-w-5xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+    <div
+      className="min-h-[100dvh] flex flex-col"
+      style={{
+        paddingTop: 'calc(56px + env(safe-area-inset-top, 0px))',
+        paddingBottom: 'calc(92px + env(safe-area-inset-bottom, 0px))',
+      }}
+    >
+      {/* Global Top Bar — Fixed Native iOS Safe-Top Glass behind Dynamic Island / Notch */}
+      <header className="fixed top-0 left-0 right-0 z-30 glass-bar border-x-0 border-t-0 safe-top">
+        <div className="max-w-5xl mx-auto px-2.5 sm:px-5 h-[54px] sm:h-14 flex items-center justify-between gap-1 sm:gap-2">
           {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+          <Link to="/" className="flex items-center gap-2 shrink-0">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#FF2D55] to-[#FF8A5B] flex items-center justify-center shadow-sm">
               <Guitar className="w-4.5 h-4.5 text-white" />
             </div>
             <div className="leading-tight">
-              <div className="font-extrabold text-sm sm:text-base tracking-tight text-[var(--text-primary)] flex items-center gap-1.5">
+              <div className="font-extrabold text-sm sm:text-base tracking-tight text-[var(--text-primary)] flex items-center gap-1.5 whitespace-nowrap">
                 {t('指板光', 'FretGlow')}
                 <span className="hidden sm:inline text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
                   v1.2
@@ -112,7 +89,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           {/* Right Utility Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Compact Voice Cycle on Mobile */}
             <button
               onClick={() => {
@@ -122,7 +99,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               className="md:hidden shrink-0 whitespace-nowrap px-2 py-1 rounded-full bg-[var(--bg-soft)] text-[11px] font-semibold text-[var(--text-secondary)] border border-[var(--border-subtle)]"
               title={t('切换民谣/古典/电吉他音色', 'Switch guitar timbre')}
             >
-              🎸{lang === 'zh' ? VOICES.find((v) => v.id === voice)?.zh : (voice === 'acoustic' ? 'Folk' : voice === 'classical' ? 'Nylon' : 'Elec')}
+              <span className="hidden min-[390px]:inline">🎸</span>{lang === 'zh' ? VOICES.find((v) => v.id === voice)?.zh : (voice === 'acoustic' ? 'Folk' : voice === 'classical' ? 'Nylon' : 'Elec')}
             </button>
 
             <button
@@ -151,10 +128,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <Link
               to="/auth"
-              className="shrink-0 whitespace-nowrap flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-[var(--text-primary)] text-[var(--bg-card)] hover:opacity-90 transition-opacity"
+              className="shrink-0 whitespace-nowrap flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-full text-xs font-bold bg-[var(--text-primary)] text-[var(--bg-card)] hover:opacity-90 transition-opacity"
             >
               <User className="w-3.5 h-3.5 shrink-0" />
-              <span className="max-w-[68px] truncate">
+              <span className="max-w-[58px] sm:max-w-[76px] truncate">
                 {user.loggedIn ? user.displayName : t('登录', 'Sign in')}
               </span>
             </Link>
@@ -163,7 +140,35 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-5 pt-4 pb-8">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-5 pt-3 sm:pt-4 pb-8">
+        {/* Dismissible Guest Banner Placed Cleanly Below Safe Header */}
+        {!user.loggedIn && !guestBannerDismissed && !isPracticeImmersive && (
+          <div className="mb-3.5 rounded-2xl bg-gradient-to-r from-[#FF2D55] via-[#FF4D6D] to-[#FF7A59] text-white text-xs sm:text-sm px-3.5 py-2.5 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-medium">
+                {t(
+                  '登录后解锁拍谱识和弦、云端练琴记录与学员作业',
+                  'Sign in for AI photo OCR, cloud sync & homework'
+                )}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Link
+                  to="/auth"
+                  className="px-2.5 py-1 rounded-full bg-white text-[#FF2D55] font-bold text-xs shadow-sm whitespace-nowrap"
+                >
+                  {t('去登录', 'Sign up')}
+                </Link>
+                <button
+                  onClick={dismissGuestBanner}
+                  aria-label="关闭提示"
+                  className="p-0.5 rounded-full hover:bg-white/20"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {children}
       </main>
 
@@ -184,53 +189,60 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </footer>
       )}
 
-      {/* Floating Bottom 3-Tab Pill Navigation + AI Coach FAB */}
-      <div className="fixed bottom-4 left-0 right-0 z-40 px-4 pointer-events-none">
-        <div className="max-w-md mx-auto flex items-center justify-between gap-2.5">
+      {/* Floating Bottom 3-Tab Pill Navigation + AI Coach FAB (iPhone Home-Bar Safe) */}
+      <div
+        className="fixed left-0 right-0 z-40 pointer-events-none"
+        style={{
+          bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+          paddingLeft: 'max(12px, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(12px, env(safe-area-inset-right, 0px))',
+        }}
+      >
+        <div className="max-w-md mx-auto flex items-center justify-between gap-2">
           <nav
             aria-label="主导航"
-            className="pointer-events-auto flex-1 glass-bar rounded-full p-1.5 shadow-lg flex items-center justify-around"
+            className="pointer-events-auto flex-1 glass-bar rounded-full p-1.5 shadow-lg flex items-center justify-around min-w-0"
           >
             <NavLink
               to="/"
               end
               className={({ isActive }) =>
-                `flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                `flex-1 flex items-center justify-center gap-1 py-2 px-2 sm:px-3 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${
                   isActive
                     ? 'bg-[var(--accent)] text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              <Music2 className="w-4 h-4" />
+              <Music2 className="w-4 h-4 shrink-0" />
               <span>{t('曲谱库', 'Library')}</span>
             </NavLink>
 
             <NavLink
               to="/training"
               className={({ isActive }) =>
-                `flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                `flex-1 flex items-center justify-center gap-1 py-2 px-2 sm:px-3 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${
                   isActive
                     ? 'bg-[var(--accent)] text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              <Dumbbell className="w-4 h-4" />
-              <span>{t('练习', 'Training')}</span>
+              <Dumbbell className="w-4 h-4 shrink-0" />
+              <span>{t('练习', 'Train')}</span>
             </NavLink>
 
             <NavLink
               to="/tools"
               className={({ isActive }) =>
-                `flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                `flex-1 flex items-center justify-center gap-1 py-2 px-2 sm:px-3 rounded-full text-xs sm:text-sm font-bold whitespace-nowrap transition-all ${
                   isActive
                     ? 'bg-[var(--accent)] text-white shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              <Wrench className="w-4 h-4" />
+              <Wrench className="w-4 h-4 shrink-0" />
               <span>{t('工具', 'Tools')}</span>
             </NavLink>
           </nav>
@@ -239,10 +251,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <button
             onClick={() => openCoach({ page: location.pathname })}
             aria-label={t('打开 AI 陪练', 'Open AI Coach')}
-            className="pointer-events-auto shrink-0 h-12 px-3.5 rounded-full bg-gradient-to-tr from-slate-900 via-slate-800 to-indigo-900 dark:from-[#FF2D55] dark:to-amber-500 text-white shadow-lg flex items-center gap-1.5 font-bold text-xs hover:scale-105 active:scale-95 transition-transform"
+            className="pointer-events-auto shrink-0 h-11 sm:h-12 px-3 sm:px-3.5 rounded-full bg-gradient-to-tr from-slate-900 via-slate-800 to-indigo-900 dark:from-[#FF2D55] dark:to-amber-500 text-white shadow-lg flex items-center gap-1.5 font-bold text-xs whitespace-nowrap hover:scale-105 active:scale-95 transition-transform"
           >
-            <Sparkles className="w-4 h-4 text-amber-300 dark:text-white" />
-            <span className="hidden xs:inline sm:inline">{t('AI 陪练', 'AI')}</span>
+            <Sparkles className="w-4 h-4 text-amber-300 dark:text-white shrink-0" />
+            <span className="sm:hidden">AI</span>
+            <span className="hidden sm:inline">{t('AI 陪练', 'AI Coach')}</span>
           </button>
         </div>
       </div>

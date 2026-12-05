@@ -43,11 +43,59 @@ html.dark {
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  min-height: 100dvh;
   background-color: var(--bg-page);
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+  overflow-x: clip;
+}
+
+#root {
+  width: 100%;
+  max-width: 100vw;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+/* iOS Safe Area Utilities (Dynamic Island / Notch & Home Indicator) */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-top-pad {
+  padding-top: calc(16px + env(safe-area-inset-top, 0px));
+}
+
+.safe-bottom {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.safe-modal {
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+
+.safe-stage {
+  padding-top: calc(12px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(14px + env(safe-area-inset-left, 0px));
+  padding-right: calc(14px + env(safe-area-inset-right, 0px));
+}
+
+/* Prevent iOS Safari / WKWebView auto-zoom when focusing inputs < 16px */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 html.dark body {
@@ -55,7 +103,6 @@ html.dark body {
     radial-gradient(ellipse 65% 45% at 15% 0%, rgba(6, 182, 212, 0.12), transparent 70%),
     radial-gradient(ellipse 60% 45% at 90% 10%, rgba(255, 45, 85, 0.11), transparent 70%),
     radial-gradient(ellipse 55% 40% at 50% 100%, rgba(139, 92, 246, 0.10), transparent 70%);
-  background-attachment: fixed;
 }
 
 .surface-card {

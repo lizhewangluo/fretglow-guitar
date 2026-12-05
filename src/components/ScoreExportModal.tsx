@@ -313,12 +313,12 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 space-y-4 max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

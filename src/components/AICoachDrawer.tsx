@@ -218,7 +218,7 @@ export const AICoachDrawer: React.FC = () => {
         className="w-full max-w-md h-full bg-[var(--bg-card)] border-l border-[var(--border-subtle)] flex flex-col shadow-2xl"
       >
         {/* Drawer Header */}
-        <div className="p-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+        <div className="px-4 pb-4 border-b border-[var(--border-subtle)] flex items-center justify-between safe-top-pad">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#FF2D55] to-amber-400 text-white flex items-center justify-center">
               <Sparkles className="w-4.5 h-4.5" />
@@ -308,7 +308,7 @@ export const AICoachDrawer: React.FC = () => {
             e.preventDefault();
             void sendMessage();
           }}
-          className="p-3 border-t border-[var(--border-subtle)] flex items-center gap-2"
+          className="p-3 border-t border-[var(--border-subtle)] flex items-center gap-2 safe-bottom"
         >
           <input
             value={input}
