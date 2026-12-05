@@ -15,7 +15,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
-import { PRODUCTION_API_BASE } from '../services/apiBase';
+import { PUBLIC_WEB_BASE } from '../services/apiBase';
 import { IosSquircleIcon } from '../components/IosPrimitives';
 
 interface DownloadManifest {
@@ -62,7 +62,7 @@ export const DownloadPage: React.FC = () => {
     return { isWeChat, isQQ, isIOS, isAndroid };
   }, []);
 
-  const officialBase = PRODUCTION_API_BASE;
+  const officialBase = PUBLIC_WEB_BASE;
   const downloadPageUrl = `${officialBase}/download`;
 
   useEffect(() => {

@@ -16,7 +16,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
-import { compressPhotoForOcr, PRODUCTION_API_BASE } from '../services/apiBase';
+import { compressPhotoForOcr, PUBLIC_WEB_BASE } from '../services/apiBase';
 import {
   fetchRecentBoardLessons,
   fetchSharedBoardLesson,
@@ -63,7 +63,7 @@ export const BoardStudioPage: React.FC = () => {
         setActiveLesson(res.lesson);
         setMode(res.lesson.mode);
         setPreferredStyle(res.lesson.recommendedStyle);
-        setShareUrl(res.shareUrl || `${PRODUCTION_API_BASE}/lesson/${routeLessonId}`);
+        setShareUrl(res.shareUrl || `${PUBLIC_WEB_BASE}/lesson/${routeLessonId}`);
       } else {
         setErrorMsg(res.error || '未找到该分享微课，已为你加载示范课程');
       }
@@ -91,7 +91,7 @@ export const BoardStudioPage: React.FC = () => {
       return;
     }
     let alive = true;
-    void QRCode.toDataURL(storeSettings.qr_target_url || PRODUCTION_API_BASE, {
+    void QRCode.toDataURL(storeSettings.qr_target_url || PUBLIC_WEB_BASE, {
       width: 180,
       margin: 1,
       color: { dark: '#111827', light: '#FFFFFF' },
@@ -157,7 +157,7 @@ export const BoardStudioPage: React.FC = () => {
 
     if (res.ok && res.lesson) {
       setActiveLesson(res.lesson);
-      const url = res.shareUrl || (res.id ? `${PRODUCTION_API_BASE}/lesson/${res.id}` : '');
+      const url = res.shareUrl || (res.id ? `${PUBLIC_WEB_BASE}/lesson/${res.id}` : '');
       setShareUrl(url);
       if (res.id) {
         navigate(`/lesson/${res.id}`, { replace: true });
@@ -172,7 +172,7 @@ export const BoardStudioPage: React.FC = () => {
   };
 
   const handleCopyShare = async () => {
-    const target = shareUrl || `${PRODUCTION_API_BASE}/studio`;
+    const target = shareUrl || `${PUBLIC_WEB_BASE}/studio`;
     const copyPayload = `【${activeLesson.subject}动态板书讲解】${activeLesson.title}\n点开即看带语音黑板动画：${target}\n（佳茵乐器 · 指板光出品）`;
     try {
       await navigator.clipboard.writeText(copyPayload);

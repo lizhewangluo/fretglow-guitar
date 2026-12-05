@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
-export const PRODUCTION_API_BASE = 'https://app.031988.xyz';
+export const PUBLIC_WEB_BASE = 'https://app.031988.xyz';
+export const PRODUCTION_API_BASE = 'https://api.031988.xyz';
 const CUSTOM_API_BASE_KEY = 'fretglow_custom_api_base_v1';
 
 export function getCustomApiBase(): string {
@@ -33,9 +34,9 @@ export function setCustomApiBase(url: string): string {
 /**
  * Resolves the cloud API base URL:
  * - Honors any user-configured custom domain override in localStorage.
- * - On Web (Cloudflare Pages or local API-bridged preview), uses same-origin relative paths ('').
- * - On native iOS (.ipa) and Android (.apk), points directly to our deployed Cloudflare Pages backend.
- * - Can be overridden at build time via VITE_API_BASE_URL.
+ * - On same-origin API hosts (localhost / api.031988.xyz / *.pages.dev), uses relative paths ('').
+ * - On edge-cached static frontends (Tencent EdgeOne app.031988.xyz) and native iOS/Android apps,
+ *   routes API calls directly to https://api.031988.xyz (Cloudflare Pages Functions + D1).
  */
 export function getApiBase(): string {
   const custom = getCustomApiBase();
@@ -43,6 +44,16 @@ export function getApiBase(): string {
   const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
   if (envBase) return envBase.replace(/\/+$/, '');
   if (Capacitor.isNativePlatform()) return PRODUCTION_API_BASE;
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const h = window.location.hostname.toLowerCase();
+    const isSameOriginApiHost =
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h.startsWith('192.168.') ||
+      h === 'api.031988.xyz' ||
+      h.endsWith('.pages.dev');
+    if (!isSameOriginApiHost) return PRODUCTION_API_BASE;
+  }
   return '';
 }
 

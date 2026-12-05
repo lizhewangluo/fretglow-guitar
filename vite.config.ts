@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     legacy({
       targets: ['chrome >= 55', 'android >= 55', 'ios >= 12'],
-      modernPolyfills: true,
+      modernPolyfills: false,
       renderLegacyChunks: true,
     }),
     VitePWA({
@@ -16,7 +16,8 @@ export default defineConfig({
       injectRegister: 'script-defer',
       workbox: {
         navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//],
-        globIgnores: ['downloads/**', 'assets/*-legacy-*.js', 'assets/BoardStudioPage*', 'assets/TeacherAdminPage*', 'assets/DownloadPage*'],
+        globPatterns: ['index.html', 'manifest.webmanifest', 'assets/index-*.{js,css}', 'icon.svg', 'pwa-*.png'],
+        globIgnores: ['downloads/**', 'assets/*-legacy-*.js'],
       },
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
