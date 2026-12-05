@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Lock,
   Plus,
@@ -28,6 +28,7 @@ import {
   type StoreSettings,
 } from '../services/cloudApi';
 import { IosSegmentedControl, IosSquircleIcon } from '../components/IosPrimitives';
+import { describeApiTarget, getCustomApiBase, setCustomApiBase } from '../services/apiBase';
 
 const PIN_SESSION_KEY = 'fretglow_teacher_pin_v1';
 
@@ -45,6 +46,9 @@ export const TeacherAdminPage: React.FC = () => {
   const [unlocked, setUnlocked] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showApiConfig, setShowApiConfig] = useState(false);
+  const [customApiInput, setCustomApiInput] = useState(() => getCustomApiBase());
+  const didAutoLoginRef = useRef(false);
 
   const [tab, setTab] = useState<'homework' | 'bookings' | 'roster' | 'store'>('homework');
   const [homeworks, setHomeworks] = useState<CloudHomeworkItem[]>([]);
@@ -105,6 +109,8 @@ export const TeacherAdminPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (didAutoLoginRef.current) return;
+    didAutoLoginRef.current = true;
     if (pin) {
       void loadAllAdminData(pin);
     }
@@ -112,6 +118,7 @@ export const TeacherAdminPage: React.FC = () => {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     const clean = pinInput.trim();
     if (!clean) return;
     setPin(clean);
@@ -229,7 +236,11 @@ export const TeacherAdminPage: React.FC = () => {
               className="w-full h-11 px-3.5 ios-search-field text-[15px] font-mono"
             />
           </div>
-          {authError && <p className="text-[13px] font-medium text-[#FF3B30]">{authError}</p>}
+          {authError && (
+            <div className="rounded-[10px] bg-[#FF3B30]/10 border border-[#FF3B30]/25 px-3 py-2 text-[12.5px] leading-relaxed font-medium text-[#FF3B30]">
+              {authError}
+            </div>
+          )}
           <button
             type="submit"
             disabled={loading}
@@ -237,6 +248,43 @@ export const TeacherAdminPage: React.FC = () => {
           >
             {loading ? t('验证中…', 'Verifying...') : t('进入教研后台', 'Unlock Console')}
           </button>
+          <div className="space-y-2 pt-1">
+            <p className="text-[11px] text-[var(--text-muted)] text-center">
+              当前云端接口：<span className="font-mono">{describeApiTarget()}</span>
+            </p>
+            <div className="text-center">
+              <button
+                type="button"
+                onClick={() => setShowApiConfig((v) => !v)}
+                className="text-[11.5px] font-medium text-[var(--accent)]"
+              >
+                {showApiConfig ? '收起自定义域名设置' : '国内直连受限？配置自定义云端域名'}
+              </button>
+            </div>
+            {showApiConfig && (
+              <div className="pt-1 space-y-2">
+                <input
+                  type="url"
+                  value={customApiInput}
+                  onChange={(e) => setCustomApiInput(e.target.value)}
+                  placeholder="例如：https://app.jiayinmusic.top（留空恢复默认）"
+                  className="w-full h-10 px-3 ios-search-field text-[13px] font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const saved = setCustomApiBase(customApiInput);
+                    setCustomApiInput(saved);
+                    setAuthError(null);
+                    setShowApiConfig(false);
+                  }}
+                  className="w-full h-9 rounded-[10px] bg-[var(--bg-muted)] text-[var(--text-primary)] text-[13px] font-semibold"
+                >
+                  保存接口地址
+                </button>
+              </div>
+            )}
+          </div>
           <p className="text-[11px] text-[var(--text-muted)] text-center">
             {t('提示：后续可通过 Cloudflare Pages 环境变量 TEACHER_ADMIN_PIN 随时修改专属口令', 'Override PIN anytime via Cloudflare secret TEACHER_ADMIN_PIN')}
           </p>

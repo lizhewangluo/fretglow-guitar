@@ -13,6 +13,9 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+      },
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
         name: '指板光 FretGlow - 智能吉他练习助手',

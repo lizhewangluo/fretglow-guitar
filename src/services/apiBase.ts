@@ -1,18 +1,58 @@
 import { Capacitor } from '@capacitor/core';
 
 export const PRODUCTION_API_BASE = 'https://fretglow-guitar.pages.dev';
+const CUSTOM_API_BASE_KEY = 'fretglow_custom_api_base_v1';
+
+export function getCustomApiBase(): string {
+  try {
+    const raw = (localStorage.getItem(CUSTOM_API_BASE_KEY) || '').trim().replace(/\/+$/, '');
+    if (raw && /^https?:\/\/[^/\s]+/i.test(raw)) return raw;
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
+export function setCustomApiBase(url: string): string {
+  const clean = url.trim().replace(/\/+$/, '');
+  try {
+    if (!clean) {
+      localStorage.removeItem(CUSTOM_API_BASE_KEY);
+      return '';
+    }
+    if (/^https?:\/\/[^/\s]+/i.test(clean)) {
+      localStorage.setItem(CUSTOM_API_BASE_KEY, clean);
+      return clean;
+    }
+  } catch {
+    /* ignore */
+  }
+  return getCustomApiBase();
+}
 
 /**
  * Resolves the cloud API base URL:
- * - On Web (Cloudflare Pages), uses same-origin relative paths ('').
+ * - Honors any user-configured custom domain override in localStorage.
+ * - On Web (Cloudflare Pages or local API-bridged preview), uses same-origin relative paths ('').
  * - On native iOS (.ipa) and Android (.apk), points directly to our deployed Cloudflare Pages backend.
- * - Can be overridden anytime via VITE_API_BASE_URL.
+ * - Can be overridden at build time via VITE_API_BASE_URL.
  */
 export function getApiBase(): string {
+  const custom = getCustomApiBase();
+  if (custom) return custom;
   const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
   if (envBase) return envBase.replace(/\/+$/, '');
   if (Capacitor.isNativePlatform()) return PRODUCTION_API_BASE;
   return '';
+}
+
+export function describeApiTarget(): string {
+  const base = getApiBase();
+  if (base) return base;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}（同源）`;
+  }
+  return PRODUCTION_API_BASE;
 }
 
 /**
