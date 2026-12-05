@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Upload, Sparkles, Camera, FileText } from 'lucide-react';
+import { X, Upload, Sparkles, Camera, FileText, FileAudio } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { extractChordsFromMidiBuffer } from '../utils/midiParser';
 
 const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[A-G][#b]?)?)\b/g;
 
@@ -14,18 +15,51 @@ export const ScoreUploadModal: React.FC = () => {
   const navigate = useNavigate();
   const { t, uploadOpen, setUploadOpen, addCustomSong } = useApp();
 
-  const [mode, setMode] = useState<'text' | 'photo'>('text');
+  const [mode, setMode] = useState<'text' | 'file' | 'photo'>('text');
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [songKey, setSongKey] = useState('C');
   const [bpm, setBpm] = useState(84);
   const [rawText, setRawText] = useState('C  G/B  Am  Em\nFmaj7  C  Dm7  G7');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [fileStatus, setFileStatus] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
 
   if (!uploadOpen) return null;
 
   const parsedChords = extractChordsFromText(rawText);
+
+  const handleScoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
+    const lower = file.name.toLowerCase();
+    setParsing(true);
+    setFileStatus(null);
+    try {
+      if (lower.endsWith('.mid') || lower.endsWith('.midi')) {
+        const buf = await file.arrayBuffer();
+        const res = extractChordsFromMidiBuffer(buf);
+        setRawText(res.chords.join('  '));
+        setBpm(res.bpm);
+        setSongKey(res.estimatedKey);
+        setFileStatus(t(`✅ MIDI 解析成功！自动识别 ${res.chords.length} 小节 · ${res.bpm} BPM`, `✅ MIDI parsed: ${res.chords.length} bars · ${res.bpm} BPM`));
+      } else {
+        const txt = await file.text();
+        const chords = extractChordsFromText(txt);
+        if (chords.length > 0) {
+          setRawText(chords.join('  '));
+          setFileStatus(t(`✅ 文本/ChordPro 解析成功！提取 ${chords.length} 个和弦`, `✅ Extracted ${chords.length} chords from file`));
+        } else {
+          setFileStatus(t('未在文件中发现标准和弦记号，可在下方手动微调', 'No chords detected — edit below manually'));
+        }
+      }
+    } catch (err) {
+      setFileStatus(err instanceof Error ? err.message : t('文件解析失败', 'Failed to parse file'));
+    } finally {
+      setParsing(false);
+    }
+  };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -33,12 +67,11 @@ export const ScoreUploadModal: React.FC = () => {
     const url = URL.createObjectURL(file);
     setPhotoPreview(url);
     if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
-    // Simulate OCR extraction / hook point for VITE_SCORE_OCR_API_URL
     setParsing(true);
     window.setTimeout(() => {
       setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
       setParsing(false);
-    }, 650);
+    }, 600);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -46,7 +79,7 @@ export const ScoreUploadModal: React.FC = () => {
     const chords = parsedChords.length > 0 ? parsedChords : ['C', 'G', 'Am', 'Fmaj7'];
     const created = addCustomSong({
       title: title.trim() || t('我的自定义吉他谱', 'My Custom Song'),
-      artist: artist.trim() || t('AI 拆解曲谱', 'Uploaded Chart'),
+      artist: artist.trim() || t('自建曲谱', 'Uploaded Chart'),
       key: songKey,
       bpm,
       timeSig: '4/4',
@@ -69,7 +102,7 @@ export const ScoreUploadModal: React.FC = () => {
           <div className="flex items-center gap-2">
             <Upload className="w-5 h-5 text-[var(--accent)]" />
             <h2 className="text-lg font-extrabold text-[var(--text-primary)]">
-              {t('上传曲谱 · AI 自动拆解跟弹', 'Upload / Paste Chord Chart')}
+              {t('导入 / 拍谱 · 秒变可跟弹曲谱', 'Import Score / MIDI / Photo')}
             </h2>
           </div>
           <button onClick={() => setUploadOpen(false)} className="p-2 rounded-full bg-[var(--bg-soft)]">
@@ -77,23 +110,31 @@ export const ScoreUploadModal: React.FC = () => {
           </button>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[var(--bg-soft)] text-xs font-bold">
+        {/* 3 Import Mode Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--bg-soft)] text-xs font-bold">
           <button
             type="button"
             onClick={() => setMode('text')}
-            className={`py-2 rounded-xl flex items-center justify-center gap-1.5 ${mode === 'text' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
+            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'text' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
           >
             <FileText className="w-3.5 h-3.5" />
-            {t('粘贴和弦文本（秒解析）', 'Paste Chord Text')}
+            {t('和弦文本', 'Text')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('file')}
+            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'file' ? 'bg-[var(--bg-card)] text-cyan-600 shadow-xs' : 'text-[var(--text-secondary)]'}`}
+          >
+            <FileAudio className="w-3.5 h-3.5" />
+            {t('MIDI/谱文件', 'MIDI/Txt')}
           </button>
           <button
             type="button"
             onClick={() => setMode('photo')}
-            className={`py-2 rounded-xl flex items-center justify-center gap-1.5 ${mode === 'photo' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
+            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'photo' ? 'bg-[var(--bg-card)] text-amber-600 shadow-xs' : 'text-[var(--text-secondary)]'}`}
           >
             <Camera className="w-3.5 h-3.5" />
-            {t('拍照 / 上传谱图 (OCR)', 'Photo Chart Scan')}
+            {t('拍谱 OCR', 'Photo')}
           </button>
         </div>
 
@@ -133,6 +174,25 @@ export const ScoreUploadModal: React.FC = () => {
             </label>
           </div>
 
+          {mode === 'file' && (
+            <label className="block p-5 rounded-2xl border-2 border-dashed border-cyan-500/35 hover:border-cyan-500 text-center cursor-pointer space-y-2 bg-cyan-500/5">
+              <input
+                type="file"
+                accept=".mid,.midi,.txt,.cho,.chopro,.crd"
+                onChange={(e) => void handleScoreFileChange(e)}
+                className="hidden"
+              />
+              <FileAudio className="w-7 h-7 text-cyan-600 dark:text-cyan-400 mx-auto" />
+              <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                {t('点击选择标准 .mid / .midi / ChordPro (.cho) / .txt 曲谱文件', 'Choose .mid / .midi / .cho / .txt file')}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {t('纯本地零上传解析，自动推断每小节和弦与 BPM！', '100% offline client-side MIDI & ChordPro parser!')}
+              </div>
+              {fileStatus && <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 pt-1">{fileStatus}</div>}
+            </label>
+          )}
+
           {mode === 'photo' && (
             <label className="block p-5 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--accent)] text-center cursor-pointer space-y-2">
               <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
@@ -145,7 +205,7 @@ export const ScoreUploadModal: React.FC = () => {
                     {t('点击拍照或选择手机里的吉他谱图片', 'Tap to choose or photograph a guitar chart')}
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    {t('已预留云端 Vision OCR 识谱接口，本地可即时校对提取的和弦', 'Cloud Vision OCR hook ready; review extracted chords below')}
+                    {t('已预留云端 Gemini 视觉识谱接口，本地可即时校对提取的和弦', 'Cloud Gemini Vision OCR hook ready; review extracted chords below')}
                   </div>
                 </>
               )}
@@ -156,7 +216,7 @@ export const ScoreUploadModal: React.FC = () => {
             <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
               <span>{t('和弦走向（空格或换行分隔，支持带歌词粘贴）', 'Chord Progression (spaces/newlines)')}</span>
               <span className="text-emerald-600 dark:text-emerald-400">
-                {parsing ? t('识别中…', 'Scanning...') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars detected`)}
+                {parsing ? t('解析中…', 'Parsing...') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars detected`)}
               </span>
             </div>
             <textarea

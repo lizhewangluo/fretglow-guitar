@@ -8,6 +8,8 @@ import {
   Volume2,
   Minus,
   Plus,
+  FileImage,
+  Maximize2,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
@@ -15,6 +17,8 @@ import { findChordByName } from '../data/chords';
 import { transposeChordName } from '../data/musicTheory';
 import { guitarSynth } from '../audio/guitarSynth';
 import { ChordDiagram } from '../components/ChordDiagram';
+import { TabMeasureView } from '../components/TabMeasureView';
+import { ScoreExportModal } from '../components/ScoreExportModal';
 
 export const ScoreDetailPage: React.FC = () => {
   const { id } = useParams();
@@ -33,6 +37,7 @@ export const ScoreDetailPage: React.FC = () => {
   const [selectedChord, setSelectedChord] = useState<string>(
     song.sections[0]?.measures[0]?.chord ?? 'C'
   );
+  const [exportOpen, setExportOpen] = useState(false);
 
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();
@@ -100,12 +105,26 @@ export const ScoreDetailPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setExportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-primary)] border border-[var(--border-subtle)] text-xs font-bold hover:border-[var(--accent)]"
+            >
+              <FileImage className="w-3.5 h-3.5 text-[var(--accent)]" />
+              {t('导出长图 / A4', 'Export PNG/A4')}
+            </button>
             <Link
               to={`/score/${song.id}/live`}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs sm:text-sm font-bold hover:bg-amber-500/25"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-xs font-bold hover:bg-amber-500/25"
             >
-              <Sparkles className="w-4 h-4" />
-              {t('现场讲解 Live', 'Live Breakdown')}
+              <Sparkles className="w-3.5 h-3.5" />
+              {t('现场讲解', 'Live')}
+            </Link>
+            <Link
+              to={`/practice/${song.id}?mode=stage`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              {t('演奏模式', 'Stage')}
             </Link>
             <Link
               to={`/practice/${song.id}`}
@@ -144,11 +163,11 @@ export const ScoreDetailPage: React.FC = () => {
 
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-xs font-bold">
             <span className="text-[var(--text-secondary)]">Capo</span>
-            <button onClick={() => setCapo((c) => Math.max(0, c - 1))} className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10">
+            <button onClick={() => setCapo((c) => Math.max(0, c - 1))} className="p-0.5 rounded">
               <Minus className="w-3.5 h-3.5" />
             </button>
             <span className="w-4 text-center text-[var(--accent)] tabular-nums">{capo}</span>
-            <button onClick={() => setCapo((c) => Math.min(7, c + 1))} className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10">
+            <button onClick={() => setCapo((c) => Math.min(7, c + 1))} className="p-0.5 rounded">
               <Plus className="w-3.5 h-3.5" />
             </button>
             {capo > 0 && (
@@ -160,32 +179,34 @@ export const ScoreDetailPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Active Chord V4.5 Diagram Inspector */}
-      <section className="surface-card rounded-3xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-5">
-        <ChordDiagram
-          name={activeChordObj.name}
-          frets={activeChordObj.frets}
-          fingers={activeChordObj.fingers}
-          barre={activeChordObj.barre}
-          capo={capo}
-          size="md"
-          showTitle
-        />
-        <div className="flex-1 space-y-2 text-center sm:text-left">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+      {/* Active Chord V4.5 Diagram + Live 6-String TAB Inspector */}
+      <section className="surface-card rounded-3xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <div className="md:col-span-4 flex justify-center">
+          <ChordDiagram
+            name={activeChordObj.name}
+            frets={activeChordObj.frets}
+            fingers={activeChordObj.fingers}
+            barre={activeChordObj.barre}
+            capo={capo}
+            size="md"
+            showTitle
+          />
+        </div>
+        <div className="md:col-span-4 space-y-2 text-center md:text-left">
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <span className="text-lg font-extrabold text-[var(--text-primary)]">{activeChordObj.name}</span>
             <button
               onClick={() => guitarSynth.strumChord(activeChordObj.frets, { capo })}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              {t('扫弦试听', 'Strum')}
+              {t('扫弦', 'Strum')}
             </button>
             <button
               onClick={() => guitarSynth.arpeggioChord(activeChordObj.frets, { capo })}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] text-xs font-bold"
             >
-              {t('逐弦分解', 'Arpeggio')}
+              {t('分解', 'Arp')}
             </button>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
@@ -193,13 +214,19 @@ export const ScoreDetailPage: React.FC = () => {
             {lang === 'zh' ? activeChordObj.feelZh : activeChordObj.feelEn}
           </p>
           <p className="text-xs text-[var(--text-secondary)]">
-            <strong className="text-[var(--text-primary)]">{t('手型诀窍', 'Tip')}：</strong>
+            <strong className="text-[var(--text-primary)]">{t('技巧', 'Tip')}：</strong>
             {lang === 'zh' ? activeChordObj.tipZh : activeChordObj.tipEn}
           </p>
         </div>
+        <div className="md:col-span-4 p-2.5 rounded-2xl bg-[var(--bg-soft)]">
+          <div className="text-[11px] font-extrabold text-cyan-600 dark:text-cyan-400 text-center mb-1">
+            {t('六线谱分解示范（可点单音试听）', '6-String TAB Arpeggio')}
+          </div>
+          <TabMeasureView chordName={activeChordObj.name} beats={song.timeSig === '3/4' ? 3 : 4} capo={capo} compact />
+        </div>
       </section>
 
-      {/* Measure-by-Measure Sections Grid (Exact Guitar123 m.1 + Roman + Jianpu Layout) */}
+      {/* Measure-by-Measure Sections Grid */}
       <div className="space-y-4">
         {song.sections.map((section) => (
           <section key={section.id} className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
@@ -247,6 +274,8 @@ export const ScoreDetailPage: React.FC = () => {
           </section>
         ))}
       </div>
+
+      <ScoreExportModal song={song} capo={capo} open={exportOpen} onClose={() => setExportOpen(false)} />
     </div>
   );
 };
