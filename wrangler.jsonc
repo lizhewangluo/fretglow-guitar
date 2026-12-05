@@ -2,11 +2,5 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fretglow-guitar",
   "compatibility_date": "2026-12-05",
-  "pages_build_output_dir": "./dist",
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
-  }
+  "pages_build_output_dir": "./dist"
 }
