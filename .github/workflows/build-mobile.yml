@@ -1,0 +1,83 @@
+name: Build Mobile Apps (iOS IPA & Android APK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - 'ios/**'
+      - 'android/**'
+
+jobs:
+  build-android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install & Build Web + Sync Android
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+      - name: Compile Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FretGlow-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  build-ios-ipa:
+    name: Build iOS IPA (Xcode macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install & Build Web + Sync iOS
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+      - name: Install CocoaPods Dependencies
+        working-directory: ios/App
+        run: pod install
+      - name: Build Unsigned iOS App Bundle & Package IPA
+        working-directory: ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+          mkdir -p ipa_out/Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app ipa_out/Payload/
+          cd ipa_out
+          zip -r ../FretGlow-iOS-unsigned.ipa Payload
+      - name: Upload iOS IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FretGlow-iOS-IPA
+          path: ios/App/FretGlow-iOS-unsigned.ipa

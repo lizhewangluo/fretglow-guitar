@@ -61,17 +61,59 @@ export const ScoreUploadModal: React.FC = () => {
     }
   };
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = URL.createObjectURL(file);
     setPhotoPreview(url);
-    if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
+    const inferredTitle = file.name.replace(/\.[^.]+$/, '');
+    if (!title) setTitle(inferredTitle);
+
     setParsing(true);
-    window.setTimeout(() => {
+    setFileStatus(null);
+    try {
+      // Read uploaded sheet photo as base64 and send to real /api/ocr-score (Gemini 3.8 Flash Vision)
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('读取图片失败'));
+        reader.readAsDataURL(file);
+      });
+      const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+      const res = await fetch(`${apiBase}/api/ocr-score`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: dataUrl,
+          mimeType: file.type || 'image/jpeg',
+          hintTitle: inferredTitle,
+        }),
+      });
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          ok?: boolean;
+          result?: { title?: string; artist?: string; key?: string; bpm?: number; chords?: string[] };
+        };
+        if (payload.ok && payload.result && Array.isArray(payload.result.chords) && payload.result.chords.length > 0) {
+          if (payload.result.title) setTitle(payload.result.title);
+          if (payload.result.artist) setArtist(payload.result.artist);
+          if (payload.result.key) setSongKey(payload.result.key);
+          if (payload.result.bpm) setBpm(payload.result.bpm);
+          setRawText(payload.result.chords.join('  '));
+          setFileStatus(t(`✅ AI 视觉识谱完成！已识别 ${payload.result.chords.length} 小节`, `✅ Gemini Vision OCR extracted ${payload.result.chords.length} bars!`));
+          setParsing(false);
+          return;
+        }
+      }
+      // Graceful offline / local-preview fallback
+      setFileStatus(t('当前为离线/本地预览模式，已填充示例进行，部署至 Cloudflare Pages 并配置 GEMINI_API_KEY 后自动启用真 AI 视觉识谱', 'Offline preview mode — deploy to Cloudflare Pages with GEMINI_API_KEY to activate live Vision OCR'));
       setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
+    } catch {
+      setFileStatus(t('本地预览未连接云端识谱接口，可在下方直接修改或粘贴和弦', 'Cloud OCR endpoint offline — edit chords manually below'));
+      setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
+    } finally {
       setParsing(false);
-    }, 600);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -195,9 +237,12 @@ export const ScoreUploadModal: React.FC = () => {
 
           {mode === 'photo' && (
             <label className="block p-5 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--accent)] text-center cursor-pointer space-y-2">
-              <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+              <input type="file" accept="image/*" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
               {photoPreview ? (
-                <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-xl object-contain" />
+                <div className="space-y-1.5">
+                  <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-xl object-contain" />
+                  {fileStatus && <div className="text-[11px] font-bold text-amber-600 dark:text-amber-300">{fileStatus}</div>}
+                </div>
               ) : (
                 <>
                   <Camera className="w-7 h-7 text-[var(--accent)] mx-auto" />

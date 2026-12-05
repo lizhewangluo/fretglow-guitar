@@ -8,10 +8,12 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "typecheck": "tsc --noEmit",
-    "cap:sync": "npm run build && npx cap sync android"
+    "cap:sync": "npm run build && npx cap sync android",
+    "cap:sync:all": "npm run build && npx cap sync"
   },
   "dependencies": {
     "@capacitor/core": "^7.2.0",
+    "@capacitor/ios": "^7.6.11",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

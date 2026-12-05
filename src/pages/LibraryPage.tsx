@@ -40,6 +40,8 @@ export const LibraryPage: React.FC = () => {
   } = useApp();
 
   const [tab, setTab] = useState<'all' | 'mine' | 'homework'>('all');
+  const [genreFilter, setGenreFilter] = useState<string>('all');
+  const [showAllSongs, setShowAllSongs] = useState<boolean>(false);
   const [query, setQuery] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
 
@@ -100,6 +102,10 @@ export const LibraryPage: React.FC = () => {
 
     return base.filter((song) => {
       if (liveOnly && !song.hasLive) return false;
+      if (genreFilter !== 'all') {
+        const g = `${song.genreZh} ${song.genreEn}`.toLowerCase();
+        if (!g.includes(genreFilter)) return false;
+      }
       if (query.trim()) {
         const q = query.trim().toLowerCase();
         return (
@@ -111,7 +117,20 @@ export const LibraryPage: React.FC = () => {
       }
       return true;
     });
-  }, [tab, customSongItems, liveOnly, query]);
+  }, [tab, customSongItems, liveOnly, genreFilter, query]);
+
+  const visibleSongs = showAllSongs || query.trim() || genreFilter !== 'all' ? displayedSongs : displayedSongs.slice(0, 24);
+
+  const genrePills = [
+    { id: 'all', zh: '全部风格', en: 'All' },
+    { id: '少儿', zh: '少儿启蒙', en: 'Kids' },
+    { id: '民谣', zh: '民谣弹唱', en: 'Folk' },
+    { id: '流行', zh: '华语流行', en: 'Mandopop' },
+    { id: '古典', zh: '古典吉他', en: 'Classical' },
+    { id: '摇滚', zh: '电吉/摇滚', en: 'Rock' },
+    { id: '欧美', zh: '欧美金曲', en: 'Western' },
+    { id: '爵士', zh: '爵士蓝调', en: 'Jazz/Blues' },
+  ];
 
   const dailyTasks = [
     {
@@ -454,6 +473,23 @@ export const LibraryPage: React.FC = () => {
           </button>
         </div>
 
+        {/* Genre Filter Strip (106 Curated Songs across 7 Genres) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {genrePills.map((gp) => (
+            <button
+              key={gp.id}
+              onClick={() => setGenreFilter(gp.id)}
+              className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold border transition-colors ${
+                genreFilter === gp.id
+                  ? 'bg-[var(--text-primary)] text-[var(--bg-card)] border-transparent'
+                  : 'surface-card text-[var(--text-secondary)]'
+              }`}
+            >
+              {lang === 'zh' ? gp.zh : gp.en}
+            </button>
+          ))}
+        </div>
+
         {tab === 'homework' && !user.studentClassCode && (
           <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-800 dark:text-cyan-200 flex items-center justify-between gap-2">
             <span>
@@ -487,8 +523,9 @@ export const LibraryPage: React.FC = () => {
             )}
           </div>
         ) : (
+          <div className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {displayedSongs.map((song) => {
+            {visibleSongs.map((song) => {
               const isCustom = song.id.startsWith('custom-');
               return (
                 <div
@@ -546,6 +583,17 @@ export const LibraryPage: React.FC = () => {
                 </div>
               );
             })}
+          </div>
+          {displayedSongs.length > visibleSongs.length && (
+            <div className="text-center pt-1">
+              <button
+                onClick={() => setShowAllSongs(true)}
+                className="px-6 py-2.5 rounded-full surface-card text-xs font-extrabold text-[var(--accent)] hover:border-[var(--accent)]"
+              >
+                {t(`展开全部 ${displayedSongs.length} 首精校曲谱 ↓`, `Show all ${displayedSongs.length} songs ↓`)}
+              </button>
+            </div>
+          )}
           </div>
         )}
       </section>

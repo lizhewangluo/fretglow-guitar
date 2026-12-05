@@ -159,26 +159,25 @@ export const AICoachDrawer: React.FC = () => {
     setMessages((prev) => [...prev, userMsg]);
     setThinking(true);
 
-    // Optional pluggable remote LLM endpoint (when configured via env)
-    const remoteUrl = import.meta.env.VITE_AI_COACH_API_URL as string | undefined;
-    if (remoteUrl) {
-      try {
-        const res = await fetch(remoteUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt: clean, context: coachHint, stats }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { reply?: string };
-          if (data.reply) {
-            setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: data.reply! }]);
-            setThinking(false);
-            return;
-          }
+    // Try Cloudflare Pages Function /api/coach (or VITE_API_BASE_URL / VITE_AI_COACH_API_URL), with automatic offline fallback
+    const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+    const remoteUrl = (import.meta.env.VITE_AI_COACH_API_URL as string | undefined) || `${apiBase}/api/coach`;
+    try {
+      const res = await fetch(remoteUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: clean, lang, context: coachHint, stats }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok?: boolean; reply?: string };
+        if (data.ok && data.reply) {
+          setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: data.reply! }]);
+          setThinking(false);
+          return;
         }
-      } catch {
-        // Gracefully fall back to built-in pedagogy engine
       }
+    } catch {
+      // Gracefully fall back to built-in offline pedagogy engine
     }
 
     window.setTimeout(() => {

@@ -4,6 +4,8 @@
  * harmonic pattern recognition tags, AI tips, and real-time Live Breakdown scripts.
  */
 
+import { EXTRA_CURATED_SONGS } from './songCatalogExtra';
+
 export interface MeasureData {
   bar: number;
   chord: string;
@@ -47,7 +49,7 @@ export interface SongItem {
   sections: SongSection[];
 }
 
-export const CURATED_SONGS: SongItem[] = [
+const FLAGSHIP_SONGS: SongItem[] = [
   {
     id: 'canon-c',
     title: '卡农 · Canon in C',
@@ -768,6 +770,8 @@ export const CURATED_SONGS: SongItem[] = [
     ],
   },
 ];
+
+export const CURATED_SONGS: SongItem[] = [...FLAGSHIP_SONGS, ...EXTRA_CURATED_SONGS];
 
 /** Convert a user-uploaded custom song into a full SongItem playable in Live & Practice */
 export function customSongToSongItem(custom: {

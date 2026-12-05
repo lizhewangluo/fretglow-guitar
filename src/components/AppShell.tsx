@@ -85,7 +85,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <div className="font-extrabold text-sm sm:text-base tracking-tight text-[var(--text-primary)] flex items-center gap-1.5">
                 {t('指板光', 'FretGlow')}
                 <span className="hidden sm:inline text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
-                  v1.1
+                  v1.2
                 </span>
               </div>
               <div className="text-[10px] text-[var(--text-muted)] hidden sm:block">
