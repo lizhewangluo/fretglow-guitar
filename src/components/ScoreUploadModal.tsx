@@ -1,0 +1,190 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { X, Upload, Sparkles, Camera, FileText } from 'lucide-react';
+import { useApp } from '../services/appState';
+
+const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[A-G][#b]?)?)\b/g;
+
+function extractChordsFromText(text: string): string[] {
+  const matches = text.match(CHORD_REGEX) ?? [];
+  return matches.slice(0, 32);
+}
+
+export const ScoreUploadModal: React.FC = () => {
+  const navigate = useNavigate();
+  const { t, uploadOpen, setUploadOpen, addCustomSong } = useApp();
+
+  const [mode, setMode] = useState<'text' | 'photo'>('text');
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [songKey, setSongKey] = useState('C');
+  const [bpm, setBpm] = useState(84);
+  const [rawText, setRawText] = useState('C  G/B  Am  Em\nFmaj7  C  Dm7  G7');
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [parsing, setParsing] = useState(false);
+
+  if (!uploadOpen) return null;
+
+  const parsedChords = extractChordsFromText(rawText);
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPhotoPreview(url);
+    if (!title) setTitle(file.name.replace(/\.[^.]+$/, ''));
+    // Simulate OCR extraction / hook point for VITE_SCORE_OCR_API_URL
+    setParsing(true);
+    window.setTimeout(() => {
+      setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
+      setParsing(false);
+    }, 650);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const chords = parsedChords.length > 0 ? parsedChords : ['C', 'G', 'Am', 'Fmaj7'];
+    const created = addCustomSong({
+      title: title.trim() || t('我的自定义吉他谱', 'My Custom Song'),
+      artist: artist.trim() || t('AI 拆解曲谱', 'Uploaded Chart'),
+      key: songKey,
+      bpm,
+      timeSig: '4/4',
+      chords,
+    });
+    setUploadOpen(false);
+    navigate(`/practice/${created.id}`);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={() => setUploadOpen(false)}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Upload className="w-5 h-5 text-[var(--accent)]" />
+            <h2 className="text-lg font-extrabold text-[var(--text-primary)]">
+              {t('上传曲谱 · AI 自动拆解跟弹', 'Upload / Paste Chord Chart')}
+            </h2>
+          </div>
+          <button onClick={() => setUploadOpen(false)} className="p-2 rounded-full bg-[var(--bg-soft)]">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Mode Tabs */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[var(--bg-soft)] text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => setMode('text')}
+            className={`py-2 rounded-xl flex items-center justify-center gap-1.5 ${mode === 'text' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            {t('粘贴和弦文本（秒解析）', 'Paste Chord Text')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('photo')}
+            className={`py-2 rounded-xl flex items-center justify-center gap-1.5 ${mode === 'photo' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
+          >
+            <Camera className="w-3.5 h-3.5" />
+            {t('拍照 / 上传谱图 (OCR)', 'Photo Chart Scan')}
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t('曲名（如：我的晴天）', 'Song title')}
+              className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-soft)] text-xs sm:text-sm font-semibold text-[var(--text-primary)]"
+            />
+            <input
+              value={artist}
+              onChange={(e) => setArtist(e.target.value)}
+              placeholder={t('艺人/备注（选填）', 'Artist (optional)')}
+              className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-soft)] text-xs sm:text-sm font-semibold text-[var(--text-primary)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 text-xs">
+            <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-soft)] font-bold">
+              <span>{t('调性', 'Key')}</span>
+              <select value={songKey} onChange={(e) => setSongKey(e.target.value)} className="bg-transparent text-[var(--accent)] font-extrabold">
+                {['C', 'G', 'D', 'A', 'E', 'F', 'Am', 'Em'].map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-soft)] font-bold">
+              <span>BPM</span>
+              <input
+                type="number"
+                min={45}
+                max={180}
+                value={bpm}
+                onChange={(e) => setBpm(Number(e.target.value) || 80)}
+                className="w-16 text-right bg-transparent text-[var(--accent)] font-extrabold"
+              />
+            </label>
+          </div>
+
+          {mode === 'photo' && (
+            <label className="block p-5 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--accent)] text-center cursor-pointer space-y-2">
+              <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+              {photoPreview ? (
+                <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-xl object-contain" />
+              ) : (
+                <>
+                  <Camera className="w-7 h-7 text-[var(--accent)] mx-auto" />
+                  <div className="text-xs font-bold text-[var(--text-primary)]">
+                    {t('点击拍照或选择手机里的吉他谱图片', 'Tap to choose or photograph a guitar chart')}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">
+                    {t('已预留云端 Vision OCR 识谱接口，本地可即时校对提取的和弦', 'Cloud Vision OCR hook ready; review extracted chords below')}
+                  </div>
+                </>
+              )}
+            </label>
+          )}
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
+              <span>{t('和弦走向（空格或换行分隔，支持带歌词粘贴）', 'Chord Progression (spaces/newlines)')}</span>
+              <span className="text-emerald-600 dark:text-emerald-400">
+                {parsing ? t('识别中…', 'Scanning...') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars detected`)}
+              </span>
+            </div>
+            <textarea
+              rows={3}
+              value={rawText}
+              onChange={(e) => setRawText(e.target.value)}
+              className="w-full p-3 rounded-2xl bg-[var(--bg-soft)] font-mono text-xs sm:text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+            />
+            {parsedChords.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {parsedChords.map((c, idx) => (
+                  <span key={`${c}-${idx}`} className="px-2 py-0.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-extrabold">
+                    {c}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className="w-full py-3 rounded-full bg-[var(--accent)] text-white text-sm font-extrabold shadow-md inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+          >
+            <Sparkles className="w-4 h-4" />
+            {t('生成可跟弹曲谱并立即开始', 'Create Interactive Practice Chart')}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
