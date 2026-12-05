@@ -12,6 +12,34 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        if (typeof globalThis === 'undefined') { window.globalThis = window; }
+        if (typeof queueMicrotask !== 'function') {
+          window.queueMicrotask = function (cb) { Promise.resolve().then(cb); };
+        }
+        if (typeof Object.hasOwn !== 'function') {
+          Object.hasOwn = function (obj, prop) { return Object.prototype.hasOwnProperty.call(obj, prop); };
+        }
+        var errs = [];
+        window.addEventListener('error', function (e) {
+          errs.push('ERR: ' + (e.message || e.type) + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          errs.push('REJ: ' + (e.reason && (e.reason.message || String(e.reason))));
+        });
+        setTimeout(function () {
+          var r = document.getElementById('root');
+          if (r && !r.children.length) {
+            r.innerHTML = '<div style="padding:18px;font-family:sans-serif;font-size:13px;color:#111;line-height:1.5">'
+              + '<b style="color:#ff2d55">FretGlow 启动诊断</b><br/>'
+              + 'UA: ' + navigator.userAgent + '<br/>'
+              + 'Errors(' + errs.length + '): ' + (errs.join('<br/>') || 'None caught')
+              + '</div>';
+          }
+        }, 2500);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

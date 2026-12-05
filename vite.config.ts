@@ -1,12 +1,16 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
+import legacy from '@vitejs/plugin-legacy';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   plugins: [
     react(),
-    tailwindcss(),
+    legacy({
+      targets: ['chrome >= 55', 'android >= 55', 'ios >= 12'],
+      modernPolyfills: true,
+      renderLegacyChunks: true,
+    }),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
@@ -26,6 +30,13 @@ export default defineConfig({
       }
     })
   ],
+  build: {
+    target: 'chrome64',
+    cssTarget: 'chrome64',
+  },
+  esbuild: {
+    target: 'chrome64',
+  },
   server: {
     host: true,
     port: 5173
