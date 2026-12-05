@@ -2,18 +2,19 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider } from './services/appState';
 import { AppShell } from './components/AppShell';
+import { AICoachDrawer } from './components/AICoachDrawer';
 import { LibraryPage } from './pages/LibraryPage';
+import { TrainingPage } from './pages/TrainingPage';
+import { ToolsHubPage } from './pages/ToolsHubPage';
+import { AuthPage } from './pages/AuthPage';
+import { ScoreDetailPage } from './pages/ScoreDetailPage';
+import { PracticePlayerPage } from './pages/PracticePlayerPage';
 
-const AICoachDrawer = lazy(() => import('./components/AICoachDrawer').then((m) => ({ default: m.AICoachDrawer })));
 const ScoreUploadModal = lazy(() => import('./components/ScoreUploadModal').then((m) => ({ default: m.ScoreUploadModal })));
 const PracticePosterModal = lazy(() => import('./components/PracticePosterModal').then((m) => ({ default: m.PracticePosterModal })));
 const StoreBookingModal = lazy(() => import('./components/StoreBookingModal').then((m) => ({ default: m.StoreBookingModal })));
 
-const ScoreDetailPage = lazy(() => import('./pages/ScoreDetailPage').then((m) => ({ default: m.ScoreDetailPage })));
 const LiveBreakdownPage = lazy(() => import('./pages/LiveBreakdownPage').then((m) => ({ default: m.LiveBreakdownPage })));
-const PracticePlayerPage = lazy(() => import('./pages/PracticePlayerPage').then((m) => ({ default: m.PracticePlayerPage })));
-const TrainingPage = lazy(() => import('./pages/TrainingPage').then((m) => ({ default: m.TrainingPage })));
-const ToolsHubPage = lazy(() => import('./pages/ToolsHubPage').then((m) => ({ default: m.ToolsHubPage })));
 const TunerPage = lazy(() => import('./pages/tools/TunerPage').then((m) => ({ default: m.TunerPage })));
 const CheckupPage = lazy(() => import('./pages/tools/CheckupPage').then((m) => ({ default: m.CheckupPage })));
 const MetronomePage = lazy(() => import('./pages/tools/MetronomePage').then((m) => ({ default: m.MetronomePage })));
@@ -23,7 +24,6 @@ const CagedPage = lazy(() => import('./pages/tools/CagedPage').then((m) => ({ de
 const CircleCapoPage = lazy(() => import('./pages/tools/CircleCapoPage').then((m) => ({ default: m.CircleCapoPage })));
 const TheoryPage = lazy(() => import('./pages/tools/TheoryPage').then((m) => ({ default: m.TheoryPage })));
 const SizingPage = lazy(() => import('./pages/tools/SizingPage').then((m) => ({ default: m.SizingPage })));
-const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const TeacherAdminPage = lazy(() => import('./pages/TeacherAdminPage').then((m) => ({ default: m.TeacherAdminPage })));
 const DownloadPage = lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.DownloadPage })));
 const BoardStudioPage = lazy(() => import('./pages/BoardStudioPage'));
@@ -66,9 +66,9 @@ export const App: React.FC = () => {
           </Suspense>
         </AppShell>
 
-        {/* Global Floating Overlays (Lazy-loaded after first paint) */}
+        {/* Global Floating Overlays */}
+        <AICoachDrawer />
         <Suspense fallback={null}>
-          <AICoachDrawer />
           <ScoreUploadModal />
           <PracticePosterModal />
           <StoreBookingModal />
