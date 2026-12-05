@@ -1,20 +1,23 @@
-/**
- * Cloudflare Pages Function: GET /api/health
- * Safe status check reporting whether GEMINI_API_KEY is configured (never exposes secret values).
- */
+import { getProviderOrder, type AiEnv } from '../../server/aiClient';
 
-interface Env {
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
-}
-
-export const onRequestGet = async (context: { env: Env }): Promise<Response> => {
+export const onRequestGet = async (context: { env: AiEnv }): Promise<Response> => {
+  const order = getProviderOrder(context.env);
   return new Response(
     JSON.stringify({
       ok: true,
       service: 'fretglow-guitar-api',
-      model: context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-      aiConfigured: Boolean(context.env.GEMINI_API_KEY),
+      providerMode: context.env.AI_PROVIDER || 'gemini-first',
+      activeChain: order,
+      gemini: {
+        configured: Boolean(context.env.GEMINI_API_KEY),
+        model: context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+      },
+      openaiCompatible: {
+        configured: Boolean(context.env.OPENAI_API_KEY && context.env.OPENAI_BASE_URL),
+        baseUrl: context.env.OPENAI_BASE_URL || null,
+        model: context.env.OPENAI_MODEL || null,
+      },
+      aiConfigured: order.length > 0,
       ts: new Date().toISOString(),
     }),
     {
