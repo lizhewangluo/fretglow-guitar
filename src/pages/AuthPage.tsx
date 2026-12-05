@@ -15,6 +15,7 @@ import {
   Volume2,
   Cloud,
   Shield,
+  Download,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
@@ -218,6 +219,19 @@ export const AuthPage: React.FC = () => {
             title={t('佳茵乐器 · 免费验琴与试听', 'Jiayin Music · Local Care')}
             subtitle={t('河北邢台临城线下公益弦距体检', 'Free setup check & trial lesson')}
             onClick={() => setStoreModalOpen(true)}
+            chevron
+          />
+
+          {/* App Download Center */}
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="#007AFF">
+                <Download className="w-4 h-4" />
+              </IosSquircleIcon>
+            }
+            title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
+            subtitle={t('安卓 APK、iPhone 桌面版与 IPA 安装包', 'Android APK, iOS PWA & IPA')}
+            onClick={() => navigate('/download')}
             chevron
           />
 

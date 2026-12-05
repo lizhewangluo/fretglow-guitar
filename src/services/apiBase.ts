@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 
-export const PRODUCTION_API_BASE = 'https://031988.xyz';
+export const PRODUCTION_API_BASE = 'https://app.031988.xyz';
 const CUSTOM_API_BASE_KEY = 'fretglow_custom_api_base_v1';
 
 export function getCustomApiBase(): string {

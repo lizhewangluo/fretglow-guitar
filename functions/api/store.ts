@@ -25,7 +25,7 @@ const DEFAULT_STORE: StoreSettingsRow = {
   store_address: '',
   wechat_id: '',
   phone: '',
-  qr_target_url: 'https://031988.xyz',
+  qr_target_url: 'https://app.031988.xyz',
   qr_image_data_url: '',
   notice_zh: '临城周边琴友欢迎带琴到店免费检测弦距、纠正手型，或预约民谣 / 古典 / 电吉他体验课。',
   updated_at: '',
@@ -66,7 +66,7 @@ export const onRequestPost = async (context: { request: Request; env: CloudDbEnv
     const storeAddress = (body.store_address || '').trim().slice(0, 140);
     const wechatId = (body.wechat_id || '').trim().slice(0, 60);
     const phone = (body.phone || '').trim().slice(0, 40);
-    const qrTargetUrl = (body.qr_target_url || 'https://031988.xyz').trim().slice(0, 240);
+    const qrTargetUrl = (body.qr_target_url || 'https://app.031988.xyz').trim().slice(0, 240);
     const noticeZh = (body.notice_zh || DEFAULT_STORE.notice_zh).trim().slice(0, 240);
     const now = new Date().toISOString();
 

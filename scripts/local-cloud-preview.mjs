@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const PORT = Number(process.env.PREVIEW_PORT || 4173);
 const HOST = process.env.PREVIEW_HOST || '0.0.0.0';
-const UPSTREAM = new URL(process.env.CLOUD_API_UPSTREAM || 'https://031988.xyz');
+const UPSTREAM = new URL(process.env.CLOUD_API_UPSTREAM || 'https://app.031988.xyz');
 const PROXY_URL = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.ALL_PROXY || 'http://127.0.0.1:7897';
 
 const MIME = {

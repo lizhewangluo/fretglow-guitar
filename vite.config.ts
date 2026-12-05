@@ -14,7 +14,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//],
+        globIgnores: ['downloads/**'],
       },
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
       manifest: {

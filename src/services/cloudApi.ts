@@ -54,7 +54,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   store_address: '',
   wechat_id: '',
   phone: '',
-  qr_target_url: 'https://031988.xyz',
+  qr_target_url: 'https://app.031988.xyz',
   qr_image_data_url: '',
   notice_zh: '临城周边琴友欢迎带琴到店免费检测弦距、纠正手型，或预约民谣 / 古典 / 电吉他体验课。',
 };
