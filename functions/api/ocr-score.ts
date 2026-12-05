@@ -51,8 +51,30 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+const ipHits = new Map<string, { count: number; resetAt: number }>();
+
+function checkSoftRateLimit(request: Request, maxPerMin = 15): boolean {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const now = Date.now();
+  const entry = ipHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    ipHits.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= maxPerMin) return false;
+  entry.count += 1;
+  return true;
+}
+
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const started = Date.now();
+
+  if (!checkSoftRateLimit(context.request, 12)) {
+    return new Response(
+      JSON.stringify({ ok: false, error: '识谱请求太频繁，请稍等 1 分钟后再试' }),
+      { status: 429, headers: CORS_HEADERS }
+    );
+  }
 
   try {
     const apiKey = context.env.GEMINI_API_KEY;
@@ -83,7 +105,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       });
     }
 
-    const model = context.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const model = context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const mimeType = body.mimeType || 'image/jpeg';
 
     const payload = {

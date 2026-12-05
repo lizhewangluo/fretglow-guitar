@@ -51,8 +51,30 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 };
 
+const coachIpHits = new Map<string, { count: number; resetAt: number }>();
+
+function checkCoachRateLimit(request: Request, maxPerMin = 20): boolean {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const now = Date.now();
+  const entry = coachIpHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    coachIpHits.set(ip, { count: 1, resetAt: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= maxPerMin) return false;
+  entry.count += 1;
+  return true;
+}
+
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const started = Date.now();
+
+  if (!checkCoachRateLimit(context.request, 20)) {
+    return new Response(JSON.stringify({ ok: false, fallback: true, error: 'Rate limit exceeded' }), {
+      status: 429,
+      headers: CORS_HEADERS,
+    });
+  }
 
   try {
     const apiKey = context.env.GEMINI_API_KEY;
@@ -66,7 +88,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       return new Response(JSON.stringify({ ok: false, error: 'Empty prompt' }), { status: 400, headers: CORS_HEADERS });
     }
 
-    const model = context.env.GEMINI_MODEL || 'gemini-3.8-flash';
+    const model = context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const lang = body.lang === 'en' ? 'English' : 'Simplified Chinese';
     const sysInstruction = `You are "光音 (FretGlow AI Guitar Coach)", an encouraging, scientifically grounded guitar teacher trained in Jiayin Music's visual pedagogy (3-word clean tone: 靠品丝 2mm / 立指尖 90° / 留虎口 O-gap; 4-finger color codes; anchor-finger switching; C/G capo clock; 5-note pentatonic soloing; ergonomic kids sizing 30"-41").
 Reply concisely in ${lang} (<=180 words) with actionable step-by-step practice advice.

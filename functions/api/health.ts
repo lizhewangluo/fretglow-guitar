@@ -13,7 +13,7 @@ export const onRequestGet = async (context: { env: Env }): Promise<Response> => 
     JSON.stringify({
       ok: true,
       service: 'fretglow-guitar-api',
-      model: context.env.GEMINI_MODEL || 'gemini-3.8-flash',
+      model: context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       aiConfigured: Boolean(context.env.GEMINI_API_KEY),
       ts: new Date().toISOString(),
     }),
