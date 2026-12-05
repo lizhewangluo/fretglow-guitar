@@ -3,18 +3,29 @@
 @tailwind utilities;
 
 :root {
-  --bg-page: #f5f5f7;
+  /* Authentic Apple iOS Light System Palette */
+  --bg-page: #f2f2f7;
   --bg-card: #ffffff;
-  --bg-soft: #f2f2f7;
-  --bg-glass: rgba(255, 255, 255, 0.88);
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --text-primary: #111827;
-  --text-secondary: #525866;
-  --text-muted: #868e9c;
-  --accent: #ff2d55;
-  --accent-soft: rgba(255, 45, 85, 0.11);
-  --amber: #f59e0b;
-  --emerald: #10b981;
+  --bg-soft: rgba(118, 118, 128, 0.12);
+  --bg-glass: rgba(249, 249, 251, 0.86);
+  --bg-tab-glass: rgba(249, 249, 251, 0.90);
+  --border-subtle: rgba(60, 60, 67, 0.12);
+  --ios-separator: rgba(60, 60, 67, 0.14);
+  --ios-fill: rgba(120, 120, 128, 0.16);
+  --ios-chevron: rgba(60, 60, 67, 0.32);
+  --text-primary: #000000;
+  --text-secondary: rgba(60, 60, 67, 0.72);
+  --text-muted: rgba(60, 60, 67, 0.50);
+  --accent: #fa2d48;
+  --accent-soft: rgba(250, 45, 72, 0.11);
+  --ios-blue: #007aff;
+  --ios-green: #34c759;
+  --ios-orange: #ff9500;
+  --ios-purple: #af52de;
+  --ios-indigo: #5856d6;
+  --ios-teal: #30b0c7;
+  --amber: #ff9500;
+  --emerald: #34c759;
   /* V4.5 Permanent 4-Finger Color Code */
   --finger-1: #06b6d4;
   --finger-2: #8b5cf6;
@@ -23,16 +34,27 @@
 }
 
 html.dark {
-  --bg-page: #070b14;
-  --bg-card: #111827;
-  --bg-soft: #172033;
-  --bg-glass: rgba(15, 23, 42, 0.88);
-  --border-subtle: rgba(148, 163, 184, 0.16);
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  /* Authentic Apple iOS OLED Dark System Palette */
+  --bg-page: #000000;
+  --bg-card: #1c1c1e;
+  --bg-soft: rgba(118, 118, 128, 0.24);
+  --bg-glass: rgba(22, 22, 24, 0.84);
+  --bg-tab-glass: rgba(22, 22, 24, 0.90);
+  --border-subtle: rgba(84, 84, 88, 0.45);
+  --ios-separator: rgba(84, 84, 88, 0.55);
+  --ios-fill: rgba(120, 120, 128, 0.32);
+  --ios-chevron: rgba(235, 235, 245, 0.32);
+  --text-primary: #ffffff;
+  --text-secondary: rgba(235, 235, 245, 0.74);
+  --text-muted: rgba(235, 235, 245, 0.48);
   --accent: #ff375f;
   --accent-soft: rgba(255, 55, 95, 0.18);
+  --ios-blue: #0a84ff;
+  --ios-green: #30d158;
+  --ios-orange: #ff9f0a;
+  --ios-purple: #bf5af2;
+  --ios-indigo: #5e5ce6;
+  --ios-teal: #40c8e0;
 }
 
 * {
@@ -100,26 +122,160 @@ html, body {
 
 html.dark body {
   background-image:
-    radial-gradient(ellipse 65% 45% at 15% 0%, rgba(6, 182, 212, 0.12), transparent 70%),
-    radial-gradient(ellipse 60% 45% at 90% 10%, rgba(255, 45, 85, 0.11), transparent 70%),
-    radial-gradient(ellipse 55% 40% at 50% 100%, rgba(139, 92, 246, 0.10), transparent 70%);
+    radial-gradient(ellipse 65% 40% at 15% 0%, rgba(10, 132, 255, 0.09), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 88% 8%, rgba(255, 55, 95, 0.08), transparent 70%);
 }
 
-.surface-card {
+/* Native iOS Surface & Inset Grouped Containers */
+.surface-card,
+.ios-group {
   background-color: var(--bg-card);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
+  border-radius: 14px;
+  border: 0.5px solid var(--border-subtle);
 }
 
-html.dark .surface-card {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+html.dark .surface-card,
+html.dark .ios-group {
+  border: 0.5px solid rgba(255, 255, 255, 0.08);
+}
+
+.ios-nav-glass {
+  background-color: var(--bg-glass);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-bottom: 0.5px solid var(--ios-separator);
+}
+
+.ios-tab-glass {
+  background-color: var(--bg-tab-glass);
+  backdrop-filter: saturate(180%) blur(26px);
+  -webkit-backdrop-filter: saturate(180%) blur(26px);
+  border-top: 0.5px solid var(--ios-separator);
 }
 
 .glass-bar {
   background-color: var(--bg-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid var(--border-subtle);
+  backdrop-filter: saturate(180%) blur(22px);
+  -webkit-backdrop-filter: saturate(180%) blur(22px);
+  border: 0.5px solid var(--ios-separator);
+}
+
+/* iOS Typography Hierarchy */
+.ios-large-title {
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+
+.ios-section-header {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  padding: 0 16px;
+  margin-bottom: 6px;
+}
+
+.ios-hairline-bottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background-color: var(--ios-separator);
+  pointer-events: none;
+}
+
+/* Native iOS UISegmentedControl */
+.ios-segment {
+  background-color: var(--bg-soft);
+  border-radius: 10px;
+}
+
+.ios-segment-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  padding-left: 8px;
+  padding-right: 8px;
+  min-width: 0;
+}
+
+.ios-segment-active {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.06);
+}
+
+html.dark .ios-segment-active {
+  background-color: #636366;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Native iOS UISwitch (51x31) */
+.ios-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 51px;
+  height: 31px;
+  border-radius: 9999px;
+  padding: 2px;
+  background-color: rgba(120, 120, 128, 0.24);
+  transition: background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+html.dark .ios-switch {
+  background-color: rgba(120, 120, 128, 0.38);
+}
+
+.ios-switch-on {
+  background-color: #34c759 !important;
+}
+
+html.dark .ios-switch-on {
+  background-color: #30d158 !important;
+}
+
+.ios-switch-thumb {
+  width: 27px;
+  height: 27px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  transform: translateX(0);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ios-switch-on .ios-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* Native iOS Bottom Sheet Grabber */
+.ios-sheet-grabber {
+  width: 36px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: rgba(60, 60, 67, 0.24);
+}
+
+html.dark .ios-sheet-grabber {
+  background-color: rgba(235, 235, 245, 0.28);
+}
+
+/* Native iOS Search Input */
+.ios-search-field {
+  background-color: var(--bg-soft);
+  border-radius: 10px;
+  color: var(--text-primary);
 }
 
 .no-scrollbar::-webkit-scrollbar {

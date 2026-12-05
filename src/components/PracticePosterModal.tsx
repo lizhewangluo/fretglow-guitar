@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Download, Award } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { THEORY_LESSONS } from '../data/theoryLessons';
+import { IosSheetGrabber } from './IosPrimitives';
 
 /**
  * Generates a gorgeous high-res 900x1200 Daily Practice Honor Card PNG
@@ -144,23 +145,26 @@ export const PracticePosterModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center px-4 safe-modal"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
       onClick={() => setPosterOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
+        <IosSheetGrabber />
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Award className="w-5 h-5 text-amber-500" />
-            <h2 className="text-base font-extrabold text-[var(--text-primary)]">
-              {t('今日练琴打卡荣誉战报', 'Daily Practice Honor Card')}
-            </h2>
-          </div>
-          <button onClick={() => setPosterOpen(false)} className="p-2 rounded-full bg-[var(--bg-soft)]">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => setPosterOpen(false)}
+            className="text-[15px] font-normal text-[var(--accent)] active:opacity-50"
+          >
+            {t('完成', 'Done')}
           </button>
+          <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+            {t('练琴荣誉战报', 'Honor Card')}
+          </h2>
+          <span className="w-10" />
         </div>
 
         <div className="flex items-center gap-2 text-xs">

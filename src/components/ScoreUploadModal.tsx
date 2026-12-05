@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Upload, Sparkles, Camera, FileText, FileAudio } from 'lucide-react';
+import { Sparkles, Camera, FileAudio } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
+import { IosSegmentedControl, IosSheetGrabber } from './IosPrimitives';
 
 const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[A-G][#b]?)?)\b/g;
 
@@ -133,52 +134,39 @@ export const ScoreUploadModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
       onClick={() => setUploadOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 sm:p-6 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
+        <IosSheetGrabber />
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Upload className="w-5 h-5 text-[var(--accent)]" />
-            <h2 className="text-lg font-extrabold text-[var(--text-primary)]">
-              {t('导入 / 拍谱 · 秒变可跟弹曲谱', 'Import Score / MIDI / Photo')}
-            </h2>
-          </div>
-          <button onClick={() => setUploadOpen(false)} className="p-2 rounded-full bg-[var(--bg-soft)]">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => setUploadOpen(false)}
+            className="text-[15px] font-normal text-[var(--accent)] active:opacity-50"
+          >
+            {t('取消', 'Cancel')}
           </button>
+          <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+            {t('导入与拍谱', 'Import Chart')}
+          </h2>
+          <span className="w-10" />
         </div>
 
-        {/* 3 Import Mode Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--bg-soft)] text-xs font-bold">
-          <button
-            type="button"
-            onClick={() => setMode('text')}
-            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'text' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'}`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            {t('和弦文本', 'Text')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('file')}
-            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'file' ? 'bg-[var(--bg-card)] text-cyan-600 shadow-xs' : 'text-[var(--text-secondary)]'}`}
-          >
-            <FileAudio className="w-3.5 h-3.5" />
-            {t('MIDI/谱文件', 'MIDI/Txt')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('photo')}
-            className={`py-2 rounded-xl flex items-center justify-center gap-1 ${mode === 'photo' ? 'bg-[var(--bg-card)] text-amber-600 shadow-xs' : 'text-[var(--text-secondary)]'}`}
-          >
-            <Camera className="w-3.5 h-3.5" />
-            {t('拍谱 OCR', 'Photo')}
-          </button>
-        </div>
+        {/* Native iOS Segmented Control for 3 Import Modes */}
+        <IosSegmentedControl
+          size="sm"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'text', label: t('和弦文本', 'Text') },
+            { value: 'file', label: t('MIDI / 文件', 'MIDI / Txt') },
+            { value: 'photo', label: t('AI 拍谱', 'Photo OCR') },
+          ]}
+        />
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-2.5">

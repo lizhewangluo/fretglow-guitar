@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, MapPin, CheckCircle2, Copy, Guitar } from 'lucide-react';
+import { MapPin, CheckCircle2, Copy, Guitar } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { IosSheetGrabber } from './IosPrimitives';
 
 export const StoreBookingModal: React.FC = () => {
   const { t, storeModalOpen, setStoreModalOpen } = useApp();
@@ -30,25 +31,30 @@ export const StoreBookingModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
       onClick={() => setStoreModalOpen(false)}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 sm:p-6 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
+        <IosSheetGrabber />
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--accent)]">
+            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent)]">
               <MapPin className="w-3.5 h-3.5" />
               河北省邢台市临城县 · 佳茵乐器
             </div>
-            <h2 className="text-lg font-extrabold text-[var(--text-primary)] mt-0.5">
-              {t('本地公益验琴 & 线下试听预约', 'Local Free Setup Check & Trial Class')}
+            <h2 className="text-[18px] font-bold text-[var(--text-primary)] mt-0.5">
+              {t('免费验琴与线下试听预约', 'Local Setup Check & Trial')}
             </h2>
           </div>
-          <button onClick={() => setStoreModalOpen(false)} className="p-2 rounded-full bg-[var(--bg-soft)]">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={() => setStoreModalOpen(false)}
+            className="text-[15px] font-semibold text-[var(--accent)] active:opacity-50 shrink-0"
+          >
+            {t('完成', 'Done')}
           </button>
         </div>
 

@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { CHROMATIC_SHARP, STRING_LABELS, getCagedPositions } from '../../data/musicTheory';
 import { guitarSynth } from '../../audio/guitarSynth';
 import { ChordDiagram } from '../../components/ChordDiagram';
 
 export const CagedPage: React.FC = () => {
-  const navigate = useNavigate();
   const { lang, t } = useApp();
   const [root, setRoot] = useState('C');
   const [activeShape, setActiveShape] = useState<'C' | 'A' | 'G' | 'E' | 'D' | 'ALL'>('ALL');
@@ -16,11 +14,7 @@ export const CagedPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300">
           EP.09 {t('5 块拼图通全指板', '5 Shapes Full Neck')}
         </span>

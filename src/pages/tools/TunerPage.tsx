@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Mic, MicOff, Volume2 } from 'lucide-react';
+import { Mic, MicOff, Volume2 } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, midiToFreq } from '../../audio/guitarSynth';
 import { MicPitchListener, type PitchReading } from '../../audio/pitchDetector';
@@ -59,7 +58,6 @@ const TUNINGS: TuningPreset[] = [
 ];
 
 export const TunerPage: React.FC = () => {
-  const navigate = useNavigate();
   const { lang, t } = useApp();
   const [tuningId, setTuningId] = useState('standard');
   const [a4, setA4] = useState(440);
@@ -127,11 +125,7 @@ export const TunerPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-xl mx-auto">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
 
         <div className="flex items-center gap-2">
           <button

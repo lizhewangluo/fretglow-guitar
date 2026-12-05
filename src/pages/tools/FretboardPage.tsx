@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Volume2, Trash2, Sparkles, Zap } from 'lucide-react';
+import { Volume2, Trash2, Sparkles, Zap } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import {
   CHROMATIC_SHARP,
@@ -22,7 +21,6 @@ const PRESETS: { label: string; frets: number[] }[] = [
 const EP03_ANCHORS = new Set(['0:3', '0:5', '0:7', '0:8', '2:5', '2:7', '2:9', '2:10', '5:3', '5:5', '5:7', '5:8']);
 
 export const FretboardPage: React.FC = () => {
-  const navigate = useNavigate();
   const { lang, t } = useApp();
 
   const [frets, setFrets] = useState<number[]>([-1, 0, 2, 0, 1, 0]); // Default Am7 example like GuitarFret
@@ -46,11 +44,7 @@ export const FretboardPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
 
         <div className="flex flex-wrap items-center gap-1.5">
           {PRESETS.map((p) => (

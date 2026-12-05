@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Play, Pause, Volume2, VolumeX, Sparkles, RotateCcw } from 'lucide-react';
+import { useParams, Link } from 'react-router-dom';
+import { Play, Pause, Volume2, VolumeX, Sparkles, RotateCcw } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
@@ -12,7 +12,6 @@ import { ChordDiagram } from '../components/ChordDiagram';
  */
 export const LiveBreakdownPage: React.FC = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { lang, t, stats } = useApp();
 
   const song = useMemo(() => {
@@ -109,17 +108,7 @@ export const LiveBreakdownPage: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2">
-        <button
-          onClick={() => {
-            stop();
-            navigate(`/score/${song.id}`);
-          }}
-          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--text-secondary)]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          {t('退出讲解', 'Back')}
-        </button>
+      <div className="flex items-center justify-end gap-2">
 
         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
           <Sparkles className="w-3.5 h-3.5" />

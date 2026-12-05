@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Search, Volume2, Sparkles, X } from 'lucide-react';
+import { Search, Volume2, Sparkles, X } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { ALL_CHORDS, CHORD_CATEGORIES, type ChordCategory, type ChordItem } from '../../data/chords';
 import { guitarSynth } from '../../audio/guitarSynth';
 import { ChordDiagram } from '../../components/ChordDiagram';
+import { IosSheetGrabber } from '../../components/IosPrimitives';
 
 export const ChordsPage: React.FC = () => {
-  const navigate = useNavigate();
   const { lang, t, openCoach } = useApp();
 
   const [category, setCategory] = useState<ChordCategory>('all');
@@ -39,11 +38,7 @@ export const ChordsPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="text-xs font-bold text-[var(--text-muted)]">
           {filtered.length} / {ALL_CHORDS.length} {t('组和弦', 'chords')}
         </span>
@@ -103,13 +98,14 @@ export const ChordsPage: React.FC = () => {
       {/* AI-Enriched Chord Detail Modal (Matches Guitar123 Chord Modal) */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
           onClick={() => setSelected(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 sm:p-6 safe-bottom space-y-4 max-h-[86dvh] overflow-y-auto shadow-2xl"
+            className="w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[86dvh] overflow-y-auto shadow-2xl"
           >
+            <IosSheetGrabber />
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex items-center gap-2">

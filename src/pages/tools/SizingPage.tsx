@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Volume2, Ruler, MapPin, ShieldCheck } from 'lucide-react';
+import { Volume2, Ruler, MapPin, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, type GuitarVoice } from '../../audio/guitarSynth';
 import { findChordByName } from '../../data/chords';
@@ -10,7 +9,6 @@ import { findChordByName } from '../../data/chords';
  * Kids Height-to-Guitar Sizing Ruler + Acoustic/Classical/Electric Live Audio Compare + 12th Fret Action Check
  */
 export const SizingPage: React.FC = () => {
-  const navigate = useNavigate();
   const { t, setVoice, setStoreModalOpen } = useApp();
   const [heightCm, setHeightCm] = useState(135);
   const [playingType, setPlayingType] = useState<GuitarVoice | null>(null);
@@ -71,11 +69,7 @@ export const SizingPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-orange-500/15 text-orange-700 dark:text-orange-300">
           EP.04 {t('家长选琴避坑指南', 'Sizing & Buyer Guide')}
         </span>

@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { CIRCLE_OF_FIFTHS, getCapoRecommendation, CHROMATIC_SHARP } from '../../data/musicTheory';
 import { findChordByName } from '../../data/chords';
 import { guitarSynth } from '../../audio/guitarSynth';
 
 export const CircleCapoPage: React.FC = () => {
-  const navigate = useNavigate();
   const { t } = useApp();
   const [mode, setMode] = useState<'circle' | 'capo'>('circle');
   const [selectedIdx, setSelectedIdx] = useState(0); // 0 = C
@@ -24,11 +22,7 @@ export const CircleCapoPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      <div className="flex items-center justify-between gap-2">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-center gap-2">
 
         <div className="inline-flex p-0.5 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-xs">
           <button

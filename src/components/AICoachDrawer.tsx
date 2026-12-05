@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Send, Sparkles, Mic, User, Bot } from 'lucide-react';
+import { Send, Sparkles, Mic, User, Bot } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { IosSheetGrabber, IosSquircleIcon } from './IosPrimitives';
 import { Link } from 'react-router-dom';
 
 interface ChatMsg {
@@ -212,28 +213,33 @@ export const AICoachDrawer: React.FC = () => {
   if (!coachOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex justify-end" onClick={closeCoach}>
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top" onClick={closeCoach}>
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md h-full bg-[var(--bg-card)] border-l border-[var(--border-subtle)] flex flex-col shadow-2xl"
+        className="w-full sm:max-w-md h-[88dvh] sm:h-[82dvh] rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-hidden"
       >
-        {/* Drawer Header */}
-        <div className="px-4 pb-4 border-b border-[var(--border-subtle)] flex items-center justify-between safe-top-pad">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#FF2D55] to-amber-400 text-white flex items-center justify-center">
-              <Sparkles className="w-4.5 h-4.5" />
-            </div>
-            <div>
-              <div className="font-extrabold text-sm text-[var(--text-primary)]">
-                {t('光音 · AI 吉他陪练', 'FretGlow AI Guitar Coach')}
+        <IosSheetGrabber />
+        {/* Native iOS Sheet Header */}
+        <div className="px-4 pt-1 pb-3 border-b border-[var(--ios-separator)] flex items-center justify-between">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <IosSquircleIcon bg="linear-gradient(145deg, #FA2D48 0%, #FF9500 100%)">
+              <Sparkles className="w-4 h-4" />
+            </IosSquircleIcon>
+            <div className="min-w-0">
+              <div className="font-semibold text-[16px] text-[var(--text-primary)] truncate">
+                {t('光音 · AI 吉他陪练', 'FretGlow AI Coach')}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {t(`当前上下文：${coachHint.page}`, `Context: ${coachHint.page}`)}
+              <div className="text-[11px] text-[var(--text-muted)] truncate">
+                {t(`当前页面：${coachHint.page}`, `Context: ${coachHint.page}`)}
               </div>
             </div>
           </div>
-          <button onClick={closeCoach} className="p-2 rounded-full bg-[var(--bg-soft)]">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={closeCoach}
+            className="text-[15px] font-semibold text-[var(--accent)] px-2 py-1 active:opacity-50 shrink-0"
+          >
+            {t('完成', 'Done')}
           </button>
         </div>
 

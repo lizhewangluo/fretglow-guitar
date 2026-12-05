@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Download, Printer, FileImage, Sparkles } from 'lucide-react';
+import { Download, Printer, Sparkles } from 'lucide-react';
 import type { SongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
+import { IosSheetGrabber } from './IosPrimitives';
 import { FINGER_COLORS, transposeChordName } from '../data/musicTheory';
 import { useApp } from '../services/appState';
 
@@ -313,23 +314,26 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-xl rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
+        <IosSheetGrabber />
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <FileImage className="w-5 h-5 text-[var(--accent)]" />
-            <h2 className="text-base sm:text-lg font-extrabold text-[var(--text-primary)]">
-              {t('导出高清乐谱长图 / A4 打印版', 'Export Sheet PNG / A4 PDF')}
-            </h2>
-          </div>
-          <button onClick={onClose} className="p-2 rounded-full bg-[var(--bg-soft)]">
-            <X className="w-4 h-4" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[15px] font-normal text-[var(--accent)] active:opacity-50"
+          >
+            {t('关闭', 'Close')}
           </button>
+          <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+            {t('导出高清乐谱', 'Export Sheet')}
+          </h2>
+          <span className="w-10" />
         </div>
 
         {/* Export Options */}

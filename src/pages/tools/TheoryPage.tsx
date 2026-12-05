@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Volume2, ChevronDown, Sparkles, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, Volume2, ChevronDown, Sparkles, ArrowRight } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { THEORY_GROUPS, THEORY_LESSONS, type TheoryLesson } from '../../data/theoryLessons';
 import { findChordByName } from '../../data/chords';
 import { guitarSynth } from '../../audio/guitarSynth';
 
 export const TheoryPage: React.FC = () => {
-  const navigate = useNavigate();
   const { lang, t, stats, toggleLessonMastered } = useApp();
   const [activeLesson, setActiveLesson] = useState<TheoryLesson | null>(THEORY_LESSONS[0]);
   const [openGroup, setOpenGroup] = useState<string>('symbols');
@@ -20,11 +19,7 @@ export const TheoryPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="text-xs font-extrabold text-[var(--accent)]">
           {t(`乐理掌握度 ${masteredCount}/${THEORY_LESSONS.length} · ${pct}%`, `Mastery ${masteredCount}/${THEORY_LESSONS.length} · ${pct}%`)}
         </span>

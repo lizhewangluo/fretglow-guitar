@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Pause, Minus, Plus, Hand } from 'lucide-react';
+import { Play, Pause, Minus, Plus, Hand } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, type MetronomeTone } from '../../audio/guitarSynth';
 
@@ -15,7 +14,6 @@ const TEMPO_PRESETS = [
 ];
 
 export const MetronomePage: React.FC = () => {
-  const navigate = useNavigate();
   const { t, logPractice } = useApp();
 
   const [bpm, setBpm] = useState(90);
@@ -104,11 +102,7 @@ export const MetronomePage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-xl mx-auto">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-full surface-card text-[var(--text-secondary)]">
           ⏱ {mm}:{ss}
         </span>

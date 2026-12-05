@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Mic, MicOff, ShieldCheck, Volume2, RotateCcw, MapPin } from 'lucide-react';
+import { Mic, MicOff, ShieldCheck, Volume2, RotateCcw, MapPin } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { findChordByName } from '../../data/chords';
 import { stringFretToMidi, STRING_LABELS } from '../../data/musicTheory';
@@ -17,7 +16,6 @@ const CHECKUP_CHORDS = ['C', 'Am', 'G', 'Em', 'D', 'Fmaj7'] as const;
  * EP.12 10-Second Green String-by-String Checkup (逐弦绿色体检)
  */
 export const CheckupPage: React.FC = () => {
-  const navigate = useNavigate();
   const { t, recordCheckupPass, setStoreModalOpen } = useApp();
   const [chordName, setChordName] = useState<string>('C');
   const chord = findChordByName(chordName);
@@ -178,11 +176,7 @@ export const CheckupPage: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      <div className="flex items-center justify-between">
-        <button onClick={() => navigate('/tools')} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--text-secondary)]">
-          <ArrowLeft className="w-4 h-4" />
-          {t('工具箱', 'Tools')}
-        </button>
+      <div className="flex items-center justify-end">
         <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
           EP.12 {t('同款王牌功能', 'Signature Tool')}
         </span>

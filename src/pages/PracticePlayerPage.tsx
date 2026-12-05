@@ -1,28 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   Play,
   Pause,
   RotateCcw,
+  SkipBack,
+  SkipForward,
   Mic,
-  MicOff,
   Volume2,
-  VolumeX,
   Repeat,
   Minus,
   Plus,
-  Flame,
   Gauge,
   Sparkles,
-  Award,
   Activity,
   Maximize2,
-  Minimize2,
   TrendingUp,
   Sun,
-  FileImage,
+  Share,
+  Timer,
   Footprints,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
@@ -33,6 +31,7 @@ import { MicPitchListener, type PitchReading } from '../audio/pitchDetector';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { TabMeasureView } from '../components/TabMeasureView';
 import { ScoreExportModal } from '../components/ScoreExportModal';
+import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -42,7 +41,7 @@ export const PracticePlayerPage: React.FC = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { lang, t, stats, logPractice, setPosterOpen } = useApp();
+  const { lang, t, stats, logPractice } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -60,17 +59,15 @@ export const PracticePlayerPage: React.FC = () => {
     [song]
   );
 
-  // v1.1: 3-way view mode (Classic | V4.5 Fretboard | 6-String TAB)
   const [viewMode, setViewMode] = useState<'classic' | 'fretboard' | 'tab'>('fretboard');
   const [bpm, setBpm] = useState(song.bpm);
   const [capo, setCapo] = useState(song.capo);
   const [playing, setPlaying] = useState(false);
 
-  // v1.1 Luopu-inspired pro practice upgrades
   const [performanceMode, setPerformanceMode] = useState(searchParams.get('mode') === 'stage');
   const [countInEnabled, setCountInEnabled] = useState(true);
-  const [countInLeft, setCountInLeft] = useState(0); // >0 while counting in 1..4
-  const [progressiveOn, setProgressiveOn] = useState(false); // 越练越快 70% -> 80% -> 90% -> 100%
+  const [countInLeft, setCountInLeft] = useState(0);
+  const [progressiveOn, setProgressiveOn] = useState(false);
   const [progPct, setProgPct] = useState(70);
   const [progLoopsDone, setProgLoopsDone] = useState(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
@@ -133,7 +130,6 @@ export const PracticePlayerPage: React.FC = () => {
     setCountInLeft(0);
   };
 
-  // Screen WakeLock management (keeps phone screen awake on music stand!)
   useEffect(() => {
     const shouldLock = playing || performanceMode;
     const navAny = navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> } };
@@ -163,7 +159,16 @@ export const PracticePlayerPage: React.FC = () => {
     window.setTimeout(() => setPedalToast(null), 1600);
   };
 
-  // Start / Pause with optional 1-bar Count-In (预备拍)
+  const stepMeasure = (delta: number) => {
+    setCurIdx((prev) => {
+      const n = (prev + delta + flatMeasures.length) % flatMeasures.length;
+      const m = flatMeasures[n];
+      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
+      return n;
+    });
+    setBeat(0);
+  };
+
   const toggleStartStop = () => {
     if (playing || countInLeft > 0) {
       stopTimers();
@@ -196,7 +201,6 @@ export const PracticePlayerPage: React.FC = () => {
     }, beatMs);
   };
 
-  // Bluetooth Foot-Pedal & Keyboard Shortcuts (PageDown / PageUp / Arrows / Space / Shift+Space)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -205,7 +209,6 @@ export const PracticePlayerPage: React.FC = () => {
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.shiftKey) {
-          // Luopu-style Shift+Space: freeze right on the current bar for instant audit
           stopTimers();
           setPlaying(false);
           flashPedalToast(t(`已定格在第 ${cur.bar} 小节 (${cur.chord})`, `Frozen on m.${cur.bar} (${cur.chord})`));
@@ -214,34 +217,22 @@ export const PracticePlayerPage: React.FC = () => {
         }
       } else if (e.key === 'PageDown' || e.key === 'ArrowRight') {
         e.preventDefault();
-        setCurIdx((prev) => {
-          const n = (prev + 1) % flatMeasures.length;
-          const m = flatMeasures[n];
-          if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
-          flashPedalToast(`🦶 → m.${m?.bar} ${m?.chord}`);
-          return n;
-        });
-        setBeat(0);
+        stepMeasure(1);
+        flashPedalToast(`→ m.${next.bar} ${next.chord}`);
       } else if (e.key === 'PageUp' || e.key === 'ArrowLeft') {
         e.preventDefault();
-        setCurIdx((prev) => {
-          const n = (prev - 1 + flatMeasures.length) % flatMeasures.length;
-          const m = flatMeasures[n];
-          if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
-          flashPedalToast(`🦶 ← m.${m?.bar} ${m?.chord}`);
-          return n;
-        });
-        setBeat(0);
+        stepMeasure(-1);
+        const prevM = flatMeasures[(curIdx - 1 + flatMeasures.length) % flatMeasures.length];
+        flashPedalToast(`← m.${prevM?.bar} ${prevM?.chord}`);
       } else if (e.key === 'Escape' && performanceMode) {
         setPerformanceMode(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cur, flatMeasures, capo, playing, countInLeft, performanceMode, countInEnabled, bpm]);
+  }, [cur, next, curIdx, flatMeasures, capo, playing, countInLeft, performanceMode, countInEnabled, bpm]);
 
-  const toggleProgressive = () => {
-    const nextVal = !progressiveOn;
+  const setProgressive = (nextVal: boolean) => {
     setProgressiveOn(nextVal);
     if (nextVal) {
       progPctRef.current = 70;
@@ -250,17 +241,21 @@ export const PracticePlayerPage: React.FC = () => {
       setProgLoopsDone(0);
       const startBpm = Math.max(44, Math.round(song.bpm * 0.7));
       setBpm(startBpm);
-      setStatusNotice(t(`🔥 已开启「越练越快」：从 70% (${startBpm} BPM) 起步，每 2 遍自动 +10%！`, `🔥 Progressive Mode: starting at 70% (${startBpm} BPM), +10% every 2 loops!`));
+      setStatusNotice(
+        t(`越练越快已开启：70% (${startBpm} BPM) 起步，每 2 遍自动 +10%`, `Progressive Mode: 70% (${startBpm} BPM), +10% every 2 loops`)
+      );
     } else {
       setBpm(song.bpm);
       setStatusNotice(null);
     }
   };
 
-  const toggleMic = async () => {
-    if (micOn) {
+  const toggleMic = async (enable?: boolean) => {
+    const targetState = enable !== undefined ? enable : !micOn;
+    if (!targetState) {
       micRef.current?.stop();
       setMicOn(false);
+      setAdaptive(false);
       setLastPitch(null);
       return;
     }
@@ -278,7 +273,7 @@ export const PracticePlayerPage: React.FC = () => {
       });
       setMicOn(true);
     } catch {
-      setMicError(t('无法打开麦克风，请在手机/浏览器权限中允许录音', 'Microphone permission denied'));
+      setMicError(t('无法打开麦克风，请在系统权限中允许录音', 'Microphone permission denied'));
     }
   };
 
@@ -289,7 +284,6 @@ export const PracticePlayerPage: React.FC = () => {
     };
   }, []);
 
-  // Main deterministic practice engine
   useEffect(() => {
     if (!playing) {
       if (timerRef.current !== null) {
@@ -329,7 +323,7 @@ export const PracticePlayerPage: React.FC = () => {
           if (adaptive && micOn && !progressiveOn) {
             setBpm((prev) => {
               const nextBpm = Math.min(song.bpm + 16, prev + 2);
-              if (nextBpm !== prev) setStatusNotice(t('稳住了！自适应 +2 BPM', 'Locked in! +2 BPM'));
+              if (nextBpm !== prev) setStatusNotice(t('稳住了，自适应 +2 BPM', 'Locked in, +2 BPM'));
               return nextBpm;
             });
           }
@@ -338,7 +332,7 @@ export const PracticePlayerPage: React.FC = () => {
           if (adaptive && micOn && !progressiveOn) {
             setBpm((prev) => {
               const nextBpm = Math.max(48, prev - 4);
-              setStatusNotice(t('检测到卡顿，自动降速 -4 BPM', 'Easing -4 BPM'));
+              setStatusNotice(t('检测到停顿，自动降速 -4 BPM', 'Easing -4 BPM'));
               return nextBpm;
             });
           }
@@ -367,7 +361,6 @@ export const PracticePlayerPage: React.FC = () => {
           }
         }
 
-        // Progressive Speed-Up ("越练越快": every 2 loops +10% up to 100%)
         if (wrappedLoop && progressiveOn) {
           progLoopsRef.current += 1;
           setProgLoopsDone(progLoopsRef.current);
@@ -379,8 +372,8 @@ export const PracticePlayerPage: React.FC = () => {
             setBpm(newBpm);
             setStatusNotice(
               newPct >= 100
-                ? t(`🎉 恭喜冲上 100% 原速 (${newBpm} BPM)！`, `🎉 Reached 100% full speed (${newBpm} BPM)!`)
-                : t(`🚀 越练越快！提速至 ${newPct}% (${newBpm} BPM)`, `🚀 Level up! ${newPct}% (${newBpm} BPM)`)
+                ? t(`已达 100% 原速 (${newBpm} BPM)`, `Reached 100% speed (${newBpm} BPM)`)
+                : t(`自动提速至 ${newPct}% (${newBpm} BPM)`, `Speed up to ${newPct}% (${newBpm} BPM)`)
             );
           }
         }
@@ -401,7 +394,6 @@ export const PracticePlayerPage: React.FC = () => {
     };
   }, [playing, bpm, metronomeOn, guideAudioOn, capo, loopSectionIdx, adaptive, micOn, progressiveOn]);
 
-  // Upcoming 4-bar preview strip for Performance Mode
   const upcomingBars = useMemo(() => {
     return [0, 1, 2, 3].map((offset) => flatMeasures[(curIdx + offset) % flatMeasures.length]);
   }, [flatMeasures, curIdx]);
@@ -412,230 +404,222 @@ export const PracticePlayerPage: React.FC = () => {
 
   return (
     <div className={wrapperCls}>
-      {/* Top Bar: Back + Beat Pulse + Performance Mode & Streak */}
-      <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+      {/* Apple Music Track Header Bar */}
+      <div className="flex items-center justify-between gap-3">
         {performanceMode ? (
           <button
+            type="button"
             onClick={() => setPerformanceMode(false)}
-            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full surface-card text-xs font-extrabold text-[var(--text-primary)]"
+            className="text-[16px] font-medium text-[var(--accent)] active:opacity-50"
           >
-            <Minimize2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-            {t('退出演奏', 'Exit')}
+            {t('完成', 'Done')}
           </button>
         ) : (
-          <button
-            onClick={() => {
-              stopTimers();
-              setPlaying(false);
-              navigate(`/score/${song.id}`);
-            }}
-            className="min-w-0 inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[var(--text-secondary)]"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-[82px] sm:max-w-[200px]">{song.title}</span>
-          </button>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)] truncate">
+              {song.title}
+            </h1>
+            <p className="text-[13px] text-[var(--text-muted)] truncate">
+              {t(`${song.key} 调`, `Key ${song.key}`)} · {bpm} BPM
+              {capo > 0 ? ` · Capo ${capo}` : ''} · {song.artist}
+            </p>
+          </div>
         )}
 
-        {/* 4-Beat Pulse Indicator */}
-        <div className="shrink-0 flex items-center gap-1 sm:gap-1.5 px-2 py-1 rounded-full surface-card">
-          {Array.from({ length: cur.beats }).map((_, b) => (
-            <div
-              key={b}
-              className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-extrabold transition-all ${
-                countInLeft > 0
-                  ? 'bg-amber-500 text-white animate-pulse'
-                  : playing && beat === b
-                    ? b === 0
-                      ? 'bg-[var(--accent)] text-white scale-110 shadow-sm'
-                      : 'bg-cyan-500 text-white scale-105'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
-              }`}
-            >
-              {countInLeft > 0 ? countInLeft : b + 1}
+        {performanceMode && (
+          <div className="text-center min-w-0">
+            <div className="text-[16px] font-semibold text-[var(--text-primary)] truncate">{song.title}</div>
+            <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
+              {bpm} BPM · Capo {capo}
             </div>
-          ))}
-        </div>
+          </div>
+        )}
 
-        {/* Right Quick Controls */}
-        <div className="shrink-0 flex items-center gap-1 sm:gap-1.5">
+        <div className="flex items-center gap-2 shrink-0">
           {!performanceMode && (
             <>
               <button
+                type="button"
                 onClick={() => setExportOpen(true)}
-                className="p-1.5 sm:p-2 rounded-full surface-card text-[var(--text-secondary)] hover:text-[var(--accent)]"
-                title={t('导出高清乐谱 / A4 打印', 'Export Sheet / A4')}
+                aria-label={t('导出乐谱', 'Export sheet')}
+                className="w-9 h-9 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] inline-flex items-center justify-center active:opacity-60"
               >
-                <FileImage className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <Share className="w-[17px] h-[17px]" />
               </button>
               <button
+                type="button"
                 onClick={() => setPerformanceMode(true)}
-                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-extrabold"
-                title={t('纯净演奏模式（屏幕常亮 + 蓝牙踏板）', 'Stage Performance Mode')}
+                aria-label={t('纯净演奏模式', 'Stage Mode')}
+                className="h-9 px-3.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-semibold inline-flex items-center gap-1.5 active:opacity-60"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{t('演奏模式', 'Stage')}</span>
+                <span>{t('全屏谱架', 'Stage')}</span>
               </button>
             </>
           )}
-          <div className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-xs font-extrabold">
-            <Flame className="w-3.5 h-3.5 fill-current" />
-            <span className="tabular-nums">{streak}</span>
-          </div>
-          {!performanceMode && (
-            <button
-              onClick={() => setPosterOpen(true)}
-              className="hidden sm:inline-flex p-1.5 rounded-full surface-card text-amber-500"
-              title={t('生成打卡战报', 'Practice Poster')}
-            >
-              <Award className="w-4 h-4" />
-            </button>
+          {performanceMode && (
+            <span className="text-[13px] font-semibold text-[var(--text-muted)] tabular-nums">
+              {cur.bar}/{flatMeasures.length}
+            </span>
           )}
         </div>
       </div>
 
-      {/* Count-In Banner or Pedal/Progressive Toast */}
+      {/* Native iOS UISegmentedControl: Lyrics | Fretboard | 6-String TAB */}
+      <IosSegmentedControl
+        value={viewMode}
+        onChange={setViewMode}
+        options={[
+          { value: 'classic', label: t('歌词和弦', 'Chords') },
+          { value: 'fretboard', label: t('发光指板', 'Fretboard') },
+          { value: 'tab', label: t('六线谱 TAB', '6-String TAB') },
+        ]}
+      />
+
+      {/* Subtle Transient Toast (Count-In / Pedal / Progressive) */}
       {(countInLeft > 0 || pedalToast || statusNotice) && (
         <div className="text-center">
-          {countInLeft > 0 ? (
-            <span className="inline-block px-4 py-1.5 rounded-full bg-amber-500 text-white text-xs sm:text-sm font-black shadow-md">
-              🥁 {t(`预备拍准备：${countInLeft}…`, `Count-in: ${countInLeft}...`)}
-            </span>
-          ) : pedalToast ? (
-            <span className="inline-block px-3.5 py-1 rounded-full bg-slate-900 text-white text-xs font-bold">
-              {pedalToast}
-            </span>
-          ) : (
-            <span className="inline-block px-3.5 py-1 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 text-xs font-extrabold">
-              {statusNotice}
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-[12px] font-semibold ${
+              countInLeft > 0
+                ? 'bg-[#FF9500] text-white'
+                : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)]'
+            }`}
+          >
+            {countInLeft > 0
+              ? t(`预备拍 ${countInLeft}`, `Count-In ${countInLeft}`)
+              : pedalToast || statusNotice}
+          </span>
         </div>
       )}
 
-      {/* Central Stage: 3 Views (Classic | V4.5 Fretboard | 6-String TAB) + NEXT */}
-      <section className={`surface-card rounded-3xl p-4 sm:p-6 space-y-4 ${performanceMode ? 'flex-1 flex flex-col justify-center' : ''}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* 3-View Mode Switcher */}
-          <div className="inline-flex items-center p-0.5 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-xs">
-            <button
-              onClick={() => setViewMode('classic')}
-              className={`px-3 py-1 rounded-full font-bold ${
-                viewMode === 'classic' ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {t('经典', 'Classic')}
-            </button>
-            <button
-              onClick={() => setViewMode('fretboard')}
-              className={`px-3 py-1 rounded-full font-bold ${
-                viewMode === 'fretboard' ? 'bg-[var(--bg-card)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {t('V4.5 指板', 'Fretboard')}
-            </button>
-            <button
-              onClick={() => setViewMode('tab')}
-              className={`px-3 py-1 rounded-full font-bold ${
-                viewMode === 'tab' ? 'bg-[var(--bg-card)] text-cyan-600 dark:text-cyan-400 shadow-xs' : 'text-[var(--text-secondary)]'
-              }`}
-            >
-              {t('六线谱 TAB', 'TAB')}
-            </button>
+      {/* Apple Music Focal Stage Card */}
+      <section
+        className={`ios-group p-4 sm:p-5 space-y-4 ${
+          performanceMode ? 'flex-1 flex flex-col justify-between' : ''
+        }`}
+      >
+        {/* Minimal iOS Beat Pulse Bar + Measure Counter */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5" aria-label="节拍指示">
+            {Array.from({ length: cur.beats }).map((_, b) => {
+              const active = playing && beat === b;
+              const isCountIn = countInLeft > 0;
+              return (
+                <span
+                  key={b}
+                  className="h-1.5 rounded-full transition-all duration-100"
+                  style={{
+                    width: active ? '26px' : '16px',
+                    backgroundColor: isCountIn
+                      ? '#FF9500'
+                      : active
+                        ? b === 0
+                          ? 'var(--accent)'
+                          : 'var(--ios-blue)'
+                        : 'var(--ios-fill)',
+                  }}
+                />
+              );
+            })}
           </div>
 
-          <div className="flex items-center gap-2 text-xs font-bold">
+          <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)] tabular-nums">
             {wakeLockActive && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px]">
-                <Sun className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 text-[#FF9500]">
+                <Sun className="w-3.5 h-3.5" />
                 {t('常亮', 'Awake')}
               </span>
             )}
             {micOn && (
-              <span
-                className={`px-2.5 py-1 rounded-full ${
-                  barMatched
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                    : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
-                }`}
-              >
-                🎤 {lastPitch ? `${lastPitch.noteName}${lastPitch.octave}` : t('监听中…', 'Listening')}
-                {barMatched ? ' ✓' : ''}
+              <span className={barMatched ? 'text-[#34C759] font-semibold' : 'text-[var(--ios-blue)]'}>
+                {lastPitch ? `${lastPitch.noteName}${lastPitch.octave}` : t('听音中', 'Listening')}
               </span>
             )}
-            <span className="text-[var(--text-muted)]">
-              m.{cur.bar}/{flatMeasures.length}
+            {streak > 0 && <span className="text-[var(--accent)] font-semibold">{streak}x</span>}
+            <span>
+              {cur.bar} / {flatMeasures.length}
             </span>
           </div>
         </div>
 
-        {/* Main Chord Stage + NEXT Preview */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-          <div className="sm:col-span-8 flex flex-col items-center justify-center py-2">
-            {viewMode === 'classic' ? (
-              <div className="text-center space-y-2 py-4">
-                <div className={`font-black tracking-tight text-[var(--text-primary)] ${performanceMode ? 'text-7xl sm:text-8xl' : 'text-6xl sm:text-7xl'}`}>
-                  {cur.chord}
-                </div>
-                <div className="flex items-center justify-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-extrabold">
-                    {cur.roman}
-                  </span>
-                  <span className="font-mono text-sm font-bold text-[var(--text-secondary)]">
-                    {cur.jianpu}
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {lang === 'zh' ? curChordObj.feelZh : curChordObj.feelEn}
-                </p>
+        {/* Central Stage Content */}
+        <div className="flex flex-col items-center justify-center py-2">
+          {viewMode === 'classic' ? (
+            <div className="text-center space-y-2 py-4">
+              <div
+                className={`font-bold tracking-tight text-[var(--text-primary)] leading-none ${
+                  performanceMode ? 'text-[76px]' : 'text-[64px]'
+                }`}
+              >
+                {cur.chord}
               </div>
-            ) : viewMode === 'tab' ? (
-              <div className="w-full flex flex-col items-center space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-3xl font-black text-[var(--text-primary)]">{cur.chord}</span>
-                  <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 text-xs font-bold">
-                    {cur.roman} · {cur.jianpu}
-                  </span>
-                </div>
-                <TabMeasureView
-                  chordName={cur.chord}
-                  beats={cur.beats}
-                  activeBeat={beat}
-                  playing={playing}
-                  capo={capo}
-                />
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  {t('点击六线谱上任意品格圆点可单独听该弦原声（P拇指 · i食指 · m中指 · a无名指）', 'Tap any TAB fret circle to audition that single string')}
-                </p>
+              <div className="flex items-center justify-center gap-2 text-[14px]">
+                <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                  {cur.roman}
+                </span>
+                <span className="font-mono text-[var(--text-secondary)] font-medium">{cur.jianpu}</span>
               </div>
-            ) : (
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-3xl font-black text-[var(--text-primary)]">{cur.chord}</span>
-                  <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-bold">
-                    {cur.roman}
-                  </span>
-                </div>
-                <ChordDiagram
-                  name={cur.chord}
-                  frets={curChordObj.frets}
-                  fingers={curChordObj.fingers}
-                  barre={curChordObj.barre}
-                  capo={capo}
-                  size="lg"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* NEXT Preview Card */}
-          <div className="sm:col-span-4 rounded-2xl bg-[var(--bg-soft)] p-3.5 flex sm:flex-col items-center justify-between sm:justify-center gap-3 border border-[var(--border-subtle)]">
-            <div className="text-center">
-              <div className="text-[10px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
-                NEXT
-              </div>
-              <div className="text-2xl font-black text-[var(--text-primary)] mt-0.5">{next.chord}</div>
-              <div className="text-[11px] text-[var(--text-secondary)]">{next.roman}</div>
+              <p className="text-[13px] text-[var(--text-muted)] max-w-xs mx-auto pt-1">
+                {lang === 'zh' ? curChordObj.feelZh : curChordObj.feelEn}
+              </p>
             </div>
+          ) : viewMode === 'tab' ? (
+            <div className="w-full flex flex-col items-center space-y-2">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[32px] font-bold tracking-tight text-[var(--text-primary)]">
+                  {cur.chord}
+                </span>
+                <span className="text-[13px] font-medium text-[var(--text-muted)]">
+                  {cur.roman} · {cur.jianpu}
+                </span>
+              </div>
+              <TabMeasureView
+                chordName={cur.chord}
+                beats={cur.beats}
+                activeBeat={beat}
+                playing={playing}
+                capo={capo}
+              />
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {t('点按任意品格圆点可试听该弦单音', 'Tap any fret dot to audition that string')}
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center">
+              <div className="flex items-baseline gap-2 mb-1">
+                <span className="text-[34px] font-bold tracking-tight text-[var(--text-primary)]">
+                  {cur.chord}
+                </span>
+                <span className="text-[13px] font-semibold text-[var(--accent)]">{cur.roman}</span>
+                <span className="text-[13px] font-mono text-[var(--text-muted)]">{cur.jianpu}</span>
+              </div>
+              <ChordDiagram
+                name={cur.chord}
+                frets={curChordObj.frets}
+                fingers={curChordObj.fingers}
+                barre={curChordObj.barre}
+                capo={capo}
+                size="lg"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Clean Hairline Divider + Compact NEXT Preview Row */}
+        <div className="pt-3 border-t border-[var(--ios-separator)] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {t('下一小节', 'UP NEXT')}
+            </div>
+            <div className="flex items-baseline gap-2 mt-0.5">
+              <span className="text-[22px] font-bold text-[var(--text-primary)]">{next.chord}</span>
+              <span className="text-[12px] text-[var(--text-secondary)]">
+                m.{next.bar} · {next.roman}
+              </span>
+            </div>
+          </div>
+          <div className="shrink-0 scale-90 origin-right">
             <ChordDiagram
               frets={nextChordObj.frets}
               fingers={nextChordObj.fingers}
@@ -646,39 +630,41 @@ export const PracticePlayerPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Performance Mode 4-Bar Stand Strip */}
+        {/* Stage Mode 4-Bar Stand Strip */}
         {performanceMode && (
-          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 pt-2">
+          <div className="grid grid-cols-4 gap-2 pt-1">
             {upcomingBars.map((m, i) => (
               <div
                 key={`${m.bar}-${i}`}
-                className={`p-2 sm:p-3 rounded-2xl border text-center min-w-0 ${
+                className={`p-2.5 rounded-[12px] text-center min-w-0 transition-colors ${
                   i === 0
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-md'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-primary)] border-transparent'
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
                 }`}
               >
-                <div className="text-[10px] font-bold opacity-75 truncate">m.{m.bar} · {m.roman}</div>
-                <div className="text-sm sm:text-xl font-black mt-0.5 truncate">{m.chord}</div>
-                <div className="text-[10px] sm:text-[11px] font-mono opacity-80 truncate">{m.jianpu}</div>
+                <div className="text-[10px] font-medium opacity-75 truncate">
+                  m.{m.bar} · {m.roman}
+                </div>
+                <div className="text-[16px] font-bold mt-0.5 truncate">{m.chord}</div>
               </div>
             ))}
           </div>
         )}
 
-        {/* Progressive Speed-Up Bar when active */}
+        {/* Progressive Speed-Up Indicator when active */}
         {progressiveOn && (
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-500/12 to-rose-500/12 border border-amber-500/25 flex items-center justify-between gap-3 text-xs">
-            <div className="font-extrabold text-amber-800 dark:text-amber-200 flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-[var(--accent)]" />
-              {t(`越练越快进行中：当前 ${progPct}% 速度（已循环 ${progLoopsDone} 遍，每 2 遍 +10%）`, `Progressive: ${progPct}% (${progLoopsDone} loops, +10% every 2)`)}
-            </div>
+          <div className="pt-3 border-t border-[var(--ios-separator)] flex items-center justify-between gap-2 text-[12px]">
+            <span className="font-medium text-[var(--text-secondary)]">
+              {t(`越练越快 · 第 ${progLoopsDone} 遍`, `Progressive · Loop ${progLoopsDone}`)}
+            </span>
             <div className="flex gap-1">
               {[70, 80, 90, 100].map((p) => (
                 <span
                   key={p}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                    progPct >= p ? 'bg-[var(--accent)] text-white' : 'bg-black/10 dark:bg-white/10 text-[var(--text-muted)]'
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold tabular-nums ${
+                    progPct >= p
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
                   }`}
                 >
                   {p}%
@@ -688,238 +674,312 @@ export const PracticePlayerPage: React.FC = () => {
           </div>
         )}
 
-        {/* AI Tips & Pattern Badge (Hidden in Distraction-Free Performance Mode) */}
-        {!performanceMode && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div
-              onClick={() => setTipIdx((i) => (i + 1) % tips.length)}
-              className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 cursor-pointer flex items-start justify-between gap-2"
-            >
-              <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
-                <strong className="mr-1.5">
-                  <Sparkles className="w-3.5 h-3.5 inline mr-1" />
-                  AI Tips ({tipIdx + 1}/{tips.length}):
-                </strong>
-                {tips[tipIdx]}
-              </div>
-            </div>
-
-            <div className="p-3 rounded-2xl bg-violet-500/10 border border-violet-500/20 text-xs text-violet-900 dark:text-violet-200 flex items-center justify-between">
-              <div>
-                <span className="font-extrabold block">{t('识别到的和声套路', 'Harmonic Pattern')}</span>
-                <span className="opacity-90">{lang === 'zh' ? song.patternNameZh : song.patternNameEn}</span>
-              </div>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-500/15 shrink-0">
-                {capo > 0 ? `Capo ${capo}` : `Key ${song.key}`}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {micError && <div className="text-center text-xs font-semibold text-rose-500">{micError}</div>}
+        {micError && <div className="text-center text-[12px] font-medium text-[#FF3B30]">{micError}</div>}
       </section>
 
-      {/* Clickable Harmonic Progression Stream (Normal Mode) */}
-      {!performanceMode && (
-        <section className="surface-card rounded-3xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-secondary)]">
-              {t('和声进行流（点段落标题可单段循环）', 'Progression Stream (Tap section to loop)')}
-            </h2>
-            {loopSectionIdx !== null && (
-              <button onClick={() => setLoopSectionIdx(null)} className="text-xs font-bold text-[var(--accent)]">
-                {t('取消循环', 'Clear Loop')}
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            {song.sections.map((sec, sIdx) => {
-              const isLooped = loopSectionIdx === sIdx;
-              return (
-                <div key={sec.id} className="space-y-1.5">
-                  <button
-                    onClick={() => setLoopSectionIdx((prev) => (prev === sIdx ? null : sIdx))}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold transition-colors ${
-                      isLooped
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Repeat className="w-3 h-3" />
-                    {lang === 'zh' ? sec.nameZh : sec.nameEn}
-                  </button>
-                  <div className="flex flex-wrap gap-1.5">
-                    {sec.measures.map((m) => {
-                      const globalIdx = flatMeasures.findIndex((fm) => fm.bar === m.bar);
-                      const isActive = globalIdx === curIdx;
-                      return (
-                        <button
-                          key={m.bar}
-                          onClick={() => {
-                            setCurIdx(globalIdx);
-                            setBeat(0);
-                            guitarSynth.strumChord(findChordByName(m.chord).frets, { capo });
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
-                            isActive
-                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm scale-105'
-                              : 'bg-[var(--bg-soft)] text-[var(--text-primary)] border-transparent hover:border-[var(--accent)]/40'
-                          }`}
-                        >
-                          <span>{m.chord}</span>
-                          <span className="ml-1 opacity-65 text-[10px]">{m.roman}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Complete Transport & Pro Practice Bar */}
-      <section className="surface-card rounded-3xl p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleStartStop}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--accent)] text-white text-sm font-extrabold shadow-md hover:opacity-95"
-            >
-              {playing || countInLeft > 0 ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-              {playing || countInLeft > 0 ? t('暂停', 'Pause') : t('开始练习', 'Start')}
-            </button>
-            <button
-              onClick={() => {
-                stopTimers();
-                setPlaying(false);
-                setCurIdx(0);
-                setBeat(0);
-                setStreak(0);
-              }}
-              className="p-2.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)]"
-              title={t('重置', 'Reset')}
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-xs font-extrabold">
-            <button onClick={() => setBpm((b) => Math.max(40, b - 4))} className="p-1 rounded">
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <span className="tabular-nums min-w-[66px] text-center">{bpm} BPM</span>
-            <button onClick={() => setBpm((b) => Math.min(180, b + 4))} className="p-1 rounded">
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-xs font-extrabold">
-            <span className="text-[var(--text-muted)]">Capo</span>
-            <button onClick={() => setCapo((c) => Math.max(0, c - 1))} className="p-1 rounded">
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <span className="tabular-nums w-4 text-center text-[var(--accent)]">{capo}</span>
-            <button onClick={() => setCapo((c) => Math.min(7, c + 1))} className="p-1 rounded">
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Pro Toggles Row (Count-in + Progressive + Adaptive + Mic + Click + Guide + Bluetooth Pedal hint) */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs font-bold">
-          <button
-            onClick={toggleProgressive}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
-              progressiveOn
-                ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-secondary)]'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            {t('越练越快', 'Auto Speed-Up')}
-          </button>
-
-          <button
-            onClick={() => setCountInEnabled((v) => !v)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border ${
-              countInEnabled
-                ? 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-muted)]'
-            }`}
-          >
-            1·2·3·4 {t('预备拍', 'Count-In')}
-          </button>
-
-          <button
-            onClick={() => {
-              const nextVal = !adaptive;
-              setAdaptive(nextVal);
-              if (nextVal && !micOn) void toggleMic();
+      {/* Apple Music Transport Deck */}
+      <section className="ios-group p-4 space-y-4">
+        {/* Scrubbable Measure Timeline */}
+        <div className="space-y-1.5">
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, flatMeasures.length - 1)}
+            value={curIdx}
+            onChange={(e) => {
+              const idx = Number(e.target.value);
+              setCurIdx(idx);
+              setBeat(0);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
-              adaptive
-                ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-700 dark:text-cyan-300'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-secondary)]'
-            }`}
+            aria-label={t('小节进度', 'Measure progress')}
+            className="w-full h-1.5 accent-[#FA2D48] cursor-pointer"
+          />
+          <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+            <span>m.{cur.bar}</span>
+            <span>{lang === 'zh' ? song.patternNameZh : song.patternNameEn}</span>
+            <span>m.{flatMeasures.length}</span>
+          </div>
+        </div>
+
+        {/* Centered Apple Music Playback Controls */}
+        <div className="flex items-center justify-center gap-6">
+          <button
+            type="button"
+            onClick={() => {
+              stopTimers();
+              setPlaying(false);
+              setCurIdx(0);
+              setBeat(0);
+              setStreak(0);
+            }}
+            aria-label={t('从头开始', 'Reset')}
+            className="w-10 h-10 rounded-full text-[var(--text-secondary)] inline-flex items-center justify-center active:bg-[var(--ios-fill)]"
           >
-            <Activity className="w-3.5 h-3.5" />
-            {t('自适应流速', 'Adaptive')}
+            <RotateCcw className="w-5 h-5" />
           </button>
 
           <button
-            onClick={() => void toggleMic()}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
-              micOn
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-secondary)]'
-            }`}
+            type="button"
+            onClick={() => stepMeasure(-1)}
+            aria-label={t('上一小节', 'Previous bar')}
+            className="w-11 h-11 rounded-full text-[var(--text-primary)] inline-flex items-center justify-center active:bg-[var(--ios-fill)]"
           >
-            {micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
-            {micOn ? t('麦克风开', 'Mic On') : t('收音', 'Mic')}
+            <SkipBack className="w-6 h-6 fill-current" />
           </button>
 
           <button
-            onClick={() => setMetronomeOn((v) => !v)}
-            className={`px-3 py-1.5 rounded-full border ${
-              metronomeOn
-                ? 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-muted)]'
-            }`}
+            type="button"
+            onClick={toggleStartStop}
+            aria-label={playing || countInLeft > 0 ? t('暂停', 'Pause') : t('播放', 'Play')}
+            className="w-14 h-14 rounded-full bg-[var(--accent)] text-white inline-flex items-center justify-center shadow-md active:scale-95 transition-transform"
           >
-            🥁 {t('节拍', 'Click')}
+            {playing || countInLeft > 0 ? (
+              <Pause className="w-6 h-6 fill-current" />
+            ) : (
+              <Play className="w-6 h-6 fill-current ml-0.5" />
+            )}
           </button>
 
           <button
-            onClick={() => setGuideAudioOn((v) => !v)}
-            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full border ${
-              guideAudioOn
-                ? 'bg-violet-500/15 border-violet-500/35 text-violet-700 dark:text-violet-300'
-                : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-muted)]'
-            }`}
+            type="button"
+            onClick={() => stepMeasure(1)}
+            aria-label={t('下一小节', 'Next bar')}
+            className="w-11 h-11 rounded-full text-[var(--text-primary)] inline-flex items-center justify-center active:bg-[var(--ios-fill)]"
           >
-            {guideAudioOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            {t('原声', 'Audio')}
+            <SkipForward className="w-6 h-6 fill-current" />
           </button>
 
-          {!performanceMode && (
-            <Link
-              to="/tools/tuner"
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--accent)]"
+          <button
+            type="button"
+            onClick={() => setPerformanceMode((v) => !v)}
+            aria-label={t('切换全屏演奏', 'Toggle Stage Mode')}
+            className={`w-10 h-10 rounded-full inline-flex items-center justify-center active:bg-[var(--ios-fill)] ${
+              performanceMode ? 'text-[var(--accent)]' : 'text-[var(--text-secondary)]'
+            }`}
+          >
+            <Maximize2 className="w-[18px] h-[18px]" />
+          </button>
+        </div>
+
+        {/* Native iOS Stepper Row: Speed (BPM) & Capo */}
+        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--ios-separator)]">
+          <div className="flex items-center justify-between px-3 py-2 rounded-[10px] bg-[var(--bg-soft)]">
+            <button
+              type="button"
+              onClick={() => setBpm((b) => Math.max(40, b - 4))}
+              className="w-7 h-7 rounded-[7px] bg-[var(--bg-card)] text-[var(--text-primary)] inline-flex items-center justify-center shadow-xs active:opacity-60"
             >
-              <Gauge className="w-3.5 h-3.5" />
-              {t('调音', 'Tuner')}
-            </Link>
-          )}
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <div className="text-center">
+              <div className="text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">{bpm}</div>
+              <div className="text-[10px] text-[var(--text-muted)]">BPM</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBpm((b) => Math.min(180, b + 4))}
+              className="w-7 h-7 rounded-[7px] bg-[var(--bg-card)] text-[var(--text-primary)] inline-flex items-center justify-center shadow-xs active:opacity-60"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-          <span className="ml-auto hidden sm:inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
-            <Footprints className="w-3.5 h-3.5" />
-            {t(`支持蓝牙翻页踏板 (←/→/Space) · 推荐 ${capoHint.bestShape} 指型+Capo ${capoHint.bestCapo}`, `Bluetooth Pedal Ready (←/→/Space)`)}
-          </span>
+          <div className="flex items-center justify-between px-3 py-2 rounded-[10px] bg-[var(--bg-soft)]">
+            <button
+              type="button"
+              onClick={() => setCapo((c) => Math.max(0, c - 1))}
+              className="w-7 h-7 rounded-[7px] bg-[var(--bg-card)] text-[var(--text-primary)] inline-flex items-center justify-center shadow-xs active:opacity-60"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <div className="text-center">
+              <div className="text-[14px] font-semibold tabular-nums text-[var(--accent)]">{capo}</div>
+              <div className="text-[10px] text-[var(--text-muted)]">Capo</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCapo((c) => Math.min(7, c + 1))}
+              className="w-7 h-7 rounded-[7px] bg-[var(--bg-card)] text-[var(--text-primary)] inline-flex items-center justify-center shadow-xs active:opacity-60"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </section>
+
+      {/* Normal Mode Sections Below Transport */}
+      {!performanceMode && (
+        <>
+          {/* Native iOS Inset Grouped Progression Stream */}
+          <div>
+            <div className="ios-section-header flex items-center justify-between">
+              <span>{t('和声进行 · 点段落可单段循环', 'PROGRESSION · TAP SECTION TO LOOP')}</span>
+              {loopSectionIdx !== null && (
+                <button
+                  type="button"
+                  onClick={() => setLoopSectionIdx(null)}
+                  className="text-[var(--accent)] font-semibold"
+                >
+                  {t('取消循环', 'Clear')}
+                </button>
+              )}
+            </div>
+            <section className="ios-group p-4 space-y-3.5">
+              {song.sections.map((sec, sIdx) => {
+                const isLooped = loopSectionIdx === sIdx;
+                return (
+                  <div key={sec.id} className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setLoopSectionIdx((prev) => (prev === sIdx ? null : sIdx))}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold transition-colors ${
+                        isLooped
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      <Repeat className="w-3 h-3" />
+                      {lang === 'zh' ? sec.nameZh : sec.nameEn}
+                    </button>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {sec.measures.map((m) => {
+                        const globalIdx = flatMeasures.findIndex((fm) => fm.bar === m.bar);
+                        const isActive = globalIdx === curIdx;
+                        return (
+                          <button
+                            key={m.bar}
+                            type="button"
+                            onClick={() => {
+                              setCurIdx(globalIdx);
+                              setBeat(0);
+                              guitarSynth.strumChord(findChordByName(m.chord).frets, { capo });
+                            }}
+                            className={`py-2 px-1.5 rounded-[10px] text-center transition-all ${
+                              isActive
+                                ? 'bg-[var(--accent)] text-white shadow-xs'
+                                : 'bg-[var(--bg-soft)] text-[var(--text-primary)] active:opacity-70'
+                            }`}
+                          >
+                            <div className="text-[14px] font-semibold leading-tight truncate">{m.chord}</div>
+                            <div className="text-[10px] opacity-65 mt-0.5 truncate">{m.roman}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          </div>
+
+          {/* Native iOS Grouped Practice Controls (Real Apple UISwitch Rows) */}
+          <div>
+            <div className="ios-section-header">{t('练习控制', 'PRACTICE CONTROLS')}</div>
+            <section className="ios-group overflow-hidden">
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#AF52DE">
+                    <Volume2 className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('示范原声', 'Guide Audio')}
+                subtitle={t('每小节自动扫弦示范', 'Strum chord on beat 1')}
+                right={<IosSwitch checked={guideAudioOn} onChange={setGuideAudioOn} ariaLabel="示范原声" />}
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#FF9500">
+                    <Activity className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('节拍滴答声', 'Metronome Click')}
+                right={<IosSwitch checked={metronomeOn} onChange={setMetronomeOn} ariaLabel="节拍滴答声" />}
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#007AFF">
+                    <Timer className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('1·2·3·4 预备拍', 'Count-In Bar')}
+                right={<IosSwitch checked={countInEnabled} onChange={setCountInEnabled} ariaLabel="预备拍" />}
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#FA2D48">
+                    <TrendingUp className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('越练越快 (70%→100%)', 'Auto Speed-Up')}
+                subtitle={t('每完成 2 遍自动提速 10%', '+10% tempo every 2 loops')}
+                right={<IosSwitch checked={progressiveOn} onChange={setProgressive} ariaLabel="越练越快" />}
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#34C759">
+                    <Mic className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('麦克风收音与自适应', 'Mic & Adaptive Tempo')}
+                subtitle={t('听音自动判准并动态调速', 'Pitch match & auto BPM follow')}
+                right={
+                  <IosSwitch
+                    checked={micOn}
+                    onChange={(v) => {
+                      setAdaptive(v);
+                      void toggleMic(v);
+                    }}
+                    ariaLabel="麦克风收音"
+                  />
+                }
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#30B0C7">
+                    <Gauge className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('快速调音器', 'Open Tuner')}
+                onClick={() => navigate('/tools/tuner')}
+                chevron
+                isLast
+              />
+            </section>
+          </div>
+
+          {/* Subtle iOS Tip & Pedal Footnote */}
+          <div>
+            <div className="ios-section-header">{t('练琴提示', 'PRACTICE TIP')}</div>
+            <button
+              type="button"
+              onClick={() => setTipIdx((i) => (i + 1) % tips.length)}
+              className="w-full ios-group p-3.5 text-left flex items-start gap-3 active:bg-[var(--ios-fill)] transition-colors"
+            >
+              <IosSquircleIcon bg="#FF9500" size="sm">
+                <Sparkles className="w-3.5 h-3.5" />
+              </IosSquircleIcon>
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  {t(`指法要点 (${tipIdx + 1}/${tips.length})`, `Tip (${tipIdx + 1}/${tips.length})`)}
+                </div>
+                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed mt-0.5">
+                  {tips[tipIdx]}
+                </p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 mt-1" />
+            </button>
+            <p className="px-4 mt-2 text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
+              <Footprints className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {t(
+                  `支持蓝牙翻页踏板 (←/→/Space) · 推荐 ${capoHint.bestShape} 指型 + Capo ${capoHint.bestCapo}`,
+                  `Bluetooth Pedal Ready · Suggested ${capoHint.bestShape} + Capo ${capoHint.bestCapo}`
+                )}
+              </span>
+            </p>
+          </div>
+        </>
+      )}
 
       <ScoreExportModal
         song={song}

@@ -166,7 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       StatusBar.setStyle({ style }).catch(() => {});
       if (Capacitor.getPlatform() === 'android') {
         StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
-        StatusBar.setBackgroundColor({ color: theme === 'dark' ? '#070B14' : '#F5F5F7' }).catch(() => {});
+        StatusBar.setBackgroundColor({ color: theme === 'dark' ? '#000000' : '#F2F2F7' }).catch(() => {});
       }
     }
   }, [theme]);
