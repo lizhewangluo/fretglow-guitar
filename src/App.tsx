@@ -23,9 +23,9 @@ import { CircleCapoPage } from './pages/tools/CircleCapoPage';
 import { TheoryPage } from './pages/tools/TheoryPage';
 import { SizingPage } from './pages/tools/SizingPage';
 import { AuthPage } from './pages/AuthPage';
-import { TeacherAdminPage } from './pages/TeacherAdminPage';
-import { DownloadPage } from './pages/DownloadPage';
 
+const TeacherAdminPage = lazy(() => import('./pages/TeacherAdminPage').then((m) => ({ default: m.TeacherAdminPage })));
+const DownloadPage = lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.DownloadPage })));
 const BoardStudioPage = lazy(() => import('./pages/BoardStudioPage'));
 
 export const App: React.FC = () => {
@@ -51,8 +51,22 @@ export const App: React.FC = () => {
             <Route path="/tools/theory" element={<TheoryPage />} />
             <Route path="/tools/sizing" element={<SizingPage />} />
             <Route path="/auth" element={<AuthPage />} />
-            <Route path="/teacher" element={<TeacherAdminPage />} />
-            <Route path="/download" element={<DownloadPage />} />
+            <Route
+              path="/teacher"
+              element={
+                <Suspense fallback={<div className="p-8 text-center text-[13px] text-[var(--text-muted)]">正在加载教研后台…</div>}>
+                  <TeacherAdminPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/download"
+              element={
+                <Suspense fallback={<div className="p-8 text-center text-[13px] text-[var(--text-muted)]">正在加载下载页…</div>}>
+                  <DownloadPage />
+                </Suspense>
+              }
+            />
             <Route path="/dl" element={<Navigate to="/download" replace />} />
             <Route
               path="/studio"

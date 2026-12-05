@@ -11,8 +11,23 @@
     <link rel="apple-touch-icon" href="/pwa-192.png" />
     <title>指板光 FretGlow - 智能吉他练习助手</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="margin:0;background:#F2F2F7;">
+    <div id="root">
+      <div id="fg-splash" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',sans-serif;text-align:center;color:#1C1C1E;">
+        <img src="/pwa-192.png" alt="指板光" style="width:68px;height:68px;border-radius:16px;box-shadow:0 8px 24px rgba(250,45,72,0.22);margin-bottom:16px;" />
+        <div style="font-size:20px;font-weight:700;letter-spacing:-0.3px;">指板光 · FretGlow</div>
+        <div style="font-size:12.5px;color:#8E8E93;margin-top:6px;">佳茵乐器 · 正在加载智能指板与原声引擎…</div>
+        <div style="width:140px;height:4px;border-radius:99px;background:rgba(0,0,0,0.08);margin-top:18px;overflow:hidden;">
+          <div style="width:45%;height:100%;border-radius:99px;background:#FA2D48;animation:fgLoad 1.2s ease-in-out infinite;"></div>
+        </div>
+        <div id="fg-slow-tip" style="display:none;margin-top:22px;max-width:300px;font-size:12.5px;color:#636366;line-height:1.6;">
+          当前网络较慢，正在继续加载…<br/>
+          <button onclick="if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()});location.reload()})}else{location.reload()}" style="margin-top:10px;padding:8px 18px;border-radius:99px;border:none;background:#FA2D48;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">刷新重试</button>
+          <div id="fg-err-box" style="margin-top:10px;font-size:11px;color:#8E8E93;word-break:break-all;"></div>
+        </div>
+        <style>@keyframes fgLoad{0%{transform:translateX(-100%)}50%{transform:translateX(120%)}100%{transform:translateX(260%)}}@media(prefers-color-scheme:dark){body{background:#000!important}#fg-splash{color:#F2F2F7!important}}</style>
+      </div>
+    </div>
     <script>
       (function () {
         if (typeof globalThis === 'undefined') { window.globalThis = window; }
@@ -30,15 +45,15 @@
           errs.push('REJ: ' + (e.reason && (e.reason.message || String(e.reason))));
         });
         setTimeout(function () {
-          var r = document.getElementById('root');
-          if (r && !r.children.length) {
-            r.innerHTML = '<div style="padding:18px;font-family:sans-serif;font-size:13px;color:#111;line-height:1.5">'
-              + '<b style="color:#ff2d55">FretGlow 启动诊断</b><br/>'
-              + 'UA: ' + navigator.userAgent + '<br/>'
-              + 'Errors(' + errs.length + '): ' + (errs.join('<br/>') || 'None caught')
-              + '</div>';
+          var tip = document.getElementById('fg-slow-tip');
+          if (tip) {
+            tip.style.display = 'block';
+            var box = document.getElementById('fg-err-box');
+            if (box && errs.length) {
+              box.textContent = errs.join(' | ');
+            }
           }
-        }, 2500);
+        }, 12000);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

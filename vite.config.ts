@@ -13,9 +13,10 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: 'script-defer',
       workbox: {
         navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//],
-        globIgnores: ['downloads/**'],
+        globIgnores: ['downloads/**', 'assets/*-legacy-*.js', 'assets/BoardStudioPage*', 'assets/TeacherAdminPage*', 'assets/DownloadPage*'],
       },
       includeAssets: ['icon.svg', 'pwa-192.png', 'pwa-512.png'],
       manifest: {
