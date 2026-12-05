@@ -38,6 +38,7 @@ export const LibraryPage: React.FC = () => {
     t,
     stats,
     user,
+    cloudHomework,
     setUploadOpen,
     setPosterOpen,
     deleteCustomSong,
@@ -403,14 +404,61 @@ export const LibraryPage: React.FC = () => {
           ))}
         </div>
 
-        {tab === 'homework' && !user.studentClassCode && (
-          <div className="ios-group px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
-            <span className="text-[var(--text-secondary)]">
-              {t('佳茵学员可在「我的」输入班级口令 JIAYIN2026 同步作业。', 'Enter class code JIAYIN2026 in Account to sync homework.')}
-            </span>
-            <Link to="/auth" className="shrink-0 font-semibold text-[var(--accent)]">
-              {t('去绑定', 'Bind')}
-            </Link>
+        {tab === 'homework' && (
+          <div className="space-y-3">
+            {!user.studentClassCode && (
+              <div className="ios-group px-4 py-3 flex items-center justify-between gap-3 text-[13px]">
+                <span className="text-[var(--text-secondary)]">
+                  {t('当前展示公开班 JIAYIN2026 作业；佳茵学员可在「我的」绑定班级口令同步专属作业。', 'Showing JIAYIN2026 class homework. Bind your class code in Account.')}
+                </span>
+                <Link to="/auth" className="shrink-0 font-semibold text-[var(--accent)]">
+                  {t('去绑定', 'Bind')}
+                </Link>
+              </div>
+            )}
+
+            {cloudHomework.length > 0 && (
+              <div>
+                <div className="ios-section-header flex items-center justify-between">
+                  <span>{t(`老师本周下发作业 · ${user.studentClassCode || 'JIAYIN2026'}`, `TEACHER ASSIGNMENTS · ${user.studentClassCode || 'JIAYIN2026'}`)}</span>
+                  <span className="text-[var(--accent)]">{cloudHomework.length} 项</span>
+                </div>
+                <div className="ios-group overflow-hidden">
+                  {cloudHomework.map((hw, idx) => (
+                    <div
+                      key={hw.id}
+                      onClick={() => navigate(`/practice/${hw.songId || 'canon-c'}`)}
+                      className="px-4 py-3 flex items-start justify-between gap-3 active:bg-[var(--ios-fill)] cursor-pointer relative"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
+                            {hw.dueDate}
+                          </span>
+                          <span className="text-[var(--text-muted)]">
+                            {hw.songKey} 调 · 目标 {hw.targetBpm} BPM
+                          </span>
+                        </div>
+                        <div className="text-[15px] font-semibold text-[var(--text-primary)] mt-1">
+                          {hw.title}
+                        </div>
+                        {hw.noteZh && (
+                          <p className="text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                            {hw.noteZh}
+                          </p>
+                        )}
+                      </div>
+                      <span className="shrink-0 self-center px-3 py-1.5 rounded-full bg-[var(--accent)] text-white text-[12px] font-semibold">
+                        {t('去练', 'Go')}
+                      </span>
+                      {idx < cloudHomework.length - 1 && (
+                        <span className="ios-hairline-bottom" style={{ left: '16px' }} />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

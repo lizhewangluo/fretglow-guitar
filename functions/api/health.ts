@@ -1,6 +1,7 @@
 import { getProviderOrder, type AiEnv } from '../../server/aiClient';
+import type { CloudDbEnv } from '../../server/d1Types';
 
-export const onRequestGet = async (context: { env: AiEnv }): Promise<Response> => {
+export const onRequestGet = async (context: { env: AiEnv & CloudDbEnv }): Promise<Response> => {
   const order = getProviderOrder(context.env);
   return new Response(
     JSON.stringify({
@@ -8,6 +9,8 @@ export const onRequestGet = async (context: { env: AiEnv }): Promise<Response> =
       service: 'fretglow-guitar-api',
       providerMode: context.env.AI_PROVIDER || 'gemini-first',
       activeChain: order,
+      d1Configured: Boolean(context.env.DB),
+      teacherPinCustom: Boolean(context.env.TEACHER_ADMIN_PIN),
       gemini: {
         configured: Boolean(context.env.GEMINI_API_KEY),
         model: context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',

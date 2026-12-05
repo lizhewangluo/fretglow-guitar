@@ -17,6 +17,7 @@
     "@capacitor/ios": "^7.6.11",
     "@capacitor/status-bar": "^7.0.6",
     "lucide-react": "^0.511.0",
+    "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.0"
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@capacitor/android": "^7.2.0",
     "@capacitor/cli": "^7.2.0",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.4",
     "@vitejs/plugin-legacy": "^6.1.1",

@@ -23,6 +23,7 @@ import { CircleCapoPage } from './pages/tools/CircleCapoPage';
 import { TheoryPage } from './pages/tools/TheoryPage';
 import { SizingPage } from './pages/tools/SizingPage';
 import { AuthPage } from './pages/AuthPage';
+import { TeacherAdminPage } from './pages/TeacherAdminPage';
 
 export const App: React.FC = () => {
   return (
@@ -47,6 +48,7 @@ export const App: React.FC = () => {
             <Route path="/tools/theory" element={<TheoryPage />} />
             <Route path="/tools/sizing" element={<SizingPage />} />
             <Route path="/auth" element={<AuthPage />} />
+            <Route path="/teacher" element={<TeacherAdminPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </AppShell>

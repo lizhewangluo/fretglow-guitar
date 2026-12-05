@@ -59,6 +59,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     if (path === '/training') return { title: t('系统练习', 'Practice') };
     if (path === '/tools') return { title: t('工具箱', 'Tools') };
     if (path === '/auth') return { title: t('我的', 'Account') };
+    if (path === '/teacher') {
+      return { title: t('老师教研后台', 'Teacher Console'), backLabel: t('我的', 'Account'), backTo: '/auth' };
+    }
     if (path.startsWith('/practice/')) {
       const songId = path.replace('/practice/', '');
       return { title: t('动态跟弹', 'Play Along'), backLabel: t('曲谱', 'Score'), backTo: `/score/${songId}` };

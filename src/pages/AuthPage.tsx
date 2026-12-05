@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Smartphone,
   MessageCircle,
@@ -12,12 +13,15 @@ import {
   Globe,
   User,
   Volume2,
+  Cloud,
+  Shield,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 
 export const AuthPage: React.FC = () => {
+  const navigate = useNavigate();
   const {
     theme,
     toggleTheme,
@@ -32,6 +36,9 @@ export const AuthPage: React.FC = () => {
     toggleDemoPro,
     setPosterOpen,
     setStoreModalOpen,
+    lastCloudSyncAt,
+    syncingCloud,
+    syncCloudNow,
   } = useApp();
 
   const [tab, setTab] = useState<'phone' | 'wechat' | 'student'>('phone');
@@ -212,6 +219,19 @@ export const AuthPage: React.FC = () => {
             subtitle={t('河北邢台临城线下公益弦距体检', 'Free setup check & trial lesson')}
             onClick={() => setStoreModalOpen(true)}
             chevron
+          />
+
+          {/* Teacher Admin Console */}
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="#5856D6">
+                <Shield className="w-4 h-4" />
+              </IosSquircleIcon>
+            }
+            title={t('佳茵老师教研后台', 'Teacher Admin Console')}
+            subtitle={t('下发每周作业、查看预约名单与门店二维码', 'Homework, bookings & store QR')}
+            onClick={() => navigate('/teacher')}
+            chevron
             isLast
           />
         </section>
@@ -222,6 +242,29 @@ export const AuthPage: React.FC = () => {
         <div className="ios-section-header">{t('账号与学员绑定', 'ACCOUNT & STUDENT CODE')}</div>
         {user.loggedIn ? (
           <section className="ios-group overflow-hidden">
+            <IosListRow
+              icon={
+                <IosSquircleIcon bg="#007AFF">
+                  <Cloud className="w-4 h-4" />
+                </IosSquircleIcon>
+              }
+              title={t('云端跨设备进度同步', 'Cloud Progress Sync')}
+              subtitle={
+                lastCloudSyncAt
+                  ? t(`已同步于 ${new Date(lastCloudSyncAt).toLocaleTimeString('zh-CN')}`, `Synced ${new Date(lastCloudSyncAt).toLocaleTimeString()}`)
+                  : t('自动保存连胜天数、练习时长与自建谱', 'Auto-saves streaks, minutes & custom charts')
+              }
+              right={
+                <button
+                  type="button"
+                  onClick={() => void syncCloudNow()}
+                  disabled={syncingCloud}
+                  className="px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold active:opacity-60"
+                >
+                  {syncingCloud ? t('同步中…', 'Syncing') : t('立即同步', 'Sync Now')}
+                </button>
+              }
+            />
             <IosListRow
               icon={
                 <IosSquircleIcon bg="#FF9500">

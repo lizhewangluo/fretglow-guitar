@@ -2,5 +2,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "fretglow-guitar",
   "compatibility_date": "2026-12-05",
-  "pages_build_output_dir": "./dist"
+  "pages_build_output_dir": "./dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fretglow-db",
+      "database_id": "6a3dcee6-f6c6-439d-afb7-4525c4da72e9"
+    }
+  ]
 }

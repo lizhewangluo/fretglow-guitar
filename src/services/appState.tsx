@@ -1,8 +1,17 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import type { DrillCategory } from '../data/drills';
+import {
+  DEFAULT_STORE_SETTINGS,
+  fetchHomeworkList,
+  fetchStoreSettings,
+  pullStudentCloudSync,
+  pushStudentCloudSync,
+  type CloudHomeworkItem,
+  type StoreSettings,
+} from './cloudApi';
 
 export type ThemeMode = 'light' | 'dark';
 export type LangMode = 'zh' | 'en';
@@ -31,10 +40,10 @@ export interface PracticeStats {
   streakDays: number;
   sessionsThisWeek: number;
   minutesByCategory: Record<DrillCategory, number>;
-  completedDailyTasks: string[]; // e.g. ['warmup', 'switch', 'song']
+  completedDailyTasks: string[];
   masteredLessons: string[];
   checkupsPassed: number;
-  activeDays: number[]; // 0=Sun..6=Sat
+  activeDays: number[];
   customSongs: CustomSong[];
 }
 
@@ -52,7 +61,12 @@ interface AppContextValue {
   voice: GuitarVoice;
   setVoice: (v: GuitarVoice) => void;
   user: UserProfile;
-  loginDemo: (params: { displayName: string; phone?: string; provider: 'phone' | 'wechat' | 'student'; studentClassCode?: string }) => void;
+  loginDemo: (params: {
+    displayName: string;
+    phone?: string;
+    provider: 'phone' | 'wechat' | 'student';
+    studentClassCode?: string;
+  }) => void;
   logout: () => void;
   toggleDemoPro: () => void;
   stats: PracticeStats;
@@ -77,9 +91,18 @@ interface AppContextValue {
   setPosterOpen: (v: boolean) => void;
   storeModalOpen: boolean;
   setStoreModalOpen: (v: boolean) => void;
+  // Cloud D1 Store, Homework & Sync
+  storeSettings: StoreSettings;
+  refreshStoreSettings: () => Promise<void>;
+  cloudHomework: CloudHomeworkItem[];
+  refreshHomework: () => Promise<void>;
+  lastCloudSyncAt: string | null;
+  syncingCloud: boolean;
+  syncCloudNow: () => Promise<boolean>;
 }
 
 const STORAGE_KEY = 'fretglow_state_v1';
+const STORE_CACHE_KEY = 'fretglow_store_settings_v1';
 
 const DEFAULT_STATS: PracticeStats = {
   streakDays: 1,
@@ -98,6 +121,15 @@ const DEFAULT_USER: UserProfile = {
   isPro: false,
 };
 
+function computeStudentId(u: UserProfile): string | null {
+  if (!u.loggedIn) return null;
+  if (u.phone && u.phone.trim()) return `phone:${u.phone.trim()}`;
+  if (u.studentClassCode && u.studentClassCode.trim()) {
+    return `stu:${u.studentClassCode.trim().toUpperCase()}:${u.displayName.trim() || 'member'}`;
+  }
+  return `usr:${u.provider || 'local'}:${u.displayName.trim() || 'guest'}`;
+}
+
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -105,15 +137,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const saved = localStorage.getItem('fretglow_theme');
       if (saved === 'dark' || saved === 'light') return saved;
-    } catch { /* ignore */ }
-    return 'light'; // Default Apple Music crisp light per user decision A2
+    } catch {
+      /* ignore */
+    }
+    return 'light';
   });
 
   const [lang, setLang] = useState<LangMode>(() => {
     try {
       const saved = localStorage.getItem('fretglow_lang');
       if (saved === 'en' || saved === 'zh') return saved;
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return 'zh';
   });
 
@@ -126,7 +162,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const parsed = JSON.parse(raw);
         if (parsed.user) return parsed.user;
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return DEFAULT_USER;
   });
 
@@ -137,12 +175,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const parsed = JSON.parse(raw);
         if (parsed.stats) return { ...DEFAULT_STATS, ...parsed.stats };
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return DEFAULT_STATS;
   });
 
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
+    try {
+      const raw = localStorage.getItem(STORE_CACHE_KEY);
+      if (raw) return { ...DEFAULT_STORE_SETTINGS, ...JSON.parse(raw) };
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_STORE_SETTINGS;
+  });
+
+  const [cloudHomework, setCloudHomework] = useState<CloudHomeworkItem[]>([]);
+  const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
+  const [syncingCloud, setSyncingCloud] = useState(false);
+
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
-    try { return localStorage.getItem('fretglow_onboard_done') === '1'; } catch { return false; }
+    try {
+      return localStorage.getItem('fretglow_onboard_done') === '1';
+    } catch {
+      return false;
+    }
   });
   const [guestBannerDismissed, setGuestBannerDismissed] = useState<boolean>(false);
 
@@ -153,6 +211,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [posterOpen, setPosterOpen] = useState(false);
   const [storeModalOpen, setStoreModalOpen] = useState(false);
 
+  const syncTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -160,7 +220,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       root.classList.remove('dark');
     }
-    try { localStorage.setItem('fretglow_theme', theme); } catch { /* ignore */ }
+    try {
+      localStorage.setItem('fretglow_theme', theme);
+    } catch {
+      /* ignore */
+    }
     if (Capacitor.isNativePlatform()) {
       const style = theme === 'dark' ? Style.Dark : Style.Light;
       StatusBar.setStyle({ style }).catch(() => {});
@@ -172,13 +236,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [theme]);
 
   useEffect(() => {
-    try { localStorage.setItem('fretglow_lang', lang); } catch { /* ignore */ }
+    try {
+      localStorage.setItem('fretglow_lang', lang);
+    } catch {
+      /* ignore */
+    }
   }, [lang]);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ user, stats }));
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
+  }, [user, stats]);
+
+  const refreshStoreSettings = useCallback(async () => {
+    const live = await fetchStoreSettings();
+    if (live) {
+      setStoreSettings(live);
+      try {
+        localStorage.setItem(STORE_CACHE_KEY, JSON.stringify(live));
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  const refreshHomework = useCallback(async () => {
+    const code = user.studentClassCode?.trim().toUpperCase() || 'JIAYIN2026';
+    const items = await fetchHomeworkList(code);
+    setCloudHomework(items);
+  }, [user.studentClassCode]);
+
+  useEffect(() => {
+    void refreshStoreSettings();
+  }, [refreshStoreSettings]);
+
+  useEffect(() => {
+    void refreshHomework();
+  }, [refreshHomework]);
+
+  const syncCloudNow = useCallback(async (): Promise<boolean> => {
+    const studentId = computeStudentId(user);
+    if (!studentId) return false;
+    setSyncingCloud(true);
+    try {
+      const res = await pushStudentCloudSync({
+        studentId,
+        displayName: user.displayName,
+        classCode: user.studentClassCode,
+        phone: user.phone,
+        stats,
+      });
+      if (res.ok && res.updatedAt) {
+        setLastCloudSyncAt(res.updatedAt);
+        return true;
+      }
+      return false;
+    } finally {
+      setSyncingCloud(false);
+    }
+  }, [user, stats]);
+
+  // Debounced auto-push whenever logged-in user updates stats or custom songs
+  useEffect(() => {
+    const studentId = computeStudentId(user);
+    if (!studentId) return;
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      void pushStudentCloudSync({
+        studentId,
+        displayName: user.displayName,
+        classCode: user.studentClassCode,
+        phone: user.phone,
+        stats,
+      }).then((r) => {
+        if (r.ok && r.updatedAt) setLastCloudSyncAt(r.updatedAt);
+      });
+    }, 1800);
+    return () => {
+      if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    };
   }, [user, stats]);
 
   const setVoice = useCallback((v: GuitarVoice) => {
@@ -190,19 +329,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toggleLang = useCallback(() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh')), []);
   const t = useCallback((zh: string, en: string) => (lang === 'zh' ? zh : en), [lang]);
 
-  const loginDemo = useCallback((params: { displayName: string; phone?: string; provider: 'phone' | 'wechat' | 'student'; studentClassCode?: string }) => {
-    setUser({
-      loggedIn: true,
-      displayName: params.displayName,
-      phone: params.phone,
-      provider: params.provider,
-      isPro: params.provider === 'student',
-      studentClassCode: params.studentClassCode,
-    });
-  }, []);
+  const loginDemo = useCallback(
+    (params: {
+      displayName: string;
+      phone?: string;
+      provider: 'phone' | 'wechat' | 'student';
+      studentClassCode?: string;
+    }) => {
+      const nextUser: UserProfile = {
+        loggedIn: true,
+        displayName: params.displayName,
+        phone: params.phone,
+        provider: params.provider,
+        isPro: params.provider === 'student',
+        studentClassCode: params.studentClassCode,
+      };
+      setUser(nextUser);
+
+      // Pull existing cloud stats from D1 if this student already practiced on another device
+      const studentId = computeStudentId(nextUser);
+      if (studentId) {
+        void pullStudentCloudSync(studentId).then((cloud) => {
+          if (cloud.found && cloud.stats) {
+            setStats((localPrev) => {
+              const c = cloud.stats as Partial<PracticeStats>;
+              const mergedSongsMap = new Map<string, CustomSong>();
+              [...(c.customSongs || []), ...localPrev.customSongs].forEach((s) =>
+                mergedSongsMap.set(s.id, s)
+              );
+              return {
+                ...DEFAULT_STATS,
+                ...localPrev,
+                ...c,
+                streakDays: Math.max(localPrev.streakDays, Number(c.streakDays) || 1),
+                sessionsThisWeek: Math.max(localPrev.sessionsThisWeek, Number(c.sessionsThisWeek) || 0),
+                checkupsPassed: Math.max(localPrev.checkupsPassed, Number(c.checkupsPassed) || 0),
+                customSongs: Array.from(mergedSongsMap.values()),
+              };
+            });
+            if (cloud.updatedAt) setLastCloudSyncAt(cloud.updatedAt);
+          }
+        });
+      }
+    },
+    []
+  );
 
   const logout = useCallback(() => {
     setUser(DEFAULT_USER);
+    setLastCloudSyncAt(null);
   }, []);
 
   const toggleDemoPro = useCallback(() => {
@@ -218,9 +393,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...prev.minutesByCategory,
         [category]: Math.round((prev.minutesByCategory[category] + minutes) * 10) / 10,
       },
-      completedDailyTasks: dailyTaskId && !prev.completedDailyTasks.includes(dailyTaskId)
-        ? [...prev.completedDailyTasks, dailyTaskId]
-        : prev.completedDailyTasks,
+      completedDailyTasks:
+        dailyTaskId && !prev.completedDailyTasks.includes(dailyTaskId)
+          ? [...prev.completedDailyTasks, dailyTaskId]
+          : prev.completedDailyTasks,
       activeDays: prev.activeDays.includes(today) ? prev.activeDays : [...prev.activeDays, today],
     }));
   }, []);
@@ -265,7 +441,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const dismissOnboarding = useCallback(() => {
     setOnboardingDismissed(true);
-    try { localStorage.setItem('fretglow_onboard_done', '1'); } catch { /* ignore */ }
+    try {
+      localStorage.setItem('fretglow_onboard_done', '1');
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const dismissGuestBanner = useCallback(() => setGuestBannerDismissed(true), []);
@@ -282,16 +462,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   return (
     <AppContext.Provider
       value={{
-        theme, toggleTheme, lang, toggleLang, t,
-        voice, setVoice,
-        user, loginDemo, logout, toggleDemoPro,
-        stats, logPractice, toggleLessonMastered, recordCheckupPass, addCustomSong, deleteCustomSong,
-        onboardingDismissed, dismissOnboarding,
-        guestBannerDismissed, dismissGuestBanner,
-        coachOpen, openCoach, closeCoach, coachHint, coachPrefill, clearCoachPrefill,
-        uploadOpen, setUploadOpen,
-        posterOpen, setPosterOpen,
-        storeModalOpen, setStoreModalOpen,
+        theme,
+        toggleTheme,
+        lang,
+        toggleLang,
+        t,
+        voice,
+        setVoice,
+        user,
+        loginDemo,
+        logout,
+        toggleDemoPro,
+        stats,
+        logPractice,
+        toggleLessonMastered,
+        recordCheckupPass,
+        addCustomSong,
+        deleteCustomSong,
+        onboardingDismissed,
+        dismissOnboarding,
+        guestBannerDismissed,
+        dismissGuestBanner,
+        coachOpen,
+        openCoach,
+        closeCoach,
+        coachHint,
+        coachPrefill,
+        clearCoachPrefill,
+        uploadOpen,
+        setUploadOpen,
+        posterOpen,
+        setPosterOpen,
+        storeModalOpen,
+        setStoreModalOpen,
+        storeSettings,
+        refreshStoreSettings,
+        cloudHomework,
+        refreshHomework,
+        lastCloudSyncAt,
+        syncingCloud,
+        syncCloudNow,
       }}
     >
       {children}
