@@ -11,9 +11,10 @@ import {
   Guitar,
   Globe,
   User,
+  Volume2,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
-import type { GuitarVoice } from '../audio/guitarSynth';
+import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 
 export const AuthPage: React.FC = () => {
@@ -112,18 +113,35 @@ export const AuthPage: React.FC = () => {
         <section className="ios-group overflow-hidden">
           {/* 3-Guitar Timbre Segmented Row */}
           <div className="px-4 py-3 space-y-2.5 relative">
-            <div className="flex items-center gap-3">
-              <IosSquircleIcon bg="#FA2D48">
-                <Guitar className="w-4 h-4" />
-              </IosSquircleIcon>
-              <span className="text-[15px] font-medium text-[var(--text-primary)]">
-                {t('吉他原声音色', 'Guitar Timbre')}
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <IosSquircleIcon bg="#FA2D48">
+                  <Guitar className="w-4 h-4" />
+                </IosSquircleIcon>
+                <span className="text-[15px] font-medium text-[var(--text-primary)]">
+                  {t('吉他原声音色', 'Guitar Timbre')}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  guitarSynth.unlock();
+                  guitarSynth.strumChord([-1, 3, 2, 0, 1, 0], { volume: 0.72 });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold active:opacity-60"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                {t('试听 C 和弦', 'Test Sound')}
+              </button>
             </div>
             <IosSegmentedControl<GuitarVoice>
               size="sm"
               value={voice}
-              onChange={setVoice}
+              onChange={(v) => {
+                setVoice(v);
+                guitarSynth.unlock();
+                guitarSynth.strumChord([-1, 3, 2, 0, 1, 0], { voice: v, volume: 0.72 });
+              }}
               options={[
                 { value: 'acoustic', label: t('民谣钢弦', 'Acoustic') },
                 { value: 'classical', label: t('古典尼龙', 'Classical') },
