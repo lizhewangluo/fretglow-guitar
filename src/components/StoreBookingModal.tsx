@@ -23,7 +23,7 @@ export const StoreBookingModal: React.FC = () => {
       setQrPreview(storeSettings.qr_image_data_url);
       return;
     }
-    void QRCode.toDataURL(storeSettings.qr_target_url || 'https://fretglow-guitar.pages.dev', {
+    void QRCode.toDataURL(storeSettings.qr_target_url || 'https://031988.xyz', {
       width: 180,
       margin: 1,
     })

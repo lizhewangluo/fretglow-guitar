@@ -66,7 +66,7 @@ INSERT OR IGNORE INTO store_settings (
   '',
   '',
   '',
-  'https://fretglow-guitar.pages.dev',
+  'https://031988.xyz',
   '',
   '临城周边琴友欢迎带琴到店免费检测弦距、纠正手型，或预约民谣 / 古典 / 电吉他体验课。',
   datetime('now')

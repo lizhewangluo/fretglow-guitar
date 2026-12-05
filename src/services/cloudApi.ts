@@ -54,12 +54,12 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   store_address: '',
   wechat_id: '',
   phone: '',
-  qr_target_url: 'https://fretglow-guitar.pages.dev',
+  qr_target_url: 'https://031988.xyz',
   qr_image_data_url: '',
   notice_zh: '临城周边琴友欢迎带琴到店免费检测弦距、纠正手型，或预约民谣 / 古典 / 电吉他体验课。',
 };
 
-const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_TIMEOUT_MS = 14_000;
 
 interface JsonFetchResult<T> {
   ok: boolean;
@@ -107,8 +107,8 @@ async function fetchJsonWithTimeout<T>(
       ok: false,
       status: 0,
       error: isAbort
-        ? '连接云端超时（国内直连 *.pages.dev 易被阻断：请开启代理/加入 pages.dev 规则，或绑定自定义域名）'
-        : '无法连接云端服务器（国内直连 *.pages.dev 易受限，请检查网络代理或自定义域名）',
+        ? '连接云端超时（请稍后重试，或点击下方检查自定义云端地址）'
+        : '无法连接云端服务器（请检查当前网络连接后重试）',
     };
   } finally {
     if (timer !== null) window.clearTimeout(timer);

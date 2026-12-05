@@ -161,7 +161,7 @@ export const AICoachDrawer: React.FC = () => {
     setMessages((prev) => [...prev, userMsg]);
     setThinking(true);
 
-    // Try Cloudflare Pages Function /api/coach (same-origin on web, https://fretglow-guitar.pages.dev on iOS/Android), with automatic offline fallback
+    // Try Cloudflare Pages Function /api/coach (same-origin on web, https://031988.xyz on iOS/Android), with automatic offline fallback
     const apiBase = getApiBase();
     const remoteUrl = (import.meta.env.VITE_AI_COACH_API_URL as string | undefined) || `${apiBase}/api/coach`;
     try {

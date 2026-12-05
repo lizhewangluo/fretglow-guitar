@@ -154,7 +154,7 @@ export const PracticePosterModal: React.FC = () => {
           ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
         } else {
           const qrCanvas = document.createElement('canvas');
-          await QRCode.toCanvas(qrCanvas, storeSettings.qr_target_url || 'https://fretglow-guitar.pages.dev', {
+          await QRCode.toCanvas(qrCanvas, storeSettings.qr_target_url || 'https://031988.xyz', {
             width: qrSize,
             margin: 1,
             color: { dark: '#111827', light: '#FFFFFF' },

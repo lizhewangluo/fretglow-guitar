@@ -625,7 +625,7 @@ export const TeacherAdminPage: React.FC = () => {
               <input
                 value={storeForm.qr_target_url}
                 onChange={(e) => setStoreForm({ ...storeForm, qr_target_url: e.target.value })}
-                placeholder="https://fretglow-guitar.pages.dev"
+                placeholder="https://031988.xyz"
                 className="w-full h-10 px-3 ios-search-field text-[14px]"
               />
             </label>
