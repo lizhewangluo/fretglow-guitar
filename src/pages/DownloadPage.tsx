@@ -15,7 +15,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
-import { PRODUCTION_API_BASE, PUBLIC_WEB_BASE } from '../services/apiBase';
+import { PUBLIC_WEB_BASE } from '../services/apiBase';
 import { IosSquircleIcon } from '../components/IosPrimitives';
 
 interface DownloadManifest {
@@ -29,12 +29,12 @@ const DEFAULT_MANIFEST: DownloadManifest = {
   version: 'v1.3',
   updatedAt: '',
   apk: {
-    path: `${PRODUCTION_API_BASE}/downloads/FretGlow-Android.apk`,
+    path: '/downloads/FretGlow-Android.apk',
     fileName: '指板光_FretGlow_v1.3.apk',
     sizeBytes: 5_928_524,
   },
   ipa: {
-    path: `${PRODUCTION_API_BASE}/downloads/FretGlow-iOS.ipa`,
+    path: '/downloads/FretGlow-iOS.ipa',
     fileName: '指板光_FretGlow_v1.3_iOS.ipa',
     sizeBytes: 2_373_324,
   },
@@ -67,16 +67,15 @@ export const DownloadPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    fetch(`${PRODUCTION_API_BASE}/downloads/version.json`, { cache: 'no-cache' })
+    fetch('/downloads/version.json', { cache: 'no-cache' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: DownloadManifest | null) => {
         if (active && data && data.version) {
-          const resolveDl = (p?: string) => (p && p.startsWith('http') ? p : `${PRODUCTION_API_BASE}${p || ''}`);
           setManifest({
             ...DEFAULT_MANIFEST,
             ...data,
-            apk: data.apk ? { ...DEFAULT_MANIFEST.apk!, ...data.apk, path: resolveDl(data.apk.path) } : DEFAULT_MANIFEST.apk,
-            ipa: data.ipa ? { ...DEFAULT_MANIFEST.ipa!, ...data.ipa, path: resolveDl(data.ipa.path) } : DEFAULT_MANIFEST.ipa,
+            apk: data.apk ? { ...DEFAULT_MANIFEST.apk!, ...data.apk } : DEFAULT_MANIFEST.apk,
+            ipa: data.ipa ? { ...DEFAULT_MANIFEST.ipa!, ...data.ipa } : DEFAULT_MANIFEST.ipa,
           });
         }
       })
