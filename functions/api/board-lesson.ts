@@ -93,13 +93,21 @@ function buildTutorSystemPrompt(mode: BoardMode, simpler: boolean): string {
   * E：食指3弦1品、中指5弦2品、无名指4弦2品
 - 换和弦教学铁律：绝不硬造不存在的“保留指”！只有两和弦真正有同一弦同一品（如 C↔Am 共用2弦1品+4弦2品）才讲保留指；没有共同按点（如 C↔G）必须讲“中指+无名指保持斜角手型整体上移一根弦，先落低音指（6弦3品与5弦2品）”！
 - visual 优先使用 kind: "guitar_chords"（列出涉及的常见和弦名，如 C, Am, F, G, Dm, Em, D, A, E），系统会自动渲染标准可发声指板和弦图！`
-      : `本题属于中小学/高中作业辅导（数学/英语/语文/物理/化学均可）。
-- 先在草稿里把每一步算术和单位严格验算 2 遍，确保结果 100% 精准无误！
-- 数学/应用题/方程/几何优先选择合适的 visual 图解：
-  - 和差倍/行程/分数/比例/分配 → kind: "bar_model"（彩色对比条，bars 放 2~4 条，每条给出真实正数 value 和带单位 display）
-  - 方程/等量代换/天平 → kind: "balance"
-  - 长方形/正方形/直角三角形求周长面积斜边高 → kind: "geometry"（shape 为 "rect" 或 "right_triangle"）
-  - 其他一切题目（英语语法/语文阅读/化学/复杂综合题）→ kind: "flow_cards"（3~4 个清晰逻辑卡片）`;
+      : `本题属于中国中小学/高中全学科作业辅导（数学 / 物理 / 化学 / 英语 / 语文均可）。
+- 先在草稿里把每一步算术、物理单位换算、化学原子配平和相对分子质量严格验算 2 遍，确保结果 100% 精准无误！
+- 物理题规范：严格用人教版课本符号与国际单位（I = U ÷ R、P = U × I = I² × R、G = m × g、p = F ÷ S、F浮 = ρ液 × g × V排）；若题干未说明 g，注明按 10 N/kg（或题干给定 9.8 N/kg）计算。
+- 化学题规范（严守国内初中/高中课本标准）：
+  * 化学方程式必须用等号（=）连接，绝不乱用英文箭头 -> 或 →；
+  * 必须标明反应条件（如 △ 加热 / 点燃 / 高温 / 通电 / MnO₂ 催化剂）以及生成物状态符号 ↑（气体）或 ↓（沉淀）；
+  * 化学式下标统一用 Unicode 下标（如 H₂O、CO₂、O₂、KMnO₄、K₂MnO₄、MnO₂、H₂SO₄、CaCO₃），并在步骤和验算中核对左右两边每种原子的个数完全相等！
+- 按题型优先选择最直观的 1 种 visual 图解：
+  - 物理受力分析 / 二力平衡 / 摩擦力 / 斜面 / 浮力 → kind: "physics_forces"
+  - 物理欧姆定律 / 串联电路 / 并联电路 / 电功率 → kind: "physics_circuit"
+  - 化学方程式配平 / 制气 / 酸碱盐反应 / 化学质量计算 → kind: "chem_equation"
+  - 数学和差倍 / 行程 / 分数 / 比例 / 分配 → kind: "bar_model"（bars 放 2~4 条，每条给出真实正数 value 和带单位 display）
+  - 数学方程 / 等量代换 / 天平 → kind: "balance"
+  - 数学长方形 / 正方形 / 直角三角形求周长面积斜边高 → kind: "geometry"（shape 为 "rect" 或 "right_triangle"）
+  - 其他题目（英语语法 / 语文阅读 / 复杂综合题）→ kind: "flow_cards"（3~4 个清晰逻辑卡片）`;
 
   return `你是中国最会讲题的「一对一名师白板教练」。你必须直接输出单个合法 JSON（严禁 markdown 代码块包裹），绝不输出多余闲聊！
 
@@ -132,7 +140,7 @@ ${domainRule}
   "finalAnswer": "清晰完整的最终答案（带单位）",
   "memoryTip": "一句朗朗上口的 8~22 字秒记口诀",
   "visual": {
-    "kind": "bar_model | balance | geometry | guitar_chords | flow_cards（选最直观的 1 种）",
+    "kind": "bar_model | balance | geometry | physics_forces | physics_circuit | chem_equation | guitar_chords | flow_cards（选最直观的 1 种）",
     "caption": "图解标题（<=16字）"
   },
   "quickCheck": {
@@ -146,12 +154,41 @@ ${domainRule}
 1. bar_model: { "kind":"bar_model", "caption":"...", "bars":[{"label":"长","value":7,"display":"7 厘米","color":"blue","note":"比宽多2"},{"label":"宽","value":5,"display":"5 厘米","color":"orange"}], "footerNote":"合计 12 厘米" }
 2. balance: { "kind":"balance", "caption":"...", "leftText":"2个苹果 + 3元", "rightText":"11元", "actionHint":"两边同时减掉 3 元", "resultText":"2个苹果 = 8元 → 1个 = 4元" }
 3. geometry: { "kind":"geometry", "caption":"...", "shape":"rect 或 right_triangle", "aLabel":"长 = 7cm", "bLabel":"宽 = 5cm", "cLabel":"斜边(三角形必填)", "hLabel":"高(选填)", "highlightFormula":"面积 = 7 × 5 = 35 cm²" }
-4. guitar_chords: { "kind":"guitar_chords", "caption":"...", "chords":[{"name":"C","tip":"食指2弦1品不动"},{"name":"Am","tip":"无名指移到3弦2品"}], "practiceTip":"慢速四拍一换，先保证每根弦都清晰响" }
-5. flow_cards: { "kind":"flow_cards", "caption":"...", "nodes":[{"badge":"已知","text":"...","tone":"blue"},{"badge":"关键","text":"...","tone":"orange"},{"badge":"结论","text":"...","tone":"green"}] }
+4. physics_forces: { "kind":"physics_forces", "caption":"木块受力分析图", "scene":"flat 或 incline 或 buoyancy", "objectLabel":"木块 m=2kg", "forces":[{"dir":"up","label":"支持力 N=20N","color":"green"},{"dir":"down","label":"重力 G=20N","color":"red"},{"dir":"right","label":"拉力 F=10N","color":"blue"},{"dir":"left","label":"摩擦力 f=4N","color":"orange"}], "summaryFormula":"水平合力 F合 = 10 − 4 = 6 N（向右）" }（dir 仅可取 up/down/left/right/up_right/down_left）
+5. physics_circuit: { "kind":"physics_circuit", "caption":"串联电路示意图", "topology":"single 或 series 或 parallel", "voltageLabel":"电源 U=6V", "components":[{"name":"R₁","value":"10Ω","extra":"U₁=4V"},{"name":"R₂","value":"5Ω","extra":"U₂=2V"}], "summaryFormula":"串联 R总 = 10 + 5 = 15Ω，电流 I = 6 ÷ 15 = 0.4A" }
+6. chem_equation: { "kind":"chem_equation", "caption":"人教版规范化学方程式", "reactants":[{"coef":"2","formula":"KMnO₄","name":"高锰酸钾"}], "condition":"△（加热）", "products":[{"coef":"","formula":"K₂MnO₄","name":"锰酸钾"},{"coef":"","formula":"MnO₂","name":"二氧化锰"},{"coef":"","formula":"O₂","name":"氧气","mark":"↑"}], "atomCheck":"原子守恒核对：左右各 2K、2Mn、8O ✅", "massRatioNote":"质量比：2×158(316) : 32 → 31.6g 对应 3.2g O₂" }
+7. guitar_chords: { "kind":"guitar_chords", "caption":"...", "chords":[{"name":"C","tip":"食指2弦1品不动"},{"name":"Am","tip":"无名指移到3弦2品"}], "practiceTip":"慢速四拍一换，先保证每根弦都清晰响" }
+8. flow_cards: { "kind":"flow_cards", "caption":"...", "nodes":[{"badge":"已知","text":"...","tone":"blue"},{"badge":"关键","text":"...","tone":"orange"},{"badge":"结论","text":"...","tone":"green"}] }
 
 铁律：
 - steps 必须严格为 3~5 步，每一步都必须有具体算式/动作和通俗大白话解释，绝不敷衍；
-- 算式里统一用人类易读符号（+、−、×、÷、=、²、cm²），严禁输出 raw LaTeX（如 \frac、\times、$...$）！`;
+- 算式里统一用人类易读符号（+、−、×、÷、=、²、Ω、△、↑、↓、H₂O），严禁输出 raw LaTeX（如 \frac、\times、$...$）！`;
+}
+
+const SUBSCRIPT_MAP: Record<string, string> = {
+  '0': '₀',
+  '1': '₁',
+  '2': '₂',
+  '3': '₃',
+  '4': '₄',
+  '5': '₅',
+  '6': '₆',
+  '7': '₇',
+  '8': '₈',
+  '9': '₉',
+};
+
+function formatChemFormula(input: unknown): string {
+  return String(input ?? '')
+    .trim()
+    .replace(/([A-Za-z)])(\d+)/g, (_, prefix: string, digits: string) => {
+      const sub = digits
+        .split('')
+        .map((d) => SUBSCRIPT_MAP[d] || d)
+        .join('');
+      return `${prefix}${sub}`;
+    })
+    .slice(0, 24);
 }
 
 function cleanMathText(input: unknown, maxLen: number): string {
@@ -225,6 +262,94 @@ function sanitizeVisual(raw: unknown): VisualDiagramSpec | undefined {
       cLabel: v.cLabel ? String(v.cLabel).slice(0, 24) : undefined,
       hLabel: v.hLabel ? String(v.hLabel).slice(0, 24) : undefined,
       highlightFormula: String(v.highlightFormula || '').slice(0, 48),
+    };
+  }
+
+  if (kind === 'physics_forces' && Array.isArray(v.forces) && v.forces.length >= 1) {
+    const validScenes = new Set(['flat', 'incline', 'buoyancy']);
+    const validDirs = new Set(['up', 'down', 'left', 'right', 'up_right', 'down_left']);
+    const validColors = new Set(['red', 'blue', 'green', 'orange', 'purple']);
+    return {
+      kind: 'physics_forces',
+      caption,
+      scene: (validScenes.has(String(v.scene)) ? String(v.scene) : 'flat') as 'flat' | 'incline' | 'buoyancy',
+      objectLabel: String(v.objectLabel || '研究物体').slice(0, 18),
+      forces: v.forces.slice(0, 5).map((f) => {
+        const rec = (f || {}) as Record<string, unknown>;
+        return {
+          dir: (validDirs.has(String(rec.dir)) ? String(rec.dir) : 'down') as
+            | 'up'
+            | 'down'
+            | 'left'
+            | 'right'
+            | 'up_right'
+            | 'down_left',
+          label: cleanMathText(rec.label || '力 F', 26),
+          color: (validColors.has(String(rec.color)) ? String(rec.color) : 'blue') as
+            | 'red'
+            | 'blue'
+            | 'green'
+            | 'orange'
+            | 'purple',
+        };
+      }),
+      summaryFormula: cleanMathText(v.summaryFormula || '', 64),
+    };
+  }
+
+  if (kind === 'physics_circuit' && Array.isArray(v.components) && v.components.length >= 1) {
+    const validTopo = new Set(['single', 'series', 'parallel']);
+    const topo = validTopo.has(String(v.topology))
+      ? (String(v.topology) as 'single' | 'series' | 'parallel')
+      : v.components.length === 1
+        ? 'single'
+        : 'series';
+    return {
+      kind: 'physics_circuit',
+      caption,
+      topology: topo,
+      voltageLabel: cleanMathText(v.voltageLabel || '电源 U', 22),
+      components: v.components.slice(0, 3).map((c, idx) => {
+        const rec = (c || {}) as Record<string, unknown>;
+        return {
+          name: cleanMathText(rec.name || `R${idx + 1}`, 12),
+          value: cleanMathText(rec.value || '', 16),
+          extra: rec.extra ? cleanMathText(rec.extra, 18) : undefined,
+        };
+      }),
+      summaryFormula: cleanMathText(v.summaryFormula || '', 68),
+    };
+  }
+
+  if (
+    kind === 'chem_equation' &&
+    Array.isArray(v.reactants) &&
+    v.reactants.length >= 1 &&
+    Array.isArray(v.products) &&
+    v.products.length >= 1
+  ) {
+    const mapTerm = (item: unknown) => {
+      const rec = (item || {}) as Record<string, unknown>;
+      const rawCoef = String(rec.coef ?? '').trim();
+      const rawMark = String(rec.mark ?? '').trim();
+      return {
+        coef: rawCoef && rawCoef !== '1' ? rawCoef.slice(0, 4) : '',
+        formula: formatChemFormula(rec.formula || ''),
+        name: rec.name ? String(rec.name).trim().slice(0, 12) : undefined,
+        mark: (rawMark === '↑' || rawMark === '↓' ? rawMark : '') as '↑' | '↓' | '',
+      };
+    };
+    return {
+      kind: 'chem_equation',
+      caption,
+      reactants: v.reactants.slice(0, 4).map((r) => {
+        const t = mapTerm(r);
+        return { coef: t.coef, formula: t.formula, name: t.name };
+      }),
+      condition: v.condition ? String(v.condition).trim().slice(0, 18) : '',
+      products: v.products.slice(0, 4).map(mapTerm),
+      atomCheck: cleanMathText(v.atomCheck || '左右两边原子种类与个数完全相等 ✅', 64),
+      massRatioNote: v.massRatioNote ? cleanMathText(v.massRatioNote, 68) : undefined,
     };
   }
 

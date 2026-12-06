@@ -45,6 +45,33 @@ const FLOW_TONES: Record<string, string> = {
   purple: 'bg-[#AF52DE]/10 border-[#AF52DE]/25 text-[#7E22CE] dark:text-[#C084FC]',
 };
 
+const FORCE_HEX: Record<string, string> = {
+  red: '#EF4444',
+  blue: '#007AFF',
+  green: '#16A34A',
+  orange: '#EA580C',
+  purple: '#9333EA',
+};
+
+const CHEM_SUB_MAP: Record<string, string> = {
+  '0': '₀',
+  '1': '₁',
+  '2': '₂',
+  '3': '₃',
+  '4': '₄',
+  '5': '₅',
+  '6': '₆',
+  '7': '₇',
+  '8': '₈',
+  '9': '₉',
+};
+
+function renderChemFormulaText(formula: string): string {
+  return formula.replace(/([A-Za-z)])(\d+)/g, (_, p: string, d: string) =>
+    `${p}${d.split('').map((c) => CHEM_SUB_MAP[c] || c).join('')}`
+  );
+}
+
 const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) => {
   if (visual.kind === 'bar_model') {
     const maxVal = Math.max(...visual.bars.map((b) => Math.max(0.01, b.value)), 1);
@@ -201,6 +228,344 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
             {visual.highlightFormula}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (visual.kind === 'physics_forces') {
+    const cx = 190;
+    const cy = 114;
+    const dirCounts: Record<string, number> = {};
+
+    const getArrowGeom = (
+      dir: 'up' | 'down' | 'left' | 'right' | 'up_right' | 'down_left',
+      dupIdx: number
+    ) => {
+      const shift = dupIdx === 0 ? 0 : dupIdx % 2 === 1 ? 16 : -16;
+      switch (dir) {
+        case 'up':
+          return { x1: cx + shift, y1: cy - 22, x2: cx + shift, y2: 34, lx: cx + shift, ly: 20, anchor: 'middle' as const };
+        case 'down':
+          return { x1: cx + shift, y1: cy + 22, x2: cx + shift, y2: 196, lx: cx + shift, ly: 215, anchor: 'middle' as const };
+        case 'left':
+          return { x1: cx - 44, y1: cy + shift, x2: 56, y2: cy + shift, lx: 84, ly: cy + shift - 12, anchor: 'middle' as const };
+        case 'right':
+          return { x1: cx + 44, y1: cy + shift, x2: 324, y2: cy + shift, lx: 296, ly: cy + shift - 12, anchor: 'middle' as const };
+        case 'up_right':
+          return { x1: cx + 32, y1: cy - 16, x2: 300, y2: 46, lx: 304, ly: 34, anchor: 'middle' as const };
+        case 'down_left':
+        default:
+          return { x1: cx - 32, y1: cy + 16, x2: 80, y2: 178, lx: 76, ly: 196, anchor: 'middle' as const };
+      }
+    };
+
+    return (
+      <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-2.5">
+        <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+          <span>🧲</span>
+          <span>{visual.caption}</span>
+        </div>
+        <div className="rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-2 flex justify-center">
+          <svg viewBox="0 0 380 226" className="w-full max-w-[360px] h-auto">
+            <defs>
+              {Object.entries(FORCE_HEX).map(([key, hex]) => (
+                <marker
+                  key={key}
+                  id={`arrow-${key}`}
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill={hex} />
+                </marker>
+              ))}
+            </defs>
+
+            {/* Scene Backdrop */}
+            {visual.scene === 'flat' && (
+              <g opacity="0.55">
+                <line x1="42" y1="140" x2="338" y2="140" stroke="#64748B" strokeWidth="2.2" />
+                {[60, 90, 120, 150, 180, 210, 240, 270, 300, 326].map((gx) => (
+                  <line key={gx} x1={gx} y1="140" x2={gx - 10} y2="152" stroke="#94A3B8" strokeWidth="1.5" />
+                ))}
+              </g>
+            )}
+            {visual.scene === 'incline' && (
+              <g opacity="0.65">
+                <polygon
+                  points="52,188 330,188 330,78"
+                  fill="rgba(0,122,255,0.08)"
+                  stroke="#64748B"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                />
+                <text x="108" y="180" fill="#64748B" fontSize="11.5" fontWeight="600">
+                  斜面 θ
+                </text>
+              </g>
+            )}
+            {visual.scene === 'buoyancy' && (
+              <g>
+                <rect x="64" y="92" width="252" height="106" rx="10" fill="rgba(56,189,248,0.16)" stroke="#38BDF8" strokeWidth="1.8" />
+                <path d="M 64 96 Q 96 86 128 96 T 192 96 T 256 96 T 316 96" fill="none" stroke="#0EA5E9" strokeWidth="2.2" />
+                <text x="296" y="188" textAnchor="end" fill="#0284C7" fontSize="11" fontWeight="700">
+                  液体
+                </text>
+              </g>
+            )}
+
+            {/* Center Study Object */}
+            <rect
+              x={cx - 44}
+              y={cy - 22}
+              width="88"
+              height="44"
+              rx="8"
+              fill="rgba(0,122,255,0.14)"
+              stroke="#007AFF"
+              strokeWidth="2.4"
+            />
+            <circle cx={cx} cy={cy} r="3" fill="#007AFF" />
+            <text x={cx} y={cy + 4} textAnchor="middle" fill="currentColor" fontSize="12.5" fontWeight="800">
+              {visual.objectLabel}
+            </text>
+
+            {/* Force Vectors */}
+            {visual.forces.map((f, idx) => {
+              const dup = dirCounts[f.dir] || 0;
+              dirCounts[f.dir] = dup + 1;
+              const colorKey = f.color && FORCE_HEX[f.color] ? f.color : 'blue';
+              const hex = FORCE_HEX[colorKey];
+              const g = getArrowGeom(f.dir, dup);
+              return (
+                <g key={`${f.dir}-${idx}`}>
+                  <line
+                    x1={g.x1}
+                    y1={g.y1}
+                    x2={g.x2}
+                    y2={g.y2}
+                    stroke={hex}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    markerEnd={`url(#arrow-${colorKey})`}
+                  />
+                  <text x={g.lx} y={g.ly} textAnchor={g.anchor} fill={hex} fontSize="12.5" fontWeight="800">
+                    {f.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+        {visual.summaryFormula && (
+          <div className="rounded-[12px] bg-[#007AFF]/10 border border-[#007AFF]/20 px-3 py-2 text-center text-[13.5px] font-bold text-[#007AFF]">
+            {visual.summaryFormula}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (visual.kind === 'physics_circuit') {
+    const comps = visual.components.slice(0, 3);
+    const isParallel = visual.topology === 'parallel' && comps.length >= 2;
+
+    return (
+      <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-2.5">
+        <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+          <span>⚡</span>
+          <span>{visual.caption}</span>
+          <span className="ml-auto px-2 py-0.5 rounded-full bg-[#FF9500]/14 text-[#C96B00] dark:text-[#FBBF24] text-[11px] font-bold">
+            {isParallel ? '并联电路' : comps.length === 1 ? '单回路' : '串联电路'}
+          </span>
+        </div>
+        <div className="rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-2.5 flex justify-center">
+          <svg viewBox="0 0 380 215" className="w-full max-w-[360px] h-auto">
+            {isParallel ? (
+              <>
+                {/* Parallel Busbars & Battery Bottom */}
+                <line x1="68" y1="42" x2="68" y2="174" stroke="#334155" strokeWidth="2.6" />
+                <line x1="312" y1="42" x2="312" y2="174" stroke="#334155" strokeWidth="2.6" />
+                <line x1="68" y1="174" x2="176" y2="174" stroke="#334155" strokeWidth="2.6" />
+                <line x1="204" y1="174" x2="312" y2="174" stroke="#334155" strokeWidth="2.6" />
+                {/* Current Flow Indicator */}
+                <text x="52" y="114" textAnchor="end" fill="#EF4444" fontSize="11.5" fontWeight="800">
+                  ↑ I总
+                </text>
+                {comps.map((c, idx) => {
+                  const y = comps.length === 2 ? (idx === 0 ? 52 : 114) : 42 + idx * 46;
+                  return (
+                    <g key={`${c.name}-${idx}`}>
+                      <line x1="68" y1={y} x2="146" y2={y} stroke="#334155" strokeWidth="2.4" />
+                      <line x1="234" y1={y} x2="312" y2={y} stroke="#334155" strokeWidth="2.4" />
+                      <circle cx="68" cy={y} r="3.5" fill="#007AFF" />
+                      <circle cx="312" cy={y} r="3.5" fill="#007AFF" />
+                      <rect
+                        x="146"
+                        y={y - 14}
+                        width="88"
+                        height="28"
+                        rx="5"
+                        fill="rgba(0,122,255,0.12)"
+                        stroke="#007AFF"
+                        strokeWidth="2.4"
+                      />
+                      <text x="190" y={y + 4} textAnchor="middle" fill="#007AFF" fontSize="12.5" fontWeight="800">
+                        {c.name} {c.value}
+                      </text>
+                      {c.extra && (
+                        <text x="190" y={y - 19} textAnchor="middle" fill="#EA580C" fontSize="11" fontWeight="700">
+                          {c.extra}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {/* Series / Single Rectangular Loop */}
+                <line x1="48" y1="68" x2="48" y2="168" stroke="#334155" strokeWidth="2.6" />
+                <line x1="332" y1="68" x2="332" y2="168" stroke="#334155" strokeWidth="2.6" />
+                <line x1="48" y1="168" x2="176" y2="168" stroke="#334155" strokeWidth="2.6" />
+                <line x1="204" y1="168" x2="332" y2="168" stroke="#334155" strokeWidth="2.6" />
+                <line x1="48" y1="68" x2="332" y2="68" stroke="#334155" strokeWidth="2.6" />
+                <text x="36" y="122" textAnchor="end" fill="#EF4444" fontSize="11.5" fontWeight="800">
+                  ↑ I
+                </text>
+                {comps.map((c, idx) => {
+                  const totalSpan = 284;
+                  const segW = totalSpan / comps.length;
+                  const bx = 48 + segW * idx + (segW - 78) / 2;
+                  return (
+                    <g key={`${c.name}-${idx}`}>
+                      <rect
+                        x={bx}
+                        y="52"
+                        width="78"
+                        height="32"
+                        rx="6"
+                        fill="var(--bg-card)"
+                        stroke="#007AFF"
+                        strokeWidth="2.6"
+                      />
+                      <text x={bx + 39} y="73" textAnchor="middle" fill="#007AFF" fontSize="13.5" fontWeight="800">
+                        {c.name}
+                      </text>
+                      <text x={bx + 39} y="41" textAnchor="middle" fill="currentColor" fontSize="12.5" fontWeight="800">
+                        {c.value}
+                      </text>
+                      {c.extra && (
+                        <text x={bx + 39} y="104" textAnchor="middle" fill="#EA580C" fontSize="11.5" fontWeight="700">
+                          {c.extra}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </>
+            )}
+
+            {/* Textbook Battery Symbol on Bottom Wire */}
+            <line x1="176" y1={isParallel ? 156 : 150} x2="176" y2={isParallel ? 192 : 186} stroke="#EF4444" strokeWidth="2.8" />
+            <line x1="188" y1={isParallel ? 164 : 158} x2="188" y2={isParallel ? 184 : 178} stroke="#334155" strokeWidth="4.8" />
+            <line x1="188" y1={isParallel ? 174 : 168} x2="204" y2={isParallel ? 174 : 168} stroke="#334155" strokeWidth="2.6" />
+            <text x="166" y={isParallel ? 160 : 154} textAnchor="end" fill="#EF4444" fontSize="12" fontWeight="900">
+              +
+            </text>
+            <text x="200" y={isParallel ? 160 : 154} textAnchor="start" fill="#475569" fontSize="13" fontWeight="900">
+              −
+            </text>
+            <text x="190" y={isParallel ? 208 : 204} textAnchor="middle" fill="#EF4444" fontSize="13" fontWeight="800">
+              {visual.voltageLabel}
+            </text>
+          </svg>
+        </div>
+        {visual.summaryFormula && (
+          <div className="rounded-[12px] bg-[#007AFF]/10 border border-[#007AFF]/20 px-3 py-2 text-center text-[13.5px] font-bold text-[#007AFF]">
+            {visual.summaryFormula}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (visual.kind === 'chem_equation') {
+    const condParts = (visual.condition || '')
+      .split(/[/／|｜]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const condTop = condParts[0] || '';
+    const condBottom = condParts[1] || '';
+
+    return (
+      <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-3">
+        <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+          <span>🧪</span>
+          <span>{visual.caption}</span>
+          <span className="ml-auto px-2 py-0.5 rounded-full bg-[#34C759]/14 text-[#15803D] dark:text-[#34D399] text-[11px] font-bold">
+            课本规范配平
+          </span>
+        </div>
+
+        {/* Authentic Chinese Textbook Chemical Equation Display */}
+        <div className="rounded-[14px] bg-[var(--bg-card)] border-2 border-[#007AFF]/20 px-3 py-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-3">
+          {visual.reactants.map((r, idx) => (
+            <React.Fragment key={`r-${r.formula}-${idx}`}>
+              {idx > 0 && <span className="text-[18px] font-black text-[var(--text-muted)] self-start mt-0.5">+</span>}
+              <div className="flex flex-col items-center px-1.5">
+                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)]">
+                  {r.coef && <span className="text-[#EF4444] mr-0.5">{r.coef}</span>}
+                  <span>{renderChemFormulaText(r.formula)}</span>
+                </div>
+                {r.name && <span className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">{r.name}</span>}
+              </div>
+            </React.Fragment>
+          ))}
+
+          {/* Double Equal Sign with Condition Above / Below */}
+          <div className="flex flex-col items-center justify-center px-2 min-w-[64px]">
+            <span className="text-[11.5px] font-bold text-[#EA580C] leading-tight min-h-[15px] text-center">
+              {condTop}
+            </span>
+            <div className="w-full h-[6px] border-t-2 border-b-2 border-[var(--text-primary)] my-0.5" />
+            <span className="text-[11px] font-bold text-[#007AFF] leading-tight min-h-[14px] text-center">
+              {condBottom}
+            </span>
+          </div>
+
+          {visual.products.map((p, idx) => (
+            <React.Fragment key={`p-${p.formula}-${idx}`}>
+              {idx > 0 && <span className="text-[18px] font-black text-[var(--text-muted)] self-start mt-0.5">+</span>}
+              <div className="flex flex-col items-center px-1.5">
+                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)] inline-flex items-baseline">
+                  {p.coef && <span className="text-[#EF4444] mr-0.5">{p.coef}</span>}
+                  <span>{renderChemFormulaText(p.formula)}</span>
+                  {p.mark === '↑' && <span className="text-[#0EA5E9] font-black ml-0.5 text-[16px]">↑</span>}
+                  {p.mark === '↓' && <span className="text-[#D97706] font-black ml-0.5 text-[16px]">↓</span>}
+                </div>
+                {p.name && <span className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">{p.name}</span>}
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* Atom Conservation & Mass Ratio Footer */}
+        <div className="space-y-1.5">
+          {visual.atomCheck && (
+            <div className="rounded-[10px] bg-[#34C759]/12 border border-[#34C759]/25 px-3 py-2 text-[12.5px] font-bold text-[#15803D] dark:text-[#34D399]">
+              ⚖️ {visual.atomCheck}
+            </div>
+          )}
+          {visual.massRatioNote && (
+            <div className="rounded-[10px] bg-[#007AFF]/10 border border-[#007AFF]/20 px-3 py-2 text-[12.5px] font-bold text-[#007AFF]">
+              🧮 {visual.massRatioNote}
+            </div>
+          )}
+        </div>
       </div>
     );
   }

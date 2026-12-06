@@ -53,6 +53,35 @@ export type VisualDiagramSpec =
       practiceTip?: string;
     }
   | {
+      kind: 'physics_forces';
+      caption: string;
+      scene: 'flat' | 'incline' | 'buoyancy';
+      objectLabel: string;
+      forces: {
+        dir: 'up' | 'down' | 'left' | 'right' | 'up_right' | 'down_left';
+        label: string;
+        color?: 'red' | 'blue' | 'green' | 'orange' | 'purple';
+      }[];
+      summaryFormula: string;
+    }
+  | {
+      kind: 'physics_circuit';
+      caption: string;
+      topology: 'single' | 'series' | 'parallel';
+      voltageLabel: string;
+      components: { name: string; value: string; extra?: string }[];
+      summaryFormula: string;
+    }
+  | {
+      kind: 'chem_equation';
+      caption: string;
+      reactants: { coef?: string; formula: string; name?: string }[];
+      condition?: string;
+      products: { coef?: string; formula: string; name?: string; mark?: '↑' | '↓' | '' }[];
+      atomCheck: string;
+      massRatioNote?: string;
+    }
+  | {
       kind: 'flow_cards';
       caption: string;
       nodes: { badge: string; text: string; tone?: 'blue' | 'orange' | 'green' | 'purple' }[];

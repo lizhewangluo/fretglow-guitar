@@ -35,6 +35,8 @@ const SHOWCASE_SHORT_LABELS: Record<string, string> = {
   'theater-chicken-rabbit': '🐔 鸡兔同笼',
   'theater-meeting-cars': '🚗 相遇问题',
   'theater-geo-altitude': '📐 斜边高',
+  'theater-physics-circuit': '⚡ 串联电路',
+  'theater-chem-kmno4': '🧪 化学配平',
   'theater-guitar-anchor': '🎸 C→Am 换和弦',
 };
 
@@ -317,7 +319,7 @@ export const BoardStudioPage: React.FC = () => {
               AI 名师白板讲题
             </h1>
             <p className="text-[12px] leading-snug text-[var(--text-muted)]">
-              拍照或打字问任何作业题 / 吉他技巧 · 1-2-3-4 步大白话讲透
+              数理化全学科作业题 / 吉他技巧 · 拍照或打字 1-2-3-4 步带图讲透
             </p>
           </div>
         </div>
@@ -333,7 +335,7 @@ export const BoardStudioPage: React.FC = () => {
               mode === 'stem' ? 'bg-[#007AFF] text-white shadow-sm' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
             }`}
           >
-            📚 作业题精讲
+            📚 数理化作业精讲
           </button>
           <button
             type="button"
