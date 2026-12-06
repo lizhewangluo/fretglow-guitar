@@ -140,7 +140,23 @@ ${domainRule}
 
 铁律：
 - steps 必须严格为 3~5 步，每一步都必须有具体算式/动作和通俗大白话解释，绝不敷衍；
-- 算式里统一用人类易读符号（`+`、`−`、`×`、`÷`、`=`、`²`、`cm²`），严禁输出 raw LaTeX（如 `\\frac`、`\\times`、`$...$`）！`;
+- 算式里统一用人类易读符号（+、−、×、÷、=、²、cm²），严禁输出 raw LaTeX（如 \frac、\times、$...$）！`;
+}
+
+function cleanMathText(input: unknown, maxLen: number): string {
+  return String(input ?? '')
+    .replace(/\\times/g, ' × ')
+    .replace(/\\div/g, ' ÷ ')
+    .replace(/\\cdot/g, ' × ')
+    .replace(/\\pm/g, '±')
+    .replace(/\\leq/g, '≤')
+    .replace(/\\geq/g, '≥')
+    .replace(/\\neq/g, '≠')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
+    .replace(/\$([^$]+)\$/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .slice(0, maxLen);
 }
 
 function sanitizeVisual(raw: unknown): VisualDiagramSpec | undefined {
@@ -394,10 +410,10 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       .slice(0, 6)
       .map((s, idx) => ({
         stepNo: idx + 1,
-        title: String(s?.title || `第 ${idx + 1} 步`).slice(0, 36),
-        formula: String(s?.formula || '').slice(0, 120),
-        plainExplain: String(s?.plainExplain || '').slice(0, 180),
-        why: s?.why ? String(s.why).slice(0, 100) : undefined,
+        title: cleanMathText(s?.title || `第 ${idx + 1} 步`, 36),
+        formula: cleanMathText(s?.formula || '', 120),
+        plainExplain: cleanMathText(s?.plainExplain || '', 180),
+        why: s?.why ? cleanMathText(s.why, 100) : undefined,
       }))
       .filter((s) => s.formula || s.plainExplain);
 
