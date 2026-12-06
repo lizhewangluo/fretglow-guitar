@@ -495,53 +495,53 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
 
   if (visual.kind === 'chem_equation') {
     const condParts = (visual.condition || '')
-      .split(/[/／|｜]/)
+      .split(/[,，、/／|｜]/)
       .map((s) => s.trim())
       .filter(Boolean);
     const condTop = condParts[0] || '';
-    const condBottom = condParts[1] || '';
+    const condBottom = condParts.slice(1).join(' ') || '';
 
     return (
       <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-3">
         <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
           <span>🧪</span>
-          <span>{visual.caption}</span>
-          <span className="ml-auto px-2 py-0.5 rounded-full bg-[#34C759]/14 text-[#15803D] dark:text-[#34D399] text-[11px] font-bold">
+          <span className="min-w-0 truncate">{visual.caption}</span>
+          <span className="ml-auto px-2 py-0.5 rounded-full bg-[#34C759]/14 text-[#15803D] dark:text-[#34D399] text-[11px] font-bold whitespace-nowrap shrink-0">
             课本规范配平
           </span>
         </div>
 
         {/* Authentic Chinese Textbook Chemical Equation Display */}
-        <div className="rounded-[14px] bg-[var(--bg-card)] border-2 border-[#007AFF]/20 px-3 py-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-3">
+        <div className="rounded-[14px] bg-[var(--bg-card)] border-2 border-[#007AFF]/20 px-3 py-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-3">
           {visual.reactants.map((r, idx) => (
-            <React.Fragment key={`r-${r.formula}-${idx}`}>
-              {idx > 0 && <span className="text-[18px] font-black text-[var(--text-muted)] self-start mt-0.5">+</span>}
-              <div className="flex flex-col items-center px-1.5">
-                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)]">
+            <div key={`r-${r.formula}-${idx}`} className="inline-flex items-start gap-1.5">
+              {idx > 0 && <span className="text-[17px] font-black text-[var(--text-muted)] mt-0.5">+</span>}
+              <div className="flex flex-col items-center px-1">
+                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)] whitespace-nowrap">
                   {r.coef && <span className="text-[#EF4444] mr-0.5">{r.coef}</span>}
                   <span>{renderChemFormulaText(r.formula)}</span>
                 </div>
                 {r.name && <span className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">{r.name}</span>}
               </div>
-            </React.Fragment>
+            </div>
           ))}
 
           {/* Double Equal Sign with Condition Above / Below */}
           <div className="flex flex-col items-center justify-center px-2 min-w-[64px]">
-            <span className="text-[11.5px] font-bold text-[#EA580C] leading-tight min-h-[15px] text-center">
+            <span className="text-[11.5px] font-bold text-[#EA580C] leading-tight min-h-[15px] text-center whitespace-nowrap">
               {condTop}
             </span>
             <div className="w-full h-[6px] border-t-2 border-b-2 border-[var(--text-primary)] my-0.5" />
-            <span className="text-[11px] font-bold text-[#007AFF] leading-tight min-h-[14px] text-center">
+            <span className="text-[11px] font-bold text-[#007AFF] leading-tight min-h-[14px] text-center whitespace-nowrap">
               {condBottom}
             </span>
           </div>
 
           {visual.products.map((p, idx) => (
-            <React.Fragment key={`p-${p.formula}-${idx}`}>
-              {idx > 0 && <span className="text-[18px] font-black text-[var(--text-muted)] self-start mt-0.5">+</span>}
-              <div className="flex flex-col items-center px-1.5">
-                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)] inline-flex items-baseline">
+            <div key={`p-${p.formula}-${idx}`} className="inline-flex items-start gap-1.5">
+              {idx > 0 && <span className="text-[17px] font-black text-[var(--text-muted)] mt-0.5">+</span>}
+              <div className="flex flex-col items-center px-1">
+                <div className="text-[18px] sm:text-[20px] font-extrabold tracking-wide text-[var(--text-primary)] inline-flex items-baseline whitespace-nowrap">
                   {p.coef && <span className="text-[#EF4444] mr-0.5">{p.coef}</span>}
                   <span>{renderChemFormulaText(p.formula)}</span>
                   {p.mark === '↑' && <span className="text-[#0EA5E9] font-black ml-0.5 text-[16px]">↑</span>}
@@ -549,7 +549,7 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
                 </div>
                 {p.name && <span className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">{p.name}</span>}
               </div>
-            </React.Fragment>
+            </div>
           ))}
         </div>
 

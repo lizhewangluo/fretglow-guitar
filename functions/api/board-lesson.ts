@@ -346,10 +346,10 @@ function sanitizeVisual(raw: unknown): VisualDiagramSpec | undefined {
         const t = mapTerm(r);
         return { coef: t.coef, formula: t.formula, name: t.name };
       }),
-      condition: v.condition ? String(v.condition).trim().slice(0, 18) : '',
+      condition: v.condition ? String(v.condition).trim().slice(0, 28) : '',
       products: v.products.slice(0, 4).map(mapTerm),
-      atomCheck: cleanMathText(v.atomCheck || '左右两边原子种类与个数完全相等 ✅', 64),
-      massRatioNote: v.massRatioNote ? cleanMathText(v.massRatioNote, 68) : undefined,
+      atomCheck: cleanMathText(v.atomCheck || '左右两边原子种类与个数完全相等 ✅', 88),
+      massRatioNote: v.massRatioNote ? cleanMathText(v.massRatioNote, 120) : undefined,
     };
   }
 
