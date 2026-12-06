@@ -353,41 +353,45 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
   return (
     <div className="space-y-3.5">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="px-2.5 py-1 rounded-full bg-[#007AFF] text-white text-[11.5px] font-bold shrink-0">
-            {lesson.subject}
-          </span>
-          {lesson.simplerVersion && (
-            <span className="px-2.5 py-1 rounded-full bg-[#34C759]/15 text-[#15803D] dark:text-[#34D399] text-[11.5px] font-bold shrink-0">
-              🧒 超级通俗版
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-full bg-[#007AFF] text-white text-[11.5px] font-bold shrink-0">
+              {lesson.subject}
             </span>
-          )}
-          <h2 className="text-[17px] sm:text-[19px] font-bold text-[var(--text-primary)] truncate">{lesson.title}</h2>
-        </div>
+            {lesson.simplerVersion && (
+              <span className="px-2.5 py-1 rounded-full bg-[#34C759]/15 text-[#15803D] dark:text-[#34D399] text-[11.5px] font-bold shrink-0">
+                🧒 超级通俗版
+              </span>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {hasTheater && (
-            <button
-              type="button"
-              onClick={() => setViewMode('theater')}
-              className="h-8 px-3 rounded-full bg-[#FA2D48]/12 text-[#FA2D48] text-[12px] font-bold inline-flex items-center gap-1 active:scale-95"
-            >
-              <Clapperboard className="w-3.5 h-3.5" /> 看互动动画
-            </button>
-          )}
-          {onAskSimpler && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onAskSimpler}
-              className="h-8 px-3 rounded-full bg-[#FF9500]/14 text-[#C96B00] dark:text-[#FBBF24] text-[12px] font-bold inline-flex items-center gap-1 active:scale-95 disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>{busy ? '重新讲题中…' : '🧒 讲得再简单点'}</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {hasTheater && (
+              <button
+                type="button"
+                onClick={() => setViewMode('theater')}
+                className="h-8 px-3 rounded-full bg-[#FA2D48]/12 text-[#FA2D48] text-[12px] font-bold inline-flex items-center gap-1 active:scale-95"
+              >
+                <Clapperboard className="w-3.5 h-3.5" /> 看互动动画
+              </button>
+            )}
+            {onAskSimpler && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onAskSimpler}
+                className="h-8 px-3 rounded-full bg-[#FF9500]/14 text-[#C96B00] dark:text-[#FBBF24] text-[12px] font-bold inline-flex items-center gap-1 active:scale-95 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                <span>{busy ? '重新讲题中…' : '🧒 讲得再简单点'}</span>
+              </button>
+            )}
+          </div>
         </div>
+        <h2 className="text-[18px] sm:text-[20px] font-bold leading-snug text-[var(--text-primary)]">
+          {lesson.title}
+        </h2>
       </div>
 
       {/* SECTION 1: 审题划重点 */}

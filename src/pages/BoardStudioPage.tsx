@@ -316,7 +316,7 @@ export const BoardStudioPage: React.FC = () => {
             <h1 className="text-[19px] sm:text-[21px] font-bold tracking-tight text-[var(--text-primary)] truncate">
               AI 名师白板讲题
             </h1>
-            <p className="text-[12px] text-[var(--text-muted)] truncate">
+            <p className="text-[12px] leading-snug text-[var(--text-muted)]">
               拍照或打字问任何作业题 / 吉他技巧 · 1-2-3-4 步大白话讲透
             </p>
           </div>
@@ -346,7 +346,25 @@ export const BoardStudioPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <textarea
+          rows={2}
+          value={promptText}
+          onChange={(e) => setPromptText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (!generating) e.currentTarget.form?.requestSubmit();
+            }
+          }}
+          placeholder={
+            mode === 'guitar'
+              ? '输入吉他问题，例如：C调夹2品是什么调？新手 C 和弦换 G 和弦怎么练？'
+              : '输入或粘贴题目，例如：一个长方形周长24厘米，长比宽多2厘米，求面积'
+          }
+          className="w-full min-w-0 px-3 py-2.5 ios-search-field text-[14px] leading-relaxed resize-none"
+        />
+
+        <div className="flex items-center justify-between gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -358,28 +376,16 @@ export const BoardStudioPage: React.FC = () => {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             title="拍照或选作业照片"
-            className="h-10 px-3 rounded-[12px] bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-75"
+            className="h-10 px-3.5 rounded-[12px] bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-75"
           >
             <Camera className="w-4 h-4" />
-            <span>{photoPreview ? '换图' : '拍题'}</span>
+            <span>{photoPreview ? '重选作业照片' : '拍照 / 选图'}</span>
           </button>
-
-          <input
-            type="text"
-            value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
-            placeholder={
-              mode === 'guitar'
-                ? '输入吉他问题，如：C调夹2品是什么调？F和弦怎么按响？'
-                : '输入题目，如：长方形周长24厘米，长比宽多2厘米，求面积'
-            }
-            className="flex-1 min-w-0 h-10 px-3 ios-search-field text-[13.5px]"
-          />
 
           <button
             type="submit"
             disabled={generating}
-            className="h-10 px-4 rounded-[12px] bg-[#007AFF] text-white text-[13.5px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-80 disabled:opacity-60"
+            className="h-10 px-5 rounded-[12px] bg-[#007AFF] text-white text-[13.5px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-80 disabled:opacity-60 shadow-sm"
           >
             {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             <span>{generating ? '写板书中…' : '开始讲题'}</span>

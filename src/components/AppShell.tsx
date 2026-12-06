@@ -66,7 +66,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       return { title: t('下载指板光 App', 'Download App'), backLabel: t('曲谱库', 'Library'), backTo: '/' };
     }
     if (path === '/studio' || path.startsWith('/lesson/')) {
-      return { title: t('AI 名师白板讲题', 'AI Step Tutor'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
+      return { title: t('AI 白板讲题', 'AI Step Tutor'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
     }
     if (path.startsWith('/practice/')) {
       const songId = path.replace('/practice/', '');
