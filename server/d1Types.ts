@@ -22,7 +22,7 @@ export const API_CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, X-Teacher-Passcode, X-Math-Admin',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin',
   'Cache-Control': 'no-store',
 };
 
