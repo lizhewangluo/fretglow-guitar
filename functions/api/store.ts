@@ -23,7 +23,7 @@ const DEFAULT_STORE: StoreSettingsRow = {
   store_name: '佳茵乐器',
   store_region: '河北省邢台市临城县 · 佳茵乐器',
   store_address: '',
-  wechat_id: '',
+  wechat_id: 'Flining1990',
   phone: '',
   qr_target_url: 'https://app.031988.xyz',
   qr_image_data_url: '',
@@ -39,7 +39,10 @@ export const onRequestGet = async (context: { env: CloudDbEnv }): Promise<Respon
     const row = await context.env.DB.prepare('SELECT * FROM store_settings WHERE id = ?')
       .bind('default')
       .first<StoreSettingsRow>();
-    return jsonResponse({ ok: true, settings: row || DEFAULT_STORE, source: 'd1' });
+    const merged = row
+      ? { ...DEFAULT_STORE, ...row, wechat_id: row.wechat_id?.trim() || DEFAULT_STORE.wechat_id }
+      : DEFAULT_STORE;
+    return jsonResponse({ ok: true, settings: merged, source: 'd1' });
   } catch (err) {
     console.error(JSON.stringify({ event: 'store_get_err', error: String(err) }));
     return jsonResponse({ ok: true, settings: DEFAULT_STORE, source: 'fallback' });

@@ -52,7 +52,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   store_name: '佳茵乐器',
   store_region: '河北省邢台市临城县 · 佳茵乐器',
   store_address: '',
-  wechat_id: '',
+  wechat_id: 'Flining1990',
   phone: '',
   qr_target_url: 'https://app.031988.xyz',
   qr_image_data_url: '',
