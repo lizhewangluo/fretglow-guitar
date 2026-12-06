@@ -81,5 +81,6 @@ export interface MathLeadRow {
 export interface GameEngineProps {
   level: 1 | 2 | 3;
   onLevelComplete: (summary: { formulaText: string; praiseText: string; stars?: number }) => void;
+  onProblemReset?: () => void;
   recordMode?: RecordFrameMode;
 }

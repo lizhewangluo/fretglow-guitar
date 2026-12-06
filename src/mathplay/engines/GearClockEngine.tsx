@@ -1,35 +1,32 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Clock, RotateCcw, Sparkles } from 'lucide-react';
+import { CoachGuideBar } from '../components/CoachGuideBar';
 import { mathSfx } from '../soundFx';
+import { mathVoice } from '../voiceCoach';
 import type { GameEngineProps } from '../types';
 
-interface ClockLevel {
-  startMin: number; // minutes from 00:00 (e.g., 8:00 = 480)
-  targetMin: number;
-  prompt: string;
-  formulaOk: string;
+interface ClockProblem {
+  startMin: number;
+  addMin: number;
 }
 
-const LEVELS: Record<1 | 2 | 3, ClockLevel> = {
-  1: {
-    startMin: 8 * 60,
-    targetMin: 8 * 60 + 30,
-    prompt: '从 8:00 出发，拨动分针到「8:30」，观察时针正好爬到 8 和 9 正中间！',
-    formulaOk: '8:00 + 30 分钟 = 8:30（分针走半圈，时针走半大格！）',
-  },
-  2: {
-    startMin: 9 * 60 + 20,
-    targetMin: 10 * 60 + 5,
-    prompt: '现在 9:20，列车需行驶「45 分钟」，把分针拨动经过 45 分钟准时进站！',
-    formulaOk: '9:20 + 45 分钟 = 9:65 = 10:05（满 60 分钟进 1 小时！）',
-  },
-  3: {
-    startMin: 10 * 60 + 15,
-    targetMin: 11 * 60 + 10,
-    prompt: 'Boss 调度：列车 10:15 发车，全程「55 分钟」，精准拨出到站时刻！',
-    formulaOk: '10:15 + 55 分钟 = 10:70 = 11:10（跨整点满 60 进 1！）',
-  },
-};
+function initialForLevel(level: 1 | 2 | 3): ClockProblem {
+  if (level === 1) return { startMin: 8 * 60, addMin: 30 };
+  if (level === 2) return { startMin: 9 * 60 + 20, addMin: 45 };
+  return { startMin: 10 * 60 + 15, addMin: 55 };
+}
+
+function randomClockProblem(level: 1 | 2 | 3, prev: ClockProblem): ClockProblem {
+  for (let i = 0; i < 20; i++) {
+    const startH = 7 + Math.floor(Math.random() * 5); // 7..11
+    const startM = level === 1 ? 0 : [10, 15, 20, 25, 30, 35, 40][Math.floor(Math.random() * 7)];
+    const addPool = level === 1 ? [15, 20, 25, 30, 40, 45] : [35, 40, 45, 50, 55, 65, 70];
+    const addMin = addPool[Math.floor(Math.random() * addPool.length)];
+    const startMin = startH * 60 + startM;
+    if (startMin !== prev.startMin || addMin !== prev.addMin) return { startMin, addMin };
+  }
+  return { startMin: 9 * 60 + 15, addMin: 50 };
+}
 
 function fmtTime(totalMin: number): string {
   const norm = ((Math.round(totalMin) % 720) + 720) % 720;
@@ -38,29 +35,84 @@ function fmtTime(totalMin: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelComplete }) => {
-  const cfg = LEVELS[level];
+export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelComplete, onProblemReset }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  const [curMin, setCurMin] = useState(cfg.startMin);
+  const [prob, setProb] = useState<ClockProblem>(() => initialForLevel(level));
+  const [curMin, setCurMin] = useState(prob.startMin);
   const [warnText, setWarnText] = useState<string | null>(null);
   const [cleared, setCleared] = useState(false);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [cH, setCH] = useState(8);
+  const [cM, setCM] = useState(20);
+  const [cAdd, setCAdd] = useState(45);
 
   const draggingRef = useRef(false);
   const lastAngleRef = useRef(0);
   const curMinRef = useRef(curMin);
   curMinRef.current = curMin;
+  const demoTimers = useRef<number[]>([]);
+  const clearDemoTimers = () => {
+    demoTimers.current.forEach((id) => window.clearTimeout(id));
+    demoTimers.current = [];
+  };
 
-  useEffect(() => {
-    setCurMin(cfg.startMin);
+  const resetInteraction = (nextProb?: ClockProblem) => {
+    clearDemoTimers();
+    setDemoRunning(false);
+    const p = nextProb || prob;
+    if (nextProb) setProb(nextProb);
+    setCurMin(p.startMin);
     setWarnText(null);
     setCleared(false);
-  }, [level, cfg.startMin]);
+    onProblemReset?.();
+  };
 
-  const elapsed = curMin - cfg.startMin;
-  const isTargetMatch = Math.round(curMin) === cfg.targetMin;
+  useEffect(() => {
+    resetInteraction(initialForLevel(level));
+    return () => clearDemoTimers();
+  }, [level]);
 
-  // 60fps Canvas with real interlocking 12:1 animated brass gears + hands
+  const targetMin = prob.startMin + prob.addMin;
+  const elapsed = Math.round(curMin - prob.startMin);
+  const isTargetMatch = Math.round(curMin) === targetMin;
+
+  const currentStep = isTargetMatch ? 2 : 1;
+  const instruction = cleared
+    ? `准点发车！${fmtTime(prob.startMin)} 过 ${prob.addMin} 分钟正好是 ${fmtTime(targetMin)}！点「🎲 换一题」继续！`
+    : isTargetMatch
+      ? `刚好拨到目标时刻 ${fmtTime(targetMin)}！点下方发光的绿色大按钮「准点发车」！`
+      : `现在 ${fmtTime(prob.startMin)}，要往前走「${prob.addMin} 分钟」（还差 ${targetMin - Math.round(curMin)} 分）！连点下面「+15分 / +5分」按钮或直接在表盘划圈拨分针！`;
+
+  const handleWatchDemo = () => {
+    resetInteraction();
+    setDemoRunning(true);
+    mathVoice.speak(
+      `看老师演一遍！从 ${fmtTime(prob.startMin)} 开始，每次加 15 分钟或 5 分钟，一共走过 ${prob.addMin} 分钟到达 ${fmtTime(targetMin)}！`,
+      true
+    );
+    const ids: number[] = [];
+    const steps = 4;
+    for (let i = 1; i <= steps; i++) {
+      const mVal = prob.startMin + Math.round((prob.addMin * i) / steps);
+      ids.push(
+        window.setTimeout(() => {
+          setCurMin(mVal);
+          if (i === steps) mathSfx.playSnap();
+          else mathSfx.playPop(i);
+        }, 700 + i * 520)
+      );
+    }
+    ids.push(
+      window.setTimeout(() => {
+        setCurMin(prob.startMin);
+        setDemoRunning(false);
+        mathVoice.speak('轮到你拨表啦！点下面加 15 分或加 5 分按钮试试！', true);
+      }, 4500)
+    );
+    demoTimers.current = ids;
+  };
+
   useEffect(() => {
     let raf = 0;
     const draw = () => {
@@ -70,7 +122,7 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       if (!ctx) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = cv.clientWidth || 360;
-      const H = cv.clientHeight || 250;
+      const H = cv.clientHeight || 240;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
         cv.width = Math.round(W * dpr);
         cv.height = Math.round(H * dpr);
@@ -86,7 +138,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       const minAngle = ((m % 60) / 60) * Math.PI * 2 - Math.PI / 2;
       const hourAngle = (((m / 60) % 12) / 12) * Math.PI * 2 - Math.PI / 2;
 
-      // Outer watch rim
       ctx.fillStyle = '#1E293B';
       ctx.beginPath();
       ctx.arc(cx, cy, R + 8, 0, Math.PI * 2);
@@ -95,7 +146,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       ctx.lineWidth = 4;
       ctx.stroke();
 
-      // Background subtle interlocking 12:1 gears!
       const drawGear = (gx: number, gy: number, gr: number, teeth: number, rot: number, col: string) => {
         ctx.save();
         ctx.translate(gx, gy);
@@ -121,7 +171,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       drawGear(cx - R * 0.25, cy + R * 0.14, R * 0.32, 12, hourAngle * 2, 'rgba(245,158,11,0.16)');
       drawGear(cx + R * 0.22, cy - R * 0.16, R * 0.22, 8, -minAngle * 1.5, 'rgba(56,189,248,0.16)');
 
-      // Tick marks & numbers 1..12
       for (let i = 0; i < 60; i++) {
         const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
         const major = i % 5 === 0;
@@ -141,7 +190,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
         ctx.fillText(String(h), cx + Math.cos(a) * (R - 23), cy + Math.sin(a) * (R - 23));
       }
 
-      // Hour Hand (Amber, thick)
       ctx.strokeStyle = '#F59E0B';
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
@@ -150,7 +198,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       ctx.lineTo(cx + Math.cos(hourAngle) * (R * 0.52), cy + Math.sin(hourAngle) * (R * 0.52));
       ctx.stroke();
 
-      // Minute Hand (Cyan, draggable knob at tip!)
       const mx = cx + Math.cos(minAngle) * (R * 0.78);
       const my = cy + Math.sin(minAngle) * (R * 0.78);
       ctx.strokeStyle = '#38BDF8';
@@ -168,7 +215,6 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Center pin
       ctx.fillStyle = '#F8FAFC';
       ctx.beginPath();
       ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
@@ -182,19 +228,15 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
 
   const getPointerAngle = (e: React.PointerEvent<HTMLCanvasElement>): number => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    return Math.atan2(e.clientY - cy, e.clientX - cx);
+    return Math.atan2(e.clientY - (rect.top + rect.height / 2 + 10), e.clientX - (rect.left + rect.width / 2));
   };
-
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (cleared) return;
+    if (cleared || demoRunning) return;
     draggingRef.current = true;
     lastAngleRef.current = getPointerAngle(e);
     e.currentTarget.setPointerCapture(e.pointerId);
     mathSfx.playPop();
   };
-
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current || cleared) return;
     const ang = getPointerAngle(e);
@@ -203,10 +245,9 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
     if (delta < -Math.PI) delta += Math.PI * 2;
     lastAngleRef.current = ang;
     const deltaMins = (delta / (Math.PI * 2)) * 60;
-    setCurMin((prev) => Math.max(cfg.startMin - 30, Math.min(cfg.startMin + 120, prev + deltaMins)));
+    setCurMin((prev) => Math.max(prob.startMin - 30, Math.min(prob.startMin + 140, prev + deltaMins)));
     setWarnText(null);
   };
-
   const handlePointerUp = () => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
@@ -215,58 +256,94 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
   };
 
   const stepMinutes = (delta: number) => {
-    if (cleared) return;
+    if (cleared || demoRunning) return;
     setWarnText(null);
-    setCurMin((prev) => Math.max(cfg.startMin - 30, Math.min(cfg.startMin + 120, Math.round(prev) + delta)));
+    setCurMin((prev) => Math.max(prob.startMin - 30, Math.min(prob.startMin + 140, Math.round(prev) + delta)));
     mathSfx.playPop(delta > 0 ? 2 : -1);
   };
 
   const handleDispatchTrain = () => {
+    if (demoRunning) return;
     if (isTargetMatch) {
       setCleared(true);
       setWarnText(null);
       mathSfx.playVictory();
       onLevelComplete({
-        formulaText: cfg.formulaOk,
+        formulaText: `${fmtTime(prob.startMin)} + ${prob.addMin} 分钟 = ${fmtTime(targetMin)}（满 60 分钟进 1 小时！）`,
         praiseText: `准点发车！分针转着走，时针按 12:1 比例跟着爬，时间换算全掌握！`,
         stars: 3,
       });
     } else {
       mathSfx.playWarn();
-      const diff = cfg.targetMin - Math.round(curMin);
+      const diff = targetMin - Math.round(curMin);
       setWarnText(
         diff > 0
-          ? `现在是 ${fmtTime(curMin)}，还差 ${diff} 分钟才到目标时刻哦，再顺时针拨一点！`
-          : `现在是 ${fmtTime(curMin)}，拨过头 ${Math.abs(diff)} 分钟啦，往回退一点点！`
+          ? `现在是 ${fmtTime(curMin)}，还差 ${diff} 分钟才到目标时刻哦，再点「+5分 / +15分」！`
+          : `现在是 ${fmtTime(curMin)}，拨过头 ${Math.abs(diff)} 分钟啦，点「-5分」往回退！`
       );
     }
   };
 
+  const applyCustom = () => {
+    const h = Math.max(1, Math.min(12, Math.round(cH)));
+    const m = Math.max(0, Math.min(55, Math.round(cM / 5) * 5));
+    const add = Math.max(5, Math.min(115, Math.round(cAdd / 5) * 5));
+    setCustomOpen(false);
+    resetInteraction({ startMin: h * 60 + m, addMin: add });
+  };
+
   return (
     <div className="flex flex-col gap-3.5 select-none">
+      <CoachGuideBar
+        stepNumber={currentStep}
+        totalSteps={2}
+        instruction={instruction}
+        demoRunning={demoRunning}
+        onWatchDemo={handleWatchDemo}
+        onNewProblem={() => resetInteraction(randomClockProblem(level, prob))}
+        customOpen={customOpen}
+        onToggleCustom={() => {
+          setCH(Math.floor(prob.startMin / 60) || 12);
+          setCM(prob.startMin % 60);
+          setCAdd(prob.addMin);
+          setCustomOpen((v) => !v);
+        }}
+        customPanel={
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+            <span className="text-slate-300 font-bold">起点</span>
+            <input type="number" min={1} max={12} value={cH} onChange={(e) => setCH(Number(e.target.value))} className="w-11 h-8 px-1 rounded-lg bg-slate-800 border border-white/20 text-center font-black text-amber-300" />
+            <span>:</span>
+            <input type="number" min={0} max={55} step={5} value={cM} onChange={(e) => setCM(Number(e.target.value))} className="w-12 h-8 px-1 rounded-lg bg-slate-800 border border-white/20 text-center font-black text-amber-300" />
+            <span className="text-slate-300 font-bold">经过</span>
+            <input type="number" min={5} max={115} step={5} value={cAdd} onChange={(e) => setCAdd(Number(e.target.value))} className="w-14 h-8 px-1 rounded-lg bg-slate-800 border border-white/20 text-center font-black text-sky-300" />
+            <span>分</span>
+            <button type="button" onClick={applyCustom} className="h-8 px-3 rounded-lg bg-amber-400 text-slate-950 font-black ml-auto">
+              生成
+            </button>
+          </div>
+        }
+      />
+
       {/* Live Digital + Elapsed Time Bar */}
-      <div className="rounded-2xl bg-slate-900/90 border border-white/10 px-4 py-3 text-center">
-        <div className="flex items-center justify-center flex-wrap gap-3 text-[20px] sm:text-[24px] font-black font-mono">
-          <span className="text-amber-300">{fmtTime(cfg.startMin)}</span>
-          <span className="text-slate-400 text-[16px]">
-            {elapsed >= 0 ? `+ ${Math.round(elapsed)} 分` : `${Math.round(elapsed)} 分`}
+      <div className="rounded-2xl bg-slate-900/90 border border-white/10 px-4 py-2.5 text-center">
+        <div className="flex items-center justify-center flex-wrap gap-2.5 text-[20px] sm:text-[24px] font-black font-mono">
+          <span className="text-amber-300">{fmtTime(prob.startMin)}</span>
+          <span className="text-slate-400 text-[15px]">
+            {elapsed >= 0 ? `+ ${elapsed} 分` : `${elapsed} 分`}（目标 +{prob.addMin} 分）
           </span>
           <span className="text-slate-400">=</span>
           <span
             className={`px-3 py-0.5 rounded-xl border ${
-              isTargetMatch
-                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                : 'bg-sky-500/15 border-sky-400/50 text-sky-300'
+              isTargetMatch ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300' : 'bg-sky-500/15 border-sky-400/50 text-sky-300'
             }`}
           >
             {fmtTime(curMin)}
           </span>
         </div>
-        <p className="text-[12px] text-slate-400 mt-1">{cfg.prompt}</p>
       </div>
 
       {/* Interactive 60fps Gear Clock Canvas */}
-      <div className="rounded-2xl bg-[#0D1526] border border-white/10 overflow-hidden h-[240px] sm:h-[265px] relative">
+      <div className="rounded-2xl bg-[#0D1526] border border-white/10 overflow-hidden h-[230px] sm:h-[255px] relative">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -275,31 +352,29 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
           onPointerCancel={handlePointerUp}
           className="w-full h-full block touch-none cursor-grab active:cursor-grabbing"
         />
-        <div className="absolute top-2.5 left-3 text-[11px] font-bold text-sky-300/90">
-          👆 直接在表盘划圈拨分针
-        </div>
+        <div className="absolute top-2.5 left-3 text-[11px] font-bold text-sky-300/90">👆 直接在表盘划圈拨分针</div>
         <button
           type="button"
-          onClick={() => {
-            setCurMin(cfg.startMin);
-            setWarnText(null);
-            mathSfx.playPop();
-          }}
+          onClick={() => resetInteraction()}
           className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/10 text-white/80 text-[11px] font-semibold inline-flex items-center gap-1"
         >
           <RotateCcw className="w-3 h-3" /> 复位
         </button>
       </div>
 
-      {/* Precision Stepper + Dispatch Train Button */}
       <div className="rounded-2xl bg-slate-800/80 border border-white/10 p-3.5 space-y-3">
         <div className="grid grid-cols-4 gap-2">
           {[-15, -5, 5, 15].map((d) => (
             <button
               key={d}
               type="button"
+              disabled={demoRunning}
               onClick={() => stepMinutes(d)}
-              className="h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-[13px] active:scale-95"
+              className={`h-10 rounded-xl font-bold text-[13px] active:scale-95 ${
+                !isTargetMatch && d > 0
+                  ? 'bg-sky-500/25 border border-sky-400/60 text-sky-200 hover:bg-sky-500/35'
+                  : 'bg-white/10 hover:bg-white/20 text-white'
+              }`}
             >
               {d > 0 ? `+${d}分` : `${d}分`}
             </button>
@@ -308,15 +383,16 @@ export const GearClockEngine: React.FC<GameEngineProps> = ({ level, onLevelCompl
 
         <button
           type="button"
+          disabled={demoRunning}
           onClick={handleDispatchTrain}
           className={`w-full h-12 rounded-xl font-extrabold text-[14.5px] inline-flex items-center justify-center gap-2 transition-all active:scale-95 ${
             isTargetMatch
-              ? 'bg-gradient-to-r from-emerald-400 to-amber-400 text-slate-950 shadow-lg'
+              ? 'bg-gradient-to-r from-emerald-400 to-amber-400 text-slate-950 shadow-lg ring-2 ring-white animate-pulse'
               : 'bg-slate-700 text-white hover:bg-slate-600'
           }`}
         >
           {isTargetMatch ? <Sparkles className="w-4 h-4" /> : <Clock className="w-4 h-4" />}
-          🚂 确认时刻 {fmtTime(curMin)} · 准点发车！
+          {isTargetMatch ? `👆 确认时刻 ${fmtTime(curMin)} · 准点发车！` : `当前 ${fmtTime(curMin)}（还差 ${targetMin - Math.round(curMin)} 分）`}
         </button>
       </div>
 

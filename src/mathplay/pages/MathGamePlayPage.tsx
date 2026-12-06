@@ -20,6 +20,7 @@ import {
   saveProgress,
 } from '../mathBrandStore';
 import { mathSfx } from '../soundFx';
+import { mathVoice } from '../voiceCoach';
 import { TenBlocksEngine } from '../engines/TenBlocksEngine';
 import { ChocoDistEngine } from '../engines/ChocoDistEngine';
 import { PizzaFractionEngine } from '../engines/PizzaFractionEngine';
@@ -56,7 +57,11 @@ export const MathGamePlayPage: React.FC = () => {
   useEffect(() => {
     setLevel(1);
     setVictoryInfo(null);
+    mathVoice.stop();
     document.title = `${game.title} · ${brand.brandName}`;
+    return () => {
+      mathVoice.stop();
+    };
   }, [game.id, game.title, brand.brandName]);
 
   useEffect(() => {
@@ -111,41 +116,44 @@ export const MathGamePlayPage: React.FC = () => {
     saveProgress(next);
   };
 
-  const currentLevelMeta = game.levels[level - 1];
   const readyGames = MATH_GAME_CATALOG.filter((g) => g.ready);
   const nextGame =
     readyGames[(readyGames.findIndex((g) => g.id === game.id) + 1) % readyGames.length];
 
+  const handleProblemReset = () => {
+    setVictoryInfo(null);
+  };
+
   const renderEngine = () => {
+    const props = {
+      level,
+      onLevelComplete: handleLevelComplete,
+      onProblemReset: handleProblemReset,
+      recordMode,
+    };
     switch (game.id) {
       case 'ten-blocks':
-        return <TenBlocksEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <TenBlocksEngine {...props} />;
       case 'choco-dist':
-        return <ChocoDistEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <ChocoDistEngine {...props} />;
       case 'pizza-fraction':
-        return <PizzaFractionEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <PizzaFractionEngine {...props} />;
       case 'area-scissors':
-        return <AreaScissorsEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <AreaScissorsEngine {...props} />;
       case 'balance-equation':
-        return <BalanceEquationEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <BalanceEquationEngine {...props} />;
       case 'gear-clock':
-        return <GearClockEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <GearClockEngine {...props} />;
       case 'chicken-farm':
-        return <ChickenFarmEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <ChickenFarmEngine {...props} />;
       case 'train-dispatch':
-        return <TrainDispatchEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <TrainDispatchEngine {...props} />;
       case 'cube-fold-3d':
-        return <CubeFold3DEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <CubeFold3DEngine {...props} />;
       case 'circle-melon':
-        return <CircleMelonEngine level={level} onLevelComplete={handleLevelComplete} recordMode={recordMode} />;
+        return <CircleMelonEngine {...props} />;
       default:
-        return (
-          <div className="rounded-2xl bg-slate-900 border border-white/10 p-8 text-center space-y-2">
-            <div className="text-3xl">{game.emoji}</div>
-            <div className="text-[16px] font-bold text-white">{game.title}</div>
-            <p className="text-[13px] text-slate-400">该引擎将在第 2 批更新中上线，先体验已开放的 5 大旗舰引擎吧！</p>
-          </div>
-        );
+        return null;
     }
   };
 
@@ -260,14 +268,7 @@ export const MathGamePlayPage: React.FC = () => {
           })}
         </div>
 
-        {/* Mission Brief Strip */}
-        <div className="rounded-2xl bg-white/5 border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-2">
-          <div className="text-[12.5px] sm:text-[13px] text-slate-200 font-semibold">
-            🎯 本关任务：{currentLevelMeta.goalText}
-          </div>
-        </div>
-
-        {/* Main 60fps Physical Interactive Stage */}
+        {/* Main 60fps Physical Interactive Stage (CoachGuideBar inside engine handles clear step guidance!) */}
         <section className="rounded-3xl bg-slate-900/60 border border-white/12 p-3.5 sm:p-5 shadow-2xl">
           {renderEngine()}
         </section>

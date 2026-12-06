@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCcw, Droplets } from 'lucide-react';
+import { CoachGuideBar } from '../components/CoachGuideBar';
 import { mathSfx } from '../soundFx';
+import { mathVoice } from '../voiceCoach';
 import type { GameEngineProps } from '../types';
 
 type Vec3 = [number, number, number];
@@ -41,10 +43,13 @@ interface Face3D {
   verts: Vec3[];
 }
 
-function buildNetFaces(is231: boolean, foldRad: number): Face3D[] {
+const OPP_141: Record<number, number> = { 1: 6, 6: 1, 2: 4, 4: 2, 3: 5, 5: 3 };
+const OPP_231: Record<number, number> = { 2: 5, 5: 2, 1: 4, 4: 1, 3: 6, 6: 3 };
+
+function buildNetFaces(is231: boolean, foldRad: number, highlightFace: number): Face3D[] {
   const f = foldRad;
+  const col = (num: number, def: string) => (num === highlightFace ? '#FB7185' : def);
   if (!is231) {
-    // Textbook 1-4-1 cross net: 3=base, 2=-X, 4=+X, 5=top(attached to 4), 1=-Y, 6=+Y (1 opposite 6!)
     const face3 = unitSquare(0, 0);
     const face2 = unitSquare(-1, 0).map((p) => rotateAroundAxisY(p, -0.5, 0, f));
     const face4 = unitSquare(1, 0).map((p) => rotateAroundAxisY(p, 0.5, 0, -f));
@@ -54,15 +59,14 @@ function buildNetFaces(is231: boolean, foldRad: number): Face3D[] {
     const face1 = unitSquare(0, -1).map((p) => rotateAroundAxisX(p, -0.5, 0, -f));
     const face6 = unitSquare(0, 1).map((p) => rotateAroundAxisX(p, 0.5, 0, f));
     return [
-      { num: 1, color: '#FB7185', verts: face1 },
-      { num: 2, color: '#38BDF8', verts: face2 },
-      { num: 3, color: '#A78BFA', verts: face3 },
-      { num: 4, color: '#34D399', verts: face4 },
-      { num: 5, color: '#FBBF24', verts: face5 },
-      { num: 6, color: '#F97316', verts: face6 },
+      { num: 1, color: col(1, '#38BDF8'), verts: face1 },
+      { num: 2, color: col(2, '#818CF8'), verts: face2 },
+      { num: 3, color: col(3, '#A78BFA'), verts: face3 },
+      { num: 4, color: col(4, '#34D399'), verts: face4 },
+      { num: 5, color: col(5, '#FBBF24'), verts: face5 },
+      { num: 6, color: col(6, '#F97316'), verts: face6 },
     ];
   } else {
-    // Textbook 2-3-1 net: row0=[1(-1,-1), 2(0,-1)], row1=[3(0,0), 4(1,0), 6(2,0)], row2=[5(0,1)] -> 2 opposite 5!
     const face3 = unitSquare(0, 0);
     const face2 = unitSquare(0, -1).map((p) => rotateAroundAxisX(p, -0.5, 0, -f));
     const face1 = unitSquare(-1, -1)
@@ -74,41 +78,60 @@ function buildNetFaces(is231: boolean, foldRad: number): Face3D[] {
       .map((p) => rotateAroundAxisY(p, 0.5, 0, -f));
     const face5 = unitSquare(0, 1).map((p) => rotateAroundAxisX(p, 0.5, 0, f));
     return [
-      { num: 1, color: '#38BDF8', verts: face1 },
-      { num: 2, color: '#FB7185', verts: face2 },
-      { num: 3, color: '#A78BFA', verts: face3 },
-      { num: 4, color: '#34D399', verts: face4 },
-      { num: 5, color: '#F97316', verts: face5 },
-      { num: 6, color: '#FBBF24', verts: face6 },
+      { num: 1, color: col(1, '#38BDF8'), verts: face1 },
+      { num: 2, color: col(2, '#818CF8'), verts: face2 },
+      { num: 3, color: col(3, '#A78BFA'), verts: face3 },
+      { num: 4, color: col(4, '#34D399'), verts: face4 },
+      { num: 5, color: col(5, '#F97316'), verts: face5 },
+      { num: 6, color: col(6, '#FBBF24'), verts: face6 },
     ];
   }
 }
 
-export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComplete }) => {
+interface CubeProblem {
+  askFace: number; // 1..6 (for L1/L2)
+  cylVol: number; // multiple of 3 (for L3)
+}
+
+export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComplete, onProblemReset }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Level 1 & 2: 3D folding cube net
+  const [prob, setProb] = useState<CubeProblem>({ askFace: level === 2 ? 2 : 1, cylVol: 30 });
   const [foldPct, setFoldPct] = useState(0);
   const [pickedFace, setPickedFace] = useState<number | null>(null);
   const orbitRef = useRef({ yaw: -0.45, pitch: 0.55, dragging: false, lx: 0, ly: 0 });
 
-  // Level 3: Cone pouring into equal-base equal-height Cylinder
-  const [pourCount, setPourCount] = useState(0); // 0..3
+  const [pourCount, setPourCount] = useState(0);
   const [pouring, setPouring] = useState(false);
   const pourProgRef = useRef(0);
   const waterLevelRef = useRef(0);
 
   const [warnText, setWarnText] = useState<string | null>(null);
   const [cleared, setCleared] = useState(false);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [cFace, setCFace] = useState(1);
+  const [cVol, setCVol] = useState(30);
+
+  const demoTimers = useRef<number[]>([]);
+  const clearDemoTimers = () => {
+    demoTimers.current.forEach((id) => window.clearTimeout(id));
+    demoTimers.current = [];
+  };
 
   const foldRef = useRef(foldPct);
   foldRef.current = foldPct;
+  const askFaceRef = useRef(prob.askFace);
+  askFaceRef.current = prob.askFace;
   const pourCountRef = useRef(pourCount);
   pourCountRef.current = pourCount;
   const pouringRef = useRef(pouring);
   pouringRef.current = pouring;
 
-  useEffect(() => {
+  const resetInteraction = (nextProb?: CubeProblem) => {
+    clearDemoTimers();
+    setDemoRunning(false);
+    if (nextProb) setProb(nextProb);
     setFoldPct(0);
     setPickedFace(null);
     setPourCount(0);
@@ -118,9 +141,91 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
     orbitRef.current = { yaw: -0.42, pitch: 0.58, dragging: false, lx: 0, ly: 0 };
     setWarnText(null);
     setCleared(false);
+    onProblemReset?.();
+  };
+
+  useEffect(() => {
+    resetInteraction({ askFace: level === 2 ? 2 : 1, cylVol: 30 });
+    return () => clearDemoTimers();
   }, [level]);
 
-  // 60fps 3D Canvas Loop
+  const oppMap = level === 2 ? OPP_231 : OPP_141;
+  const targetOpposite = oppMap[prob.askFace] || 6;
+  const distractors = [1, 2, 3, 4, 5, 6].filter((n) => n !== prob.askFace && n !== targetOpposite);
+  const faceOptions = [targetOpposite, distractors[0], distractors[2]].sort((a, b) => a - b);
+
+  const currentStep = level < 3 ? (foldPct >= 95 ? 2 : 1) : pourCount >= 3 ? 2 : 1;
+  const instruction =
+    level < 3
+      ? foldPct < 95
+        ? `把下面「📦 折叠成 3D」滑块拉到 100%，亲眼看平面纸片折成立方体，找出「${prob.askFace} 号红面」的对面！`
+        : `盒子折好啦！手指可以划动画布 360° 转动观察，选出在「${prob.askFace} 号红面」正对面的编号！`
+      : pourCount < 3
+        ? `连点下方蓝紫色按钮「💧 倒入圆锥水」（已倒 ${pourCount}/3 杯），亲眼测出倒几杯刚好装满 ${prob.cylVol}ml 的圆柱！`
+        : `3 杯刚好装满！所以圆锥体积 = ${prob.cylVol} ÷ 3 = ${prob.cylVol / 3} ml！`;
+
+  const handleWatchDemo = () => {
+    resetInteraction();
+    setDemoRunning(true);
+    const ids: number[] = [];
+    if (level < 3) {
+      mathVoice.speak(`看老师演一遍！拖动滑块把展开图折成 3D 正方体，转一圈就能一眼看清 ${prob.askFace} 号面的对面是 ${targetOpposite} 号面！`, true);
+      [25, 50, 75, 100].forEach((p, idx) => {
+        ids.push(
+          window.setTimeout(() => {
+            setFoldPct(p);
+            if (p === 100) mathSfx.playSnap();
+          }, 600 + idx * 360)
+        );
+      });
+      ids.push(
+        window.setTimeout(() => {
+          orbitRef.current.yaw += 1.4;
+        }, 2300)
+      );
+      ids.push(
+        window.setTimeout(() => {
+          setFoldPct(0);
+          orbitRef.current.yaw = -0.42;
+          setDemoRunning(false);
+          mathVoice.speak('轮到你拉滑块折成 3D 纸盒啦！', true);
+        }, 4300)
+      );
+    } else {
+      mathVoice.speak('看老师演一遍！把等底等高的圆锥装满水，连续倒 3 次刚好把圆柱装满！', true);
+      [1, 2, 3].forEach((cnt, idx) => {
+        ids.push(
+          window.setTimeout(() => {
+            setPouring(true);
+            pourProgRef.current = 0;
+            setPourCount(cnt);
+            mathSfx.playChime();
+          }, 700 + idx * 1000)
+        );
+      });
+      ids.push(
+        window.setTimeout(() => {
+          setPourCount(0);
+          waterLevelRef.current = 0;
+          setDemoRunning(false);
+          mathVoice.speak('轮到你亲手倒水验证啦！', true);
+        }, 4500)
+      );
+    }
+    demoTimers.current = ids;
+  };
+
+  const handleNewRandom = () => {
+    if (level < 3) {
+      const others = [1, 2, 3, 4, 5, 6].filter((n) => n !== prob.askFace);
+      const nextFace = others[Math.floor(Math.random() * others.length)];
+      resetInteraction({ ...prob, askFace: nextFace });
+    } else {
+      const vols = [15, 18, 24, 30, 36, 45, 60].filter((v) => v !== prob.cylVol);
+      resetInteraction({ ...prob, cylVol: vols[Math.floor(Math.random() * vols.length)] });
+    }
+  };
+
   useEffect(() => {
     let raf = 0;
     const draw = () => {
@@ -130,7 +235,7 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
       if (!ctx) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = cv.clientWidth || 360;
-      const H = cv.clientHeight || 250;
+      const H = cv.clientHeight || 240;
       if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
         cv.width = Math.round(W * dpr);
         cv.height = Math.round(H * dpr);
@@ -140,17 +245,20 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
 
       if (level === 1 || level === 2) {
         const foldRad = (foldRef.current / 100) * (Math.PI / 2);
-        const faces = buildNetFaces(level === 2, foldRad);
+        const faces = buildNetFaces(level === 2, foldRad, askFaceRef.current);
         const { yaw, pitch } = orbitRef.current;
 
-        // Center cube nicely when folded (shift z by -0.5 * foldFrac)
         const zCenter = -0.5 * (foldRef.current / 100);
         const scale = Math.min(W, H) * (foldRef.current > 50 ? 0.29 : 0.21);
         const fov = 5.4;
 
         const projected = faces.map((fc) => {
           const pts3 = fc.verts.map((v) => {
-            const shifted: Vec3 = [v[0] - (level === 2 ? 0.35 : 0.25) * (1 - foldRef.current / 100), v[1], v[2] + zCenter];
+            const shifted: Vec3 = [
+              v[0] - (level === 2 ? 0.35 : 0.25) * (1 - foldRef.current / 100),
+              v[1],
+              v[2] + zCenter,
+            ];
             const ry = rotY(shifted, yaw);
             return rotX(ry, pitch);
           });
@@ -164,7 +272,6 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
           return { ...fc, avgZ, pts2, cx, cy };
         });
 
-        // Painter's algorithm sort back-to-front
         projected.sort((a, b) => a.avgZ - b.avgZ);
 
         projected.forEach((fc) => {
@@ -185,7 +292,6 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
           ctx.fillText(String(fc.num), fc.cx, fc.cy);
         });
       } else {
-        // Level 3 Boss: Equal-base equal-height Cone pouring water into Cylinder!
         const targetWater = pourCountRef.current / 3;
         waterLevelRef.current += (targetWater - waterLevelRef.current) * 0.08;
         if (pouringRef.current) {
@@ -199,14 +305,13 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
         }
 
         const cylW = Math.min(96, W * 0.26);
-        const cylH = Math.min(140, H * 0.6);
+        const cylH = Math.min(136, H * 0.58);
         const cylX = W * 0.66;
         const cylBot = H * 0.84;
         const cylTop = cylBot - cylH;
         const coneX = W * 0.28;
         const coneTilt = pourProgRef.current * 0.95;
 
-        // Equal height guide dashed lines
         ctx.strokeStyle = 'rgba(251,191,36,0.35)';
         ctx.setLineDash([5, 4]);
         ctx.lineWidth = 1.5;
@@ -221,9 +326,8 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
         ctx.fillStyle = '#FBBF24';
         ctx.font = '700 11.5px -apple-system,sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('等底等高（底面和高度完全相同！）', W / 2, cylTop - 16);
+        ctx.fillText(`等底等高（圆柱容积 ${prob.cylVol} ml）`, W / 2, cylTop - 14);
 
-        // Pouring blue stream when pouring
         if (pourProgRef.current > 0.25) {
           ctx.strokeStyle = '#38BDF8';
           ctx.lineWidth = 5;
@@ -233,7 +337,6 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
           ctx.stroke();
         }
 
-        // Glass Cone (tilts right when pouring!)
         ctx.save();
         ctx.translate(coneX, cylTop + cylH * 0.45);
         ctx.rotate(coneTilt);
@@ -249,13 +352,11 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
         ctx.stroke();
         ctx.restore();
 
-        // Cylinder Water Fill (1/3, 2/3, 3/3)
         const fillH = waterLevelRef.current * cylH;
         if (fillH > 1) {
           ctx.fillStyle = 'rgba(56,189,248,0.52)';
           ctx.fillRect(cylX - cylW / 2, cylBot - fillH, cylW, fillH);
         }
-        // 1/3 and 2/3 tick marks on Cylinder
         [1 / 3, 2 / 3].forEach((frac, idx) => {
           const ty = cylBot - frac * cylH;
           ctx.strokeStyle = 'rgba(255,255,255,0.55)';
@@ -271,7 +372,6 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
           ctx.fillText(`${idx + 1}/3`, cylX + cylW / 2 + 6, ty + 4);
         });
 
-        // Glass Cylinder Walls
         ctx.strokeStyle = '#E2E8F0';
         ctx.lineWidth = 2.5;
         ctx.strokeRect(cylX - cylW / 2, cylTop, cylW, cylH);
@@ -280,17 +380,17 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
         ctx.textAlign = 'center';
         ctx.fillText(`圆柱已装 ${pourCountRef.current}/3`, cylX, cylBot + 20);
         ctx.fillStyle = '#38BDF8';
-        ctx.fillText('圆锥杯', coneX, cylBot + 20);
+        ctx.fillText(`圆锥杯 (${prob.cylVol / 3}ml)`, coneX, cylBot + 20);
       }
 
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [level]);
+  }, [level, prob.cylVol]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (level === 3) return;
+    if (level === 3 || demoRunning) return;
     orbitRef.current.dragging = true;
     orbitRef.current.lx = e.clientX;
     orbitRef.current.ly = e.clientY;
@@ -309,33 +409,26 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
     orbitRef.current.dragging = false;
   };
 
-  const targetOpposite = level === 1 ? 6 : 5;
-  const targetFace = level === 1 ? 1 : 2;
-  const faceOptions = level === 1 ? [3, 5, 6] : [4, 5, 6];
-
   const handlePickFace = (num: number) => {
-    if (cleared) return;
+    if (cleared || demoRunning) return;
     setPickedFace(num);
     if (num === targetOpposite) {
       setCleared(true);
       setWarnText(null);
       mathSfx.playVictory();
       onLevelComplete({
-        formulaText:
-          level === 1
-            ? '1-4-1 十字展开图：1 号面 ↔ 6 号面相对（中间隔一个 3 号面！）'
-            : '2-3-1 展开图：2 号面 ↔ 5 号面相对（折叠后分别在南北两侧！）',
+        formulaText: `${level === 2 ? '2-3-1' : '1-4-1'} 展开图：${prob.askFace} 号面 ↔ ${targetOpposite} 号面相对！`,
         praiseText: '空间想象大师！亲手折成 3D 纸盒转一圈，再也不怕正方体找对面！',
         stars: 3,
       });
     } else {
       mathSfx.playWarn();
-      setWarnText(`把展开图滑到 100% 折成盒子，用手指转动 3D 盒子看看 ${targetFace} 号面正对面是谁！`);
+      setWarnText(`把展开图滑到 100% 折成盒子，用手指划动转动 3D 盒子看看 ${prob.askFace} 号红面正对面是谁！`);
     }
   };
 
   const handlePourWater = () => {
-    if (pouring || pourCount >= 3) return;
+    if (pouring || demoRunning || pourCount >= 3) return;
     setPouring(true);
     pourProgRef.current = 0;
     const next = pourCount + 1;
@@ -346,31 +439,60 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
         setCleared(true);
         mathSfx.playVictory();
         onLevelComplete({
-          formulaText: '倒满 3 次圆锥水 = 1 个等底等高圆柱 → V圆锥 = 1/3 × S × h',
+          formulaText: `3 杯圆锥装满 ${prob.cylVol}ml 圆柱 → 圆锥体积 = ${prob.cylVol} × 1/3 = ${prob.cylVol / 3} ml`,
           praiseText: '亲手倒满 3 杯刚好装满圆柱！你永远不会忘记圆锥体积公式里的「1/3」啦！',
           stars: 3,
         });
-      }, 800);
+      }, 750);
+    }
+  };
+
+  const applyCustom = () => {
+    setCustomOpen(false);
+    if (level < 3) {
+      resetInteraction({ ...prob, askFace: Math.max(1, Math.min(6, Math.round(cFace))) });
+    } else {
+      const v = Math.max(9, Math.min(90, Math.round(cVol / 3) * 3));
+      resetInteraction({ ...prob, cylVol: v });
     }
   };
 
   return (
     <div className="flex flex-col gap-3.5 select-none">
-      <div className="rounded-2xl bg-slate-900/90 border border-white/10 px-4 py-3 text-center">
-        <div className="text-[16px] sm:text-[20px] font-black text-white">
-          {level === 1 && '📦 1-4-1 展开图：找出与「1 号红面」相对的面！'}
-          {level === 2 && '📦 2-3-1 阶梯展开图：找出与「2 号红面」相对的面！'}
-          {level === 3 && '💧 等底等高圆锥倒水进圆柱：几杯刚好装满？'}
-        </div>
-        <p className="text-[12px] text-slate-400 mt-1">
-          {level < 3
-            ? '拖动下方「3D 折叠滑块」把纸片折成立方体，还可以直接在画布上划动 360° 旋转盒子！'
-            : '点击下方按钮把圆锥里的水一杯杯倒入圆柱，亲眼验证 1/3 体积关系！'}
-        </p>
-      </div>
+      <CoachGuideBar
+        stepNumber={currentStep}
+        totalSteps={2}
+        instruction={instruction}
+        demoRunning={demoRunning}
+        onWatchDemo={handleWatchDemo}
+        onNewProblem={handleNewRandom}
+        customOpen={customOpen}
+        onToggleCustom={() => {
+          setCFace(prob.askFace);
+          setCVol(prob.cylVol);
+          setCustomOpen((v) => !v);
+        }}
+        customPanel={
+          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+            {level < 3 ? (
+              <>
+                <span className="text-slate-300 font-bold">考几号面的对面？</span>
+                <input type="number" min={1} max={6} value={cFace} onChange={(e) => setCFace(Number(e.target.value))} className="w-14 h-8 px-1 rounded-lg bg-slate-800 border border-white/20 text-center font-black text-rose-300" />
+              </>
+            ) : (
+              <>
+                <span className="text-slate-300 font-bold">圆柱容积 (ml)</span>
+                <input type="number" min={9} max={90} step={3} value={cVol} onChange={(e) => setCVol(Number(e.target.value))} className="w-16 h-8 px-1 rounded-lg bg-slate-800 border border-white/20 text-center font-black text-sky-300" />
+              </>
+            )}
+            <button type="button" onClick={applyCustom} className="h-8 px-3 rounded-lg bg-amber-400 text-slate-950 font-black ml-auto">
+              生成
+            </button>
+          </div>
+        }
+      />
 
-      {/* 60fps 3D Canvas */}
-      <div className="rounded-2xl bg-[#0D1526] border border-white/10 overflow-hidden h-[245px] sm:h-[275px] relative">
+      <div className="rounded-2xl bg-[#0D1526] border border-white/10 overflow-hidden h-[235px] sm:h-[260px] relative">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
@@ -380,20 +502,11 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
           className={`w-full h-full block touch-none ${level < 3 ? 'cursor-grab active:cursor-grabbing' : ''}`}
         />
         {level < 3 && (
-          <div className="absolute top-2.5 left-3 text-[11px] font-bold text-sky-300/90">
-            👆 划动画布 360° 旋转观察
-          </div>
+          <div className="absolute top-2.5 left-3 text-[11px] font-bold text-sky-300/90">👆 划动画布 360° 旋转观察</div>
         )}
         <button
           type="button"
-          onClick={() => {
-            setFoldPct(0);
-            setPourCount(0);
-            waterLevelRef.current = 0;
-            orbitRef.current = { yaw: -0.42, pitch: 0.58, dragging: false, lx: 0, ly: 0 };
-            setWarnText(null);
-            mathSfx.playPop();
-          }}
+          onClick={() => resetInteraction()}
           className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/10 text-white/80 text-[11px] font-semibold inline-flex items-center gap-1"
         >
           <RotateCcw className="w-3 h-3" /> 重置
@@ -401,13 +514,18 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
       </div>
 
       {level < 3 ? (
-        <div className="rounded-2xl bg-slate-800/80 border border-white/10 p-3.5 space-y-3">
+        <div
+          className={`rounded-2xl bg-slate-800/80 border-2 p-3.5 space-y-3 ${
+            foldPct < 95 ? 'border-amber-400/70' : 'border-white/10'
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <span className="text-[12.5px] font-bold text-amber-300 shrink-0">📦 折叠成 3D：</span>
+            <span className="text-[12.5px] font-bold text-amber-300 shrink-0">👉 折叠成 3D：</span>
             <input
               type="range"
               min={0}
               max={100}
+              disabled={demoRunning}
               value={foldPct}
               onChange={(e) => {
                 setFoldPct(Number(e.target.value));
@@ -420,13 +538,14 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
 
           <div className="space-y-2 pt-1 border-t border-white/10">
             <div className="text-center text-[13px] font-bold text-slate-200">
-              观察完 3D 纸盒，选出与「{targetFace} 号红面」相对的面：
+              选出与「<span className="text-rose-400">{prob.askFace} 号红面</span>」相对的面：
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               {faceOptions.map((n) => (
                 <button
                   key={n}
                   type="button"
+                  disabled={demoRunning}
                   onClick={() => handlePickFace(n)}
                   className={`h-11 rounded-xl font-black text-[16px] border active:scale-95 ${
                     pickedFace === n && n !== targetOpposite
@@ -443,14 +562,16 @@ export const CubeFold3DEngine: React.FC<GameEngineProps> = ({ level, onLevelComp
       ) : (
         <button
           type="button"
-          disabled={pouring || pourCount >= 3}
+          disabled={pouring || demoRunning || pourCount >= 3}
           onClick={handlePourWater}
-          className="w-full h-12 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 text-white font-black text-[14.5px] inline-flex items-center justify-center gap-2 shadow-lg active:scale-95 disabled:opacity-50"
+          className={`w-full h-12 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-500 text-white font-black text-[14.5px] inline-flex items-center justify-center gap-2 shadow-lg active:scale-95 disabled:opacity-50 ${
+            pourCount < 3 ? 'ring-2 ring-amber-300 animate-pulse' : ''
+          }`}
         >
           <Droplets className="w-4 h-4" />
           {pourCount >= 3
-            ? '✅ 第 3 杯刚好装满圆柱！（V圆锥 = 1/3 V圆柱）'
-            : `💧 倒入第 ${pourCount + 1} 杯圆锥水进圆柱（当前 ${pourCount}/3）`}
+            ? `✅ 第 3 杯刚好装满圆柱！（圆锥 = ${prob.cylVol / 3} ml）`
+            : `👆 倒入第 ${pourCount + 1} 杯圆锥水进圆柱（当前 ${pourCount}/3）`}
         </button>
       )}
 
