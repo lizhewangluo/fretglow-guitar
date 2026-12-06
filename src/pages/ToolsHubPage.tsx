@@ -12,6 +12,7 @@ import {
   Ruler,
   Clapperboard,
   ChevronDown,
+  Swords,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { ALL_CHORDS } from '../data/chords';
@@ -181,6 +182,28 @@ export const ToolsHubPage: React.FC = () => {
       <div>
         <div className="ios-section-header">{t('🎸 换调、选琴与入门乐理', 'CAPO, SIZING & BASICS')}</div>
         {renderGroup(helpfulTools)}
+      </div>
+
+      <div>
+        <div className="ios-section-header">{t('🎯 佳茵公益 · 家有小学生必玩', 'KIDS LEARNING BONUS')}</div>
+        <section className="ios-group overflow-hidden">
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="linear-gradient(135deg, #FF9500 0%, #FF3B30 100%)">
+                <Swords className="w-[17px] h-[17px]" />
+              </IosSquircleIcon>
+            }
+            title={t('《词海擂台》拍课本背单词 & 速算 PK', 'Word PK Arena · English & Math')}
+            subtitle={t(
+              '1–6 年级冀教/人教同步词库，拍课本 3 秒识词开战（支持客厅电视）',
+              'Grades 1–6 vocab & math battles with photo OCR',
+            )}
+            value={t('免费玩', 'Free')}
+            onClick={() => window.open('https://pk.031988.xyz', '_blank', 'noopener,noreferrer')}
+            chevron
+            isLast
+          />
+        </section>
       </div>
 
       <div className="space-y-2">

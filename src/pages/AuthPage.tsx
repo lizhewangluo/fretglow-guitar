@@ -16,6 +16,7 @@ import {
   Cloud,
   Shield,
   Download,
+  Swords,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
@@ -219,6 +220,20 @@ export const AuthPage: React.FC = () => {
             title={t('佳茵乐器 · 免费验琴与试听', 'Jiayin Music · Local Care')}
             subtitle={t('河北邢台临城线下公益弦距体检', 'Free setup check & trial lesson')}
             onClick={() => setStoreModalOpen(true)}
+            chevron
+          />
+
+          {/* Cross-App Discovery: Word PK Arena */}
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="linear-gradient(135deg, #FF9500 0%, #FF3B30 100%)">
+                <Swords className="w-4 h-4" />
+              </IosSquircleIcon>
+            }
+            title={t('家有小学生？免费玩《词海擂台》', 'Word PK Arena (Grades 1–6)')}
+            subtitle={t('拍课本 3 秒背英语单词 + 数学速算 PK，支持客厅投屏', 'Photo vocab OCR & math battles')}
+            value={t('免费', 'Free')}
+            onClick={() => window.open('https://pk.031988.xyz', '_blank', 'noopener,noreferrer')}
             chevron
           />
 
