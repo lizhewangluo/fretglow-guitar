@@ -7,14 +7,73 @@ export interface QuickCheck {
   answer: string;
 }
 
+export interface TutorStepItem {
+  stepNo: number;
+  title: string;
+  formula: string;
+  plainExplain: string;
+  why?: string;
+}
+
+export type VisualDiagramSpec =
+  | {
+      kind: 'bar_model';
+      caption: string;
+      bars: {
+        label: string;
+        value: number;
+        display: string;
+        color?: 'blue' | 'orange' | 'green' | 'purple' | 'red';
+        note?: string;
+      }[];
+      footerNote?: string;
+    }
+  | {
+      kind: 'balance';
+      caption: string;
+      leftText: string;
+      rightText: string;
+      actionHint: string;
+      resultText: string;
+    }
+  | {
+      kind: 'geometry';
+      caption: string;
+      shape: 'rect' | 'right_triangle';
+      aLabel: string;
+      bLabel: string;
+      cLabel?: string;
+      hLabel?: string;
+      highlightFormula: string;
+    }
+  | {
+      kind: 'guitar_chords';
+      caption: string;
+      chords: { name: string; tip?: string }[];
+      practiceTip?: string;
+    }
+  | {
+      kind: 'flow_cards';
+      caption: string;
+      nodes: { badge: string; text: string; tone?: 'blue' | 'orange' | 'green' | 'purple' }[];
+    };
+
+export interface TutorGuide {
+  givenItems: { label: string; value: string }[];
+  targetGoal: string;
+  metaphor: string;
+  steps: TutorStepItem[];
+  verifyCheck: string;
+  commonPitfall: string;
+  visual?: VisualDiagramSpec;
+}
+
 /**
- * v2 Living Interactive Theater Lesson:
- * Renders a bespoke, self-contained 60fps interactive HTML5 Canvas/SVG micro-theater
- * inside a sandboxed iframe (with zero external CDN dependencies).
+ * v3 Clear Step-by-Step Tutor Whiteboard + optional handcrafted interactive theater.
  */
 export interface BoardLesson {
   id?: string;
-  version?: 1 | 2;
+  version?: 1 | 2 | 3;
   mode: BoardMode;
   subject: string;
   title: string;
@@ -23,11 +82,13 @@ export interface BoardLesson {
   keyInsight: string;
   finalAnswer: string;
   memoryTip: string;
-  htmlCode?: string; // v2 bespoke interactive 60fps HTML5 theater
+  tutorGuide?: TutorGuide;
+  htmlCode?: string; // Optional handcrafted 60fps interactive sandbox (showcase or legacy v2)
   quickCheck?: QuickCheck;
   createdAt?: string;
   views?: number;
-  // Optional legacy v1 fields for backwards compatibility with older D1 links
+  simplerVersion?: boolean;
+  // Legacy v1 fields for backwards compatibility with older D1 links
   keyClues?: string[];
   steps?: {
     id: string;

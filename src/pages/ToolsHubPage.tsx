@@ -81,10 +81,10 @@ export const ToolsHubPage: React.FC = () => {
       to: '/studio',
       icon: Clapperboard,
       bg: 'linear-gradient(135deg, #FA2D48 0%, #5856D6 100%)',
-      titleZh: 'AI 互动讲题室',
-      titleEn: 'AI Interactive Studio',
-      subZh: '拍吉他谱或作业题，生成会动的 60fps 语音讲解',
-      subEn: 'Photo-to-animated 60fps lesson',
+      titleZh: 'AI 名师白板讲题',
+      titleEn: 'AI Step-by-Step Tutor',
+      subZh: '拍作业题或吉他问题，1-2-3-4 步大白话+图解讲透',
+      subEn: 'Clear step-by-step whiteboard & diagrams',
     },
   ];
 

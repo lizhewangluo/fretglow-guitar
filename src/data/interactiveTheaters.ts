@@ -968,6 +968,55 @@ export const INTERACTIVE_SHOWCASE_THEATERS: BoardLesson[] = [
     keyInsight: '让全部动物「吹哨抬起 2 只脚」，剩下的脚全是兔子的！',
     finalAnswer: '兔 12 只，鸡 23 只。',
     memoryTip: '口诀：兔 = (总脚数 − 2 × 总头数) ÷ 2',
+    tutorGuide: {
+      givenItems: [
+        { label: '总头数', value: '35 个（鸡+兔总数）' },
+        { label: '总脚数', value: '94 只' },
+        { label: '常识', value: '1只鸡 2只脚，1只兔 4只脚' },
+      ],
+      targetGoal: '算出笼子里鸡和兔各有多少只',
+      metaphor: '想象吹一声哨子，让笼子里所有鸡和兔都「抬起 2 只脚」！鸡没脚站了全坐地上，每只兔子地上还剩 2 只脚！',
+      steps: [
+        {
+          stepNo: 1,
+          title: '吹哨抬脚：一共抬起了多少只脚？',
+          formula: '35 × 2 = 70（只脚）',
+          plainExplain: '不管鸡还是兔，35 个小动物每人抬起 2 只脚，一共抬起了 70 只脚。',
+          why: '先把鸡和兔的脚数拉平，就能一眼看出“多出来的脚”全是兔子的！',
+        },
+        {
+          stepNo: 2,
+          title: '地上还剩多少只脚？',
+          formula: '94 − 70 = 24（只脚）',
+          plainExplain: '原来一共有 94 只脚，抬起 70 只后，地上还稳稳站着 24 只脚。',
+          why: '鸡只有 2 只脚全抬起来了，所以地上剩下的 24 只脚全都是兔子留下的！',
+        },
+        {
+          stepNo: 3,
+          title: '算出兔子的只数',
+          formula: '24 ÷ (4 − 2) = 12（只兔）',
+          plainExplain: '每只兔子地上还剩 2 只脚，24 只脚里每 2 只算 1 只兔子，刚好 12 只兔。',
+          why: '一只兔比一只鸡多 2 只脚，剩下的脚数除以 2 就是兔子数量。',
+        },
+        {
+          stepNo: 4,
+          title: '算出鸡的只数',
+          formula: '35 − 12 = 23（只鸡）',
+          plainExplain: '总头数是 35，减掉 12 只兔子，剩下的 23 只就全是鸡啦！',
+        },
+      ],
+      verifyCheck: '23 只鸡 × 2 = 46 只脚，12 只兔 × 4 = 48 只脚，46 + 48 = 94 只脚 ✓ 完全对上了！',
+      commonPitfall: '记住：用「假设全是鸡」算出来的答案，第一步得到的是【兔子】数量，不是鸡的数量！',
+      visual: {
+        kind: 'bar_model',
+        caption: '总脚数 94 只的拆分图',
+        bars: [
+          { label: '抬起的脚 (35×2)', value: 70, display: '70 只脚', color: 'blue', note: '每只动物抬2只' },
+          { label: '地上剩下的脚', value: 24, display: '24 只脚', color: 'orange', note: '全归兔子 → 24÷2=12只兔' },
+        ],
+        footerNote: '70 + 24 = 94 只脚 → 12 只兔、23 只鸡',
+      },
+    },
     htmlCode: CHICKEN_RABBIT_HTML,
     quickCheck: {
       question: '如果笼子里有 20 个头、54 只脚，吹哨抬脚后地上还剩几只脚？有几只兔？',
@@ -986,6 +1035,47 @@ export const INTERACTIVE_SHOWCASE_THEATERS: BoardLesson[] = [
     keyInsight: '相向而行时，两车每小时合力把距离缩短一个「速度和」！',
     finalAnswer: '3 小时相遇（甲行 165 km，乙行 195 km）。',
     memoryTip: '口诀：相向相遇速度和，总路程 ÷ 速度和 = 相遇时间！',
+    tutorGuide: {
+      givenItems: [
+        { label: '两地距离', value: '360 千米' },
+        { label: '甲车速度', value: '55 千米/时' },
+        { label: '乙车速度', value: '65 千米/时' },
+      ],
+      targetGoal: '算出两车同时面对面出发，几小时后相遇',
+      metaphor: '两辆车面对面开，就像两个人合吃一块 360 克的大蛋糕：甲每小时吃 55 克，乙每小时吃 65 克，两人合起来每小时吃 120 克！',
+      steps: [
+        {
+          stepNo: 1,
+          title: '先算两车每小时一共靠近多少（速度和）',
+          formula: '55 + 65 = 120（千米/时）',
+          plainExplain: '甲车向前跑 55 千米，乙车同时迎面跑 65 千米，它们每过 1 小时距离就缩短 120 千米。',
+          why: '面对面开是双方合力缩短距离，所以速度要相加！',
+        },
+        {
+          stepNo: 2,
+          title: '总路程 ÷ 速度和 = 相遇时间',
+          formula: '360 ÷ 120 = 3（小时）',
+          plainExplain: '总距离 360 千米，每小时合力跑完 120 千米，360 里刚好有 3 个 120，所以 3 小时相遇。',
+        },
+        {
+          stepNo: 3,
+          title: '顺手算出各自走了多远',
+          formula: '甲：55 × 3 = 165 km ｜ 乙：65 × 3 = 195 km',
+          plainExplain: '两车出发时间相同，都是开了 3 小时，分别乘以各自速度就能算出各走的路程。',
+        },
+      ],
+      verifyCheck: '甲走的 165 km + 乙走的 195 km = 360 km ✓ 刚好在路上碰头！',
+      commonPitfall: '面对面「相遇」用速度【加】；同方向「追及」才用速度【减】，千万别搞反！',
+      visual: {
+        kind: 'bar_model',
+        caption: '3 小时相遇时两车路程对比',
+        bars: [
+          { label: '甲车路程 (55×3)', value: 165, display: '165 千米', color: 'blue' },
+          { label: '乙车路程 (65×3)', value: 195, display: '195 千米', color: 'orange', note: '比甲多走 30 km' },
+        ],
+        footerNote: '165 + 195 = 360 千米（总路程）',
+      },
+    },
     htmlCode: MEETING_CARS_HTML,
     quickCheck: {
       question: '相遇时，乙车比甲车一共多走了多少千米？',
@@ -1004,6 +1094,48 @@ export const INTERACTIVE_SHOWCASE_THEATERS: BoardLesson[] = [
     keyInsight: '同一块面积用「两直角边」和「斜边×高」算一定相等！',
     finalAnswer: 'CD = 24/5 = 4.8。',
     memoryTip: '秒杀公式：斜边高 h = (直角边 a × 直角边 b) ÷ 斜边 c！',
+    tutorGuide: {
+      givenItems: [
+        { label: '直角边 AC', value: '6' },
+        { label: '直角边 BC', value: '8' },
+        { label: '角 C', value: '90°（直角）' },
+      ],
+      targetGoal: '求斜边 AB 上的高 CD 的长度',
+      metaphor: '同一块三角形披萨，不管你横着量面积（两直角边相乘÷2），还是翻过来按斜边量面积（斜边×高÷2），披萨大小绝对一模一样！',
+      steps: [
+        {
+          stepNo: 1,
+          title: '先用勾股定理算出斜边 AB 的长度',
+          formula: 'AB = √(6² + 8²) = √(36 + 64) = √100 = 10',
+          plainExplain: '6、8、10 是最常见的勾股数，两条直角边是 6 和 8，斜边一定是 10。',
+        },
+        {
+          stepNo: 2,
+          title: '用两条直角边算出三角形面积',
+          formula: '面积 = 6 × 8 ÷ 2 = 24',
+          plainExplain: '直角三角形两条直角边互相垂直，直接当底和高，面积刚好是 24。',
+        },
+        {
+          stepNo: 3,
+          title: '反过来用「斜边 × 高 ÷ 2 = 24」算出高 CD',
+          formula: '10 × CD ÷ 2 = 24 → 5 × CD = 24 → CD = 4.8',
+          plainExplain: '同一块面积也是 24，既然底（斜边）是 10，那高 CD 就是 24 × 2 ÷ 10 = 4.8！',
+          why: '这招叫「等面积法」，不用学复杂相似三角形，小学五年级也能秒解！',
+        },
+      ],
+      verifyCheck: '用斜边算面积：10 × 4.8 ÷ 2 = 24，和 6 × 8 ÷ 2 = 24 ✓ 完全相等！',
+      commonPitfall: '别直接拿 24 ÷ 10 = 2.4！三角形面积公式里有个「÷2」，反求高记得先把面积 ×2（或者直接记 6×8÷10=4.8）。',
+      visual: {
+        kind: 'geometry',
+        caption: '直角三角形等面积法图解',
+        shape: 'right_triangle',
+        aLabel: 'AC = 6',
+        bLabel: 'BC = 8',
+        cLabel: 'AB = 10',
+        hLabel: '高 CD = 4.8',
+        highlightFormula: '6 × 8 = 10 × CD → CD = 4.8',
+      },
+    },
     htmlCode: GEOMETRY_ALTITUDE_HTML,
     quickCheck: {
       question: '把上面滑块拖到直角边 3 和 4，斜边高是多少？',
@@ -1022,6 +1154,46 @@ export const INTERACTIVE_SHOWCASE_THEATERS: BoardLesson[] = [
     keyInsight: '食指与中指全程像钉子一样钉死，只把无名指滑进 3 弦 2 品！',
     finalAnswer: '食指（2弦1品）+ 中指（4弦2品）不抬，3指从 5弦3品 滑到 3弦2品。',
     memoryTip: '口诀：一二指钉死不动，三指钻中指肚皮下！',
+    tutorGuide: {
+      givenItems: [
+        { label: '起始和弦', value: 'C 和弦（食指2弦1品、中指4弦2品、无名指5弦3品）' },
+        { label: '目标和弦', value: 'Am 和弦（食指2弦1品、中指4弦2品、无名指3弦2品）' },
+      ],
+      targetGoal: '做到 C → Am 换和弦零停顿、不断拍',
+      metaphor: '新手换和弦慢是因为每次都把 3 根手指全部抬飞再重新找位置！其实 C 和 Am 有两根手指位置完全一样，就像“钉子”钉在指板上根本不用动！',
+      steps: [
+        {
+          stepNo: 1,
+          title: '先按稳 C 和弦（三根手指立起来）',
+          formula: '食指→2弦1品 ｜ 中指→4弦2品 ｜ 无名指→5弦3品',
+          plainExplain: '用指尖垂直按弦，靠近品丝左侧，确保 1 弦和 3 弦空弦清脆不闷音。',
+        },
+        {
+          stepNo: 2,
+          title: '钉死食指和中指，只抬起无名指',
+          formula: '食指不动 ✓ ｜ 中指不动 ✓ ｜ 只动无名指！',
+          plainExplain: '准备换 Am 时，千万别松开食指和中指，它们俩已经就在 Am 的正确格子上啦！',
+          why: '少移动 2 根手指，换和弦速度立刻快 3 倍，还绝对不会按歪！',
+        },
+        {
+          stepNo: 3,
+          title: '无名指自然收进中指正下方的 3 弦 2 品',
+          formula: '无名指：5弦3品 → 3弦2品（紧贴中指下方）',
+          plainExplain: '无名指往里一收，刚好落到 3 弦 2 品，右手立刻扫 5–1 弦，Am 和弦无缝接上！',
+        },
+      ],
+      verifyCheck: '从 5 弦往 1 弦逐根慢拨，听听每根弦是不是清脆响亮、没有“哒哒”闷音。',
+      commonPitfall: '常见毛病：手掌贴死琴颈导致无名指碰到 2 弦闷音；记得手腕微微往前送，让指尖立起来！',
+      visual: {
+        kind: 'guitar_chords',
+        caption: 'C → Am 标准指板对照',
+        chords: [
+          { name: 'C', tip: '食指2弦1品、中指4弦2品按稳' },
+          { name: 'Am', tip: '一二指不动，无名指移3弦2品' },
+        ],
+        practiceTip: '开 60 BPM 节拍器，每 4 拍换一次，练 3 分钟就能形成肌肉记忆！',
+      },
+    },
     htmlCode: GUITAR_ANCHOR_HTML,
     quickCheck: {
       question: '从 Am 再换到 Fmaj7 时，哪根手指依然可以当「保留指」不动？',

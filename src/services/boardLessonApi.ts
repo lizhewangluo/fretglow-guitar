@@ -54,6 +54,7 @@ export async function generateBoardLesson(payload: {
   mimeType?: string;
   preferredStyle?: BoardStyle;
   creatorName?: string;
+  simpler?: boolean;
 }): Promise<{
   ok: boolean;
   id?: string;
