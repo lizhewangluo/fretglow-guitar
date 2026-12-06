@@ -133,46 +133,46 @@ export const TunerPage: React.FC = () => {
       <section className="surface-card rounded-3xl p-5 sm:p-6 text-center space-y-5">
         {/* Semicircle SVG Needle Gauge */}
         <div className="relative flex flex-col items-center">
-          <svg width="260" height="145" viewBox="0 0 260 145">
+          <svg width="280" height="148" viewBox="0 0 280 148" className="max-w-full">
             <path
-              d="M 26 130 A 104 104 0 0 1 234 130"
+              d="M 36 126 A 104 104 0 0 1 244 126"
               fill="none"
               strokeWidth="10"
               strokeLinecap="round"
               className="stroke-slate-200 dark:stroke-slate-700"
             />
             <path
-              d="M 116 27 A 104 104 0 0 1 144 27"
+              d="M 126 23 A 104 104 0 0 1 154 23"
               fill="none"
               stroke="#10B981"
               strokeWidth="12"
               strokeLinecap="round"
             />
-            <text x="26" y="142" fontSize="11" fontWeight="700" className="fill-slate-400">
+            <text x="12" y="144" fontSize="11" fontWeight="700" className="fill-slate-400">
               {t('偏低(拧紧)', 'Flat')}
             </text>
-            <text x="130" y="18" textAnchor="middle" fontSize="11" fontWeight="800" fill="#10B981">
+            <text x="140" y="15" textAnchor="middle" fontSize="11" fontWeight="800" fill="#10B981">
               {t('准', 'IN TUNE')}
             </text>
-            <text x="234" y="142" textAnchor="end" fontSize="11" fontWeight="700" className="fill-slate-400">
+            <text x="268" y="144" textAnchor="end" fontSize="11" fontWeight="700" className="fill-slate-400">
               {t('偏高(拧松)', 'Sharp')}
             </text>
-            <g transform={`rotate(${needleAngle} 130 130)`} className="transition-transform duration-100">
+            <g transform={`rotate(${needleAngle} 140 126)`} className="transition-transform duration-100">
               <line
-                x1="130"
-                y1="130"
-                x2="130"
-                y2="38"
+                x1="140"
+                y1="126"
+                x2="140"
+                y2="34"
                 stroke={isInTune ? '#10B981' : '#FF2D55'}
                 strokeWidth="4"
                 strokeLinecap="round"
               />
-              <circle cx="130" cy="130" r="8" fill={isInTune ? '#10B981' : '#FF2D55'} />
+              <circle cx="140" cy="126" r="8" fill={isInTune ? '#10B981' : '#FF2D55'} />
             </g>
           </svg>
 
-          <div className="-mt-4 space-y-1.5">
-            <div className={`text-5xl font-black tracking-tight ${isInTune ? 'text-emerald-500' : 'text-[var(--text-primary)]'}`}>
+          <div className="mt-2 space-y-2">
+            <div className={`text-4xl font-black tracking-tight ${isInTune ? 'text-emerald-500' : 'text-[var(--text-primary)]'}`}>
               {reading ? reading.noteName : `${targetString.num}弦 · ${targetString.label}`}
             </div>
 
