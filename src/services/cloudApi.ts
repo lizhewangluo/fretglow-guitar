@@ -53,9 +53,9 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   store_region: '河北省邢台市临城县 · 佳茵乐器',
   store_address: '',
   wechat_id: 'Flining1990',
-  phone: '',
+  phone: '15227661566',
   qr_target_url: 'https://app.031988.xyz',
-  qr_image_data_url: '',
+  qr_image_data_url: '/wechat-qr.webp',
   notice_zh: '临城周边琴友欢迎带琴到店免费检测弦距、纠正手型，或预约民谣 / 古典 / 电吉他体验课。',
 };
 
