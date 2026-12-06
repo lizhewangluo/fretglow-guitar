@@ -15,15 +15,15 @@ import {
 import { useApp } from '../services/appState';
 
 const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
-  '/tools/checkup': { zh: '逐弦绿色体检', en: 'String Checkup' },
-  '/tools/tuner': { zh: '智能调音器', en: 'Chromatic Tuner' },
-  '/tools/metronome': { zh: '节拍齿轮', en: 'Metronome' },
-  '/tools/chords': { zh: '和弦字典', en: 'Chords' },
-  '/tools/fretboard': { zh: '指板反查器', en: 'Fretboard' },
-  '/tools/caged': { zh: 'CAGED 系统', en: 'CAGED System' },
-  '/tools/circle': { zh: '五度圈与变调夹', en: 'Circle & Capo' },
-  '/tools/theory': { zh: '互动乐理', en: 'Music Theory' },
-  '/tools/sizing': { zh: '选琴尺码', en: 'Guitar Sizing' },
+  '/tools/checkup': { zh: '吉他声音体检', en: 'Guitar Checkup' },
+  '/tools/tuner': { zh: '调音器', en: 'Tuner' },
+  '/tools/metronome': { zh: '节拍器', en: 'Metronome' },
+  '/tools/chords': { zh: '和弦速查', en: 'Chords' },
+  '/tools/fretboard': { zh: '查指板音名', en: 'Fretboard' },
+  '/tools/caged': { zh: '全指板指型', en: 'CAGED System' },
+  '/tools/circle': { zh: '变调夹换调', en: 'Capo & Key' },
+  '/tools/theory': { zh: '入门乐理', en: 'Music Theory' },
+  '/tools/sizing': { zh: '选琴尺寸', en: 'Guitar Sizing' },
 };
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -66,7 +66,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       return { title: t('下载指板光 App', 'Download App'), backLabel: t('曲谱库', 'Library'), backTo: '/' };
     }
     if (path === '/studio' || path.startsWith('/lesson/')) {
-      return { title: t('AI 板书讲题室', 'AI Board Studio'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
+      return { title: t('AI 互动讲题室', 'AI Theater Studio'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
     }
     if (path.startsWith('/practice/')) {
       const songId = path.replace('/practice/', '');

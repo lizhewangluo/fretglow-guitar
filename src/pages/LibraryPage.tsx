@@ -9,9 +9,14 @@ import {
   Circle,
   Search,
   ChevronRight,
+  ChevronDown,
   Award,
   Trash2,
   X,
+  Gauge,
+  Activity,
+  BookOpen,
+  Clapperboard,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem, type SongItem } from '../data/songs';
@@ -47,6 +52,7 @@ export const LibraryPage: React.FC = () => {
   const [tab, setTab] = useState<'all' | 'mine' | 'homework'>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
   const [showAllSongs, setShowAllSongs] = useState<boolean>(false);
+  const [planOpen, setPlanOpen] = useState<boolean>(false);
   const [query, setQuery] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
 
@@ -140,23 +146,23 @@ export const LibraryPage: React.FC = () => {
   const dailyTasks = [
     {
       id: 'warmup',
-      title: t('10 秒逐弦绿色体检', '10s Green String Checkup'),
-      sub: t('根治打品与哑音', 'Fix buzz & muted strings'),
-      mins: '2 min',
+      title: t('10 秒吉他声音体检', '10s Guitar Sound Checkup'),
+      sub: t('查查有没有打品或哑音', 'Check for buzz & muted strings'),
+      mins: '2 分钟',
       to: '/tools/checkup',
     },
     {
       id: 'switch',
-      title: t('锚点换和弦循环', 'Anchor Chord Switches'),
+      title: t('新手换和弦热身', 'Beginner Chord Switches'),
       sub: 'C → G → Am → Fmaj7',
-      mins: '6 min',
+      mins: '5 分钟',
       to: '/training?drill=open-chords-loop',
     },
     {
       id: 'song',
-      title: t('完整跟弹《卡农》', 'Full Run · Canon in C'),
-      sub: t('跟随发光四指色码', 'Follow glowing 4-finger guide'),
-      mins: '6 min',
+      title: t('慢速跟弹《卡农》', 'Play Along · Canon in C'),
+      sub: t('看着亮灯指法跟着弹', 'Follow glowing finger guide'),
+      mins: '6 分钟',
       to: '/practice/canon-c',
     },
   ];
@@ -199,24 +205,55 @@ export const LibraryPage: React.FC = () => {
         )}
       </div>
 
-      {/* Apple Music Editorial Featured Card (Hero Canon + Live Audio Preview) */}
+      {/* 1-Tap Essential Quick Dock (3-Second Zero-Hunt Entry for Daily Guitar Needs) */}
+      {!query.trim() && (
+        <div className="grid grid-cols-4 gap-2">
+          {[
+            { to: '/tools/tuner', icon: Gauge, bg: '#007AFF', label: t('调音器', 'Tuner') },
+            { to: '/tools/metronome', icon: Activity, bg: '#FF9500', label: t('节拍器', 'Beat') },
+            { to: '/tools/chords', icon: BookOpen, bg: '#FA2D48', label: t('查和弦', 'Chords') },
+            { to: '/studio', icon: Clapperboard, bg: '#5856D6', label: t('AI 讲题', 'AI Studio') },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="ios-group py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform"
+              >
+                <span
+                  className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shadow-xs"
+                  style={{ background: item.bg }}
+                >
+                  <Icon className="w-5 h-5" />
+                </span>
+                <span className="text-[12px] font-semibold text-[var(--text-primary)] truncate">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Compact Featured Card (Hero Canon + Instant Acoustic Preview) */}
       {!query.trim() && (
         <section
-          className="rounded-[20px] p-5 text-white shadow-sm relative overflow-hidden space-y-4"
+          className="rounded-[20px] p-4 sm:p-5 text-white shadow-sm relative overflow-hidden space-y-3"
           style={{
             background: 'linear-gradient(135deg, #1E1B2E 0%, #5B1A33 52%, #FA2D48 100%)',
           }}
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                {t('新手第一首 · 今日精选', 'FEATURED · START HERE')}
+              <div className="text-[11px] font-semibold text-white/80">
+                {t('新手第一首 · 跟着亮灯就能弹', 'START HERE · FOLLOW THE LIGHTS')}
               </div>
-              <h2 className="text-[21px] sm:text-[24px] font-bold tracking-tight mt-0.5 leading-tight">
+              <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight">
                 {canon.title}
               </h2>
               <p className="text-[12px] text-white/80 mt-0.5 truncate">
-                {canon.artist} · {canon.key} · {canon.bpm} BPM · Capo {canon.capo}
+                {canon.key} 调 · 速度 {canon.bpm}{canon.capo > 0 ? ` · 夹 ${canon.capo} 品` : ''}
               </p>
             </div>
             <button
@@ -229,13 +266,12 @@ export const LibraryPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Embedded Translucent Mini-Player (Karplus-Strong Acoustic Preview) */}
-          <div className="rounded-[14px] bg-black/25 backdrop-blur-md p-3 flex items-center gap-3">
+          <div className="rounded-[14px] bg-black/25 backdrop-blur-md p-2.5 flex items-center gap-3">
             <button
               type="button"
               onClick={toggleHeroPreview}
               aria-label={previewPlaying ? '暂停试听' : '试听原声卡农'}
-              className="w-10 h-10 rounded-full bg-white text-[#FA2D48] inline-flex items-center justify-center shrink-0 active:scale-95 transition-transform shadow-sm"
+              className="w-9 h-9 rounded-full bg-white text-[#FA2D48] inline-flex items-center justify-center shrink-0 active:scale-95 transition-transform shadow-sm"
             >
               {previewPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -247,14 +283,14 @@ export const LibraryPage: React.FC = () => {
               <div className="flex items-center justify-between text-[12px] font-medium">
                 <span className="truncate text-white/95">
                   {previewPlaying
-                    ? `${t('正在原声演奏', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'}`
-                    : t('点击试听物理建模原声《卡农》', 'Preview Acoustic Canon')}
+                    ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
+                    : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
                 </span>
                 <span className="shrink-0 whitespace-nowrap text-white/70 tabular-nums ml-2 text-[11px]">
                   {previewStep}/{canonMeasures.length}
                 </span>
               </div>
-              <div className="mt-2 h-1 w-full rounded-full bg-white/20 overflow-hidden">
+              <div className="mt-1.5 h-1 w-full rounded-full bg-white/20 overflow-hidden">
                 <div
                   className="h-full bg-white transition-all duration-300"
                   style={{ width: `${(previewStep / canonMeasures.length) * 100}%` }}
@@ -276,80 +312,91 @@ export const LibraryPage: React.FC = () => {
               className="h-10 rounded-[11px] bg-white/18 backdrop-blur-md text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:bg-white/25"
             >
               <Sparkles className="w-4 h-4" />
-              {t('1 分钟动态解析', 'Live Breakdown')}
+              {t('1 分钟看懂谱', 'Quick Guide')}
             </Link>
           </div>
         </section>
       )}
 
-      {/* Apple Fitness-Style Daily Focus Plan */}
+      {/* Compact Collapsible Daily Plan (Keeps Song List Visible Above the Fold!) */}
       {!query.trim() && (
-        <div>
-          <div className="ios-section-header flex items-center justify-between">
-            <span>{t(`今日 14 分钟计划 · ${completedCount}/3`, `DAILY FOCUS · ${completedCount}/3`)}</span>
-            <span className="text-[var(--accent)] font-semibold">
-              {t(`连续 ${stats.streakDays} 天`, `${stats.streakDays}d streak`)}
-            </span>
-          </div>
-          <section className="ios-group overflow-hidden">
-            {/* Compact Weekly Ring Strip */}
-            <div className="px-4 py-3 flex items-center justify-between border-b border-[var(--ios-separator)]">
-              {(lang === 'zh' ? WEEK_LABELS_ZH : WEEK_LABELS_EN).map((lbl, dIdx) => {
-                const isToday = new Date().getDay() === dIdx;
-                const active = stats.activeDays.includes(dIdx);
+        <section className="ios-group overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPlanOpen((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-[var(--ios-fill)]"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[14px] font-bold text-[var(--text-primary)] truncate">
+                {t(`今日练琴清单（已完成 ${completedCount}/3）`, `Daily Plan (${completedCount}/3)`)}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold shrink-0">
+                {t(`连续 ${stats.streakDays} 天`, `${stats.streakDays}d`)}
+              </span>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${planOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {planOpen && (
+            <div className="border-t border-[var(--ios-separator)]">
+              <div className="px-4 py-2.5 flex items-center justify-between border-b border-[var(--ios-separator)]">
+                {(lang === 'zh' ? WEEK_LABELS_ZH : WEEK_LABELS_EN).map((lbl, dIdx) => {
+                  const isToday = new Date().getDay() === dIdx;
+                  const active = stats.activeDays.includes(dIdx);
+                  return (
+                    <div key={dIdx} className="flex flex-col items-center gap-1">
+                      <span className="text-[10px] font-medium text-[var(--text-muted)]">{lbl}</span>
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold border-2 ${
+                          active
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : isToday
+                              ? 'border-[var(--text-muted)] text-[var(--text-primary)]'
+                              : 'border-[var(--ios-fill)] text-transparent'
+                        }`}
+                      >
+                        {active ? '✓' : '·'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              {dailyTasks.map((task, idx) => {
+                const done = stats.completedDailyTasks.includes(task.id);
                 return (
-                  <div key={dIdx} className="flex flex-col items-center gap-1">
-                    <span className="text-[10px] font-medium text-[var(--text-muted)]">{lbl}</span>
-                    <span
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold border-2 ${
-                        active
-                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : isToday
-                            ? 'border-[var(--text-muted)] text-[var(--text-primary)]'
-                            : 'border-[var(--ios-fill)] text-transparent'
-                      }`}
-                    >
-                      {active ? '✓' : '·'}
-                    </span>
-                  </div>
+                  <Link
+                    key={task.id}
+                    to={task.to}
+                    className="flex items-center gap-3 px-4 py-3 active:bg-[var(--ios-fill)] transition-colors relative"
+                  >
+                    {done ? (
+                      <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />
+                    ) : (
+                      <Circle className="w-5 h-5 text-[var(--ios-chevron)] shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <div
+                        className={`text-[14.5px] font-medium truncate ${
+                          done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {task.title}
+                      </div>
+                      <div className="text-[12px] text-[var(--text-muted)] truncate">{task.sub}</div>
+                    </div>
+                    <span className="text-[12px] text-[var(--text-muted)] shrink-0">{task.mins}</span>
+                    <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 -mr-1" />
+                    {idx < dailyTasks.length - 1 && (
+                      <span className="ios-hairline-bottom" style={{ left: '48px' }} />
+                    )}
+                  </Link>
                 );
               })}
             </div>
-
-            {/* 3 Native iOS Task Rows */}
-            {dailyTasks.map((task, idx) => {
-              const done = stats.completedDailyTasks.includes(task.id);
-              return (
-                <Link
-                  key={task.id}
-                  to={task.to}
-                  className="flex items-center gap-3 px-4 py-3 active:bg-[var(--ios-fill)] transition-colors relative"
-                >
-                  {done ? (
-                    <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />
-                  ) : (
-                    <Circle className="w-5 h-5 text-[var(--ios-chevron)] shrink-0" />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <div
-                      className={`text-[15px] font-medium truncate ${
-                        done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {task.title}
-                    </div>
-                    <div className="text-[12px] text-[var(--text-muted)] truncate">{task.sub}</div>
-                  </div>
-                  <span className="text-[13px] text-[var(--text-muted)] shrink-0">{task.mins}</span>
-                  <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 -mr-1" />
-                  {idx < dailyTasks.length - 1 && (
-                    <span className="ios-hairline-bottom" style={{ left: '48px' }} />
-                  )}
-                </Link>
-              );
-            })}
-          </section>
-        </div>
+          )}
+        </section>
       )}
 
       {/* Curated Song Library (Apple Music Inset Grouped Track List) */}
@@ -508,13 +555,13 @@ export const LibraryPage: React.FC = () => {
                         </h3>
                         {song.hasLive && (
                           <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent)]">
-                            LIVE
+                            {t('精讲', 'Guide')}
                           </span>
                         )}
                       </div>
                       <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
-                        {song.artist} · {song.bpm} BPM
-                        {song.capo > 0 ? ` · Capo ${song.capo}` : ''} · {'★'.repeat(song.difficulty)}
+                        {song.artist} · 速度 {song.bpm}
+                        {song.capo > 0 ? ` · 夹 ${song.capo} 品` : ''} · {'★'.repeat(song.difficulty)}
                       </div>
                     </div>
 

@@ -19,13 +19,13 @@ import {
   Sun,
   Share,
   Timer,
-  Footprints,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
-import { getCapoRecommendation, nameToPc, transposeChordName } from '../data/musicTheory';
+import { nameToPc } from '../data/musicTheory';
 import { guitarSynth } from '../audio/guitarSynth';
 import { MicPitchListener, type PitchReading } from '../audio/pitchDetector';
 import { ChordDiagram } from '../components/ChordDiagram';
@@ -73,6 +73,7 @@ export const PracticePlayerPage: React.FC = () => {
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [pedalToast, setPedalToast] = useState<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [moreControlsOpen, setMoreControlsOpen] = useState(false);
 
   const [adaptive, setAdaptive] = useState(false);
   const [metronomeOn, setMetronomeOn] = useState(true);
@@ -104,7 +105,6 @@ export const PracticePlayerPage: React.FC = () => {
   const nextChordObj = findChordByName(next.chord);
 
   const tips = lang === 'zh' ? song.aiTipsZh : song.aiTipsEn;
-  const capoHint = getCapoRecommendation(transposeChordName(song.key, capo));
 
   const targetPcs = useMemo(() => {
     const pcs = new Set<number>();
@@ -609,13 +609,13 @@ export const PracticePlayerPage: React.FC = () => {
         {/* Clean Hairline Divider + Compact NEXT Preview Row */}
         <div className="pt-3 border-t border-[var(--ios-separator)] flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              {t('下一小节', 'UP NEXT')}
+            <div className="text-[11px] font-semibold text-[var(--text-muted)]">
+              {t('下一个和弦', 'UP NEXT')}
             </div>
             <div className="flex items-baseline gap-2 mt-0.5">
               <span className="text-[22px] font-bold text-[var(--text-primary)]">{next.chord}</span>
               <span className="text-[12px] text-[var(--text-secondary)]">
-                m.{next.bar} · {next.roman}
+                第 {next.bar} 小节
               </span>
             </div>
           </div>
@@ -695,9 +695,9 @@ export const PracticePlayerPage: React.FC = () => {
             className="w-full h-1.5 accent-[#FA2D48] cursor-pointer"
           />
           <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
-            <span>m.{cur.bar}</span>
+            <span>第 {cur.bar} 小节</span>
             <span>{lang === 'zh' ? song.patternNameZh : song.patternNameEn}</span>
-            <span>m.{flatMeasures.length}</span>
+            <span>共 {flatMeasures.length} 小节</span>
           </div>
         </div>
 
@@ -761,7 +761,33 @@ export const PracticePlayerPage: React.FC = () => {
           </button>
         </div>
 
-        {/* Native iOS Stepper Row: Speed (BPM) & Capo */}
+        {/* 1-Tap Beginner Slow-Down Presets */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { pct: 0.7, label: '🐢 慢练 0.7×' },
+            { pct: 0.85, label: '🚶 偏慢 0.85×' },
+            { pct: 1, label: '▶ 原速 1×' },
+          ].map((sp) => {
+            const targetBpm = Math.max(40, Math.round(song.bpm * sp.pct));
+            const active = Math.abs(bpm - targetBpm) <= 2;
+            return (
+              <button
+                key={sp.pct}
+                type="button"
+                onClick={() => setBpm(targetBpm)}
+                className={`h-8 rounded-lg text-[12px] font-semibold transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {sp.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Native iOS Stepper Row: Speed & Capo */}
         <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--ios-separator)]">
           <div className="flex items-center justify-between px-3 py-2 rounded-[10px] bg-[var(--bg-soft)]">
             <button
@@ -773,7 +799,7 @@ export const PracticePlayerPage: React.FC = () => {
             </button>
             <div className="text-center">
               <div className="text-[14px] font-semibold tabular-nums text-[var(--text-primary)]">{bpm}</div>
-              <div className="text-[10px] text-[var(--text-muted)]">BPM</div>
+              <div className="text-[10px] text-[var(--text-muted)]">{t('速度', 'BPM')}</div>
             </div>
             <button
               type="button"
@@ -793,8 +819,10 @@ export const PracticePlayerPage: React.FC = () => {
               <Minus className="w-3.5 h-3.5" />
             </button>
             <div className="text-center">
-              <div className="text-[14px] font-semibold tabular-nums text-[var(--accent)]">{capo}</div>
-              <div className="text-[10px] text-[var(--text-muted)]">Capo</div>
+              <div className="text-[14px] font-semibold tabular-nums text-[var(--accent)]">
+                {capo === 0 ? t('不夹', '0') : t(`夹 ${capo} 品`, `Fret ${capo}`)}
+              </div>
+              <div className="text-[10px] text-[var(--text-muted)]">{t('变调夹', 'Capo')}</div>
             </div>
             <button
               type="button"
@@ -872,84 +900,105 @@ export const PracticePlayerPage: React.FC = () => {
             </section>
           </div>
 
-          {/* Native iOS Grouped Practice Controls (Real Apple UISwitch Rows) */}
-          <div>
-            <div className="ios-section-header">{t('练习控制', 'PRACTICE CONTROLS')}</div>
+          {/* Compact Essential Switches + Collapsible Advanced Practice Settings */}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setGuideAudioOn((v) => !v)}
+                className={`ios-group px-3.5 py-2.5 flex items-center justify-between text-[13px] font-semibold ${
+                  guideAudioOn ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Volume2 className="w-4 h-4" /> {t('原声示范', 'Guide Audio')}
+                </span>
+                <span className="text-[11px]">{guideAudioOn ? '开' : '关'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMetronomeOn((v) => !v)}
+                className={`ios-group px-3.5 py-2.5 flex items-center justify-between text-[13px] font-semibold ${
+                  metronomeOn ? 'text-[#FF9500]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Activity className="w-4 h-4" /> {t('节拍滴答', 'Click')}
+                </span>
+                <span className="text-[11px]">{metronomeOn ? '开' : '关'}</span>
+              </button>
+            </div>
+
             <section className="ios-group overflow-hidden">
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#AF52DE">
-                    <Volume2 className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('示范原声', 'Guide Audio')}
-                subtitle={t('每小节自动扫弦示范', 'Strum chord on beat 1')}
-                right={<IosSwitch checked={guideAudioOn} onChange={setGuideAudioOn} ariaLabel="示范原声" />}
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#FF9500">
-                    <Activity className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('节拍滴答声', 'Metronome Click')}
-                right={<IosSwitch checked={metronomeOn} onChange={setMetronomeOn} ariaLabel="节拍滴答声" />}
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#007AFF">
-                    <Timer className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('1·2·3·4 预备拍', 'Count-In Bar')}
-                right={<IosSwitch checked={countInEnabled} onChange={setCountInEnabled} ariaLabel="预备拍" />}
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#FA2D48">
-                    <TrendingUp className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('越练越快 (70%→100%)', 'Auto Speed-Up')}
-                subtitle={t('每完成 2 遍自动提速 10%', '+10% tempo every 2 loops')}
-                right={<IosSwitch checked={progressiveOn} onChange={setProgressive} ariaLabel="越练越快" />}
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#34C759">
-                    <Mic className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('麦克风收音与自适应', 'Mic & Adaptive Tempo')}
-                subtitle={t('听音自动判准并动态调速', 'Pitch match & auto BPM follow')}
-                right={
-                  <IosSwitch
-                    checked={micOn}
-                    onChange={(v) => {
-                      setAdaptive(v);
-                      void toggleMic(v);
-                    }}
-                    ariaLabel="麦克风收音"
+              <button
+                type="button"
+                onClick={() => setMoreControlsOpen((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between text-[13.5px] font-semibold text-[var(--text-secondary)] active:bg-[var(--ios-fill)]"
+              >
+                <span>{t('更多跟弹设置（预备拍 / 越练越快 / 麦克风）', 'More Practice Options')}</span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${moreControlsOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {moreControlsOpen && (
+                <div className="border-t border-[var(--ios-separator)]">
+                  <IosListRow
+                    icon={
+                      <IosSquircleIcon bg="#007AFF">
+                        <Timer className="w-4 h-4" />
+                      </IosSquircleIcon>
+                    }
+                    title={t('1·2·3·4 预备拍', 'Count-In Bar')}
+                    right={<IosSwitch checked={countInEnabled} onChange={setCountInEnabled} ariaLabel="预备拍" />}
                   />
-                }
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#30B0C7">
-                    <Gauge className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('快速调音器', 'Open Tuner')}
-                onClick={() => navigate('/tools/tuner')}
-                chevron
-                isLast
-              />
+                  <IosListRow
+                    icon={
+                      <IosSquircleIcon bg="#FA2D48">
+                        <TrendingUp className="w-4 h-4" />
+                      </IosSquircleIcon>
+                    }
+                    title={t('越练越快 (70%→100%)', 'Auto Speed-Up')}
+                    subtitle={t('每弹完 2 遍自动提速 10%', '+10% tempo every 2 loops')}
+                    right={<IosSwitch checked={progressiveOn} onChange={setProgressive} ariaLabel="越练越快" />}
+                  />
+                  <IosListRow
+                    icon={
+                      <IosSquircleIcon bg="#34C759">
+                        <Mic className="w-4 h-4" />
+                      </IosSquircleIcon>
+                    }
+                    title={t('麦克风跟弹听音', 'Mic Pitch Follow')}
+                    subtitle={t('自动听音判断是否弹准', 'Match played chords live')}
+                    right={
+                      <IosSwitch
+                        checked={micOn}
+                        onChange={(v) => {
+                          setAdaptive(v);
+                          void toggleMic(v);
+                        }}
+                        ariaLabel="麦克风收音"
+                      />
+                    }
+                  />
+                  <IosListRow
+                    icon={
+                      <IosSquircleIcon bg="#30B0C7">
+                        <Gauge className="w-4 h-4" />
+                      </IosSquircleIcon>
+                    }
+                    title={t('先去调音', 'Open Tuner')}
+                    onClick={() => navigate('/tools/tuner')}
+                    chevron
+                    isLast
+                  />
+                </div>
+              )}
             </section>
           </div>
 
-          {/* Subtle iOS Tip & Pedal Footnote */}
+          {/* Clean Finger Tip Card */}
           <div>
-            <div className="ios-section-header">{t('练琴提示', 'PRACTICE TIP')}</div>
+            <div className="ios-section-header">{t('练琴小贴士', 'PRACTICE TIP')}</div>
             <button
               type="button"
               onClick={() => setTipIdx((i) => (i + 1) % tips.length)}
@@ -960,7 +1009,7 @@ export const PracticePlayerPage: React.FC = () => {
               </IosSquircleIcon>
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-semibold text-[var(--text-primary)]">
-                  {t(`指法要点 (${tipIdx + 1}/${tips.length})`, `Tip (${tipIdx + 1}/${tips.length})`)}
+                  {t(`指法要点（点我换一条 ${tipIdx + 1}/${tips.length}）`, `Tip (${tipIdx + 1}/${tips.length})`)}
                 </div>
                 <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed mt-0.5">
                   {tips[tipIdx]}
@@ -968,15 +1017,6 @@ export const PracticePlayerPage: React.FC = () => {
               </div>
               <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 mt-1" />
             </button>
-            <p className="px-4 mt-2 text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
-              <Footprints className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {t(
-                  `支持蓝牙翻页踏板 (←/→/Space) · 推荐 ${capoHint.bestShape} 指型 + Capo ${capoHint.bestCapo}`,
-                  `Bluetooth Pedal Ready · Suggested ${capoHint.bestShape} + Capo ${capoHint.bestCapo}`
-                )}
-              </span>
-            </p>
           </div>
         </>
       )}

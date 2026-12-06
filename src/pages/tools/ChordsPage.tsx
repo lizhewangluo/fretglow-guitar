@@ -36,24 +36,49 @@ export const ChordsPage: React.FC = () => {
     });
   }, [category, query]);
 
+  const beginnerQuickChords = useMemo(() => {
+    const names = ['C', 'G', 'Am', 'Em', 'Dm', 'F', 'D', 'A'];
+    return names
+      .map((n) => ALL_CHORDS.find((c) => c.name === n))
+      .filter((c): c is ChordItem => Boolean(c));
+  }, []);
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-end">
-        <span className="text-xs font-bold text-[var(--text-muted)]">
-          {filtered.length} / {ALL_CHORDS.length} {t('组和弦', 'chords')}
-        </span>
-      </div>
-
       {/* Search */}
       <div className="relative">
         <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('搜索和弦名、情绪或歌曲（如 Cmaj7 / G/B / 卡农）…', 'Search chord, mood, or song...')}
+          placeholder={t('搜和弦名或歌名（如 C / Am / 卡农）', 'Search chord or song...')}
           className="w-full pl-9 pr-4 py-2.5 rounded-2xl surface-card text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
         />
       </div>
+
+      {/* 1-Tap Beginner Top 8 Chords Bar */}
+      {!query.trim() && (
+        <div className="space-y-1.5">
+          <div className="text-[12px] font-bold text-[var(--text-muted)] px-1">
+            {t('⭐ 新手最常用的 8 个和弦（点一下直接听声看按法）', 'Top 8 Beginner Chords (Tap to Hear & View)')}
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+            {beginnerQuickChords.map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setSelected(ch);
+                  guitarSynth.strumChord(ch.frets, { volume: 0.58 });
+                }}
+                className="h-10 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[14px] font-black text-[var(--text-primary)] hover:border-[var(--accent)] active:scale-95 transition-all"
+              >
+                {ch.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 10 Category Filter Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
@@ -112,11 +137,11 @@ export const ChordsPage: React.FC = () => {
                   <h2 className="text-2xl font-black text-[var(--text-primary)]">{selected.name}</h2>
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 text-[11px] font-bold">
                     <Sparkles className="w-3 h-3" />
-                    {t('V4.5 色码精讲', 'AI Insights')}
+                    {t('按法图解', 'Finger Guide')}
                   </span>
                 </div>
                 <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                  {t('食指①青 · 中指②紫 · 无名指③粉 · 小指④金', '① Cyan · ② Violet · ③ Pink · ④ Amber')}
+                  {t('①食指 · ②中指 · ③无名指 · ④小指', '① Index · ② Middle · ③ Ring · ④ Pinky')}
                 </p>
               </div>
               <button onClick={() => setSelected(null)} className="p-2 rounded-full bg-[var(--bg-soft)]">
