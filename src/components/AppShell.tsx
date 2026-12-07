@@ -108,7 +108,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         }`}
       >
         <div
-          className="max-w-3xl mx-auto h-[44px] grid grid-cols-3 items-center"
+          className="max-w-3xl mx-auto h-[44px] grid grid-cols-[1fr_auto_1fr] gap-2 items-center"
           style={{
             paddingLeft: 'max(14px, env(safe-area-inset-left, 0px))',
             paddingRight: 'max(14px, env(safe-area-inset-right, 0px))',
