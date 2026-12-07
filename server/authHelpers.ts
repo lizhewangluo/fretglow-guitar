@@ -3,6 +3,9 @@ import type { CloudDbEnv, D1DatabaseLike } from './d1Types';
 export interface UnifiedUserRow {
   user_id: string;
   display_name: string;
+  email?: string;
+  email_verified?: number;
+  password_hash?: string;
   phone: string;
   wechat_id: string;
   wechat_openid: string;
@@ -72,11 +75,13 @@ export interface ReviveStatus {
 export interface PublicUnifiedUser {
   userId: string;
   displayName: string;
+  email: string;
+  emailVerified: boolean;
   phone: string;
   phoneMasked: string;
   wechatId: string;
   avatarUrl: string;
-  provider: 'phone' | 'wechat' | 'wechat_oauth' | 'student';
+  provider: 'email' | 'phone' | 'wechat' | 'wechat_oauth' | 'student';
   studentClassCode: string;
   isPro: boolean;
   isFriend: boolean;
@@ -311,7 +316,10 @@ export function computeReviveStatus(row: UnifiedUserRow, policy: GrowthPolicy): 
 
 export function serializePublicUser(row: UnifiedUserRow, policy: GrowthPolicy): PublicUnifiedUser {
   const provider =
-    row.provider === 'wechat' || row.provider === 'wechat_oauth' || row.provider === 'student'
+    row.provider === 'email' ||
+    row.provider === 'wechat' ||
+    row.provider === 'wechat_oauth' ||
+    row.provider === 'student'
       ? row.provider
       : 'phone';
   const friendStatus =
@@ -319,6 +327,8 @@ export function serializePublicUser(row: UnifiedUserRow, policy: GrowthPolicy): 
   return {
     userId: row.user_id,
     displayName: row.display_name,
+    email: row.email || '',
+    emailVerified: Number(row.email_verified) === 1,
     phone: row.phone || '',
     phoneMasked: maskPhone(row.phone || ''),
     wechatId: row.wechat_id || '',

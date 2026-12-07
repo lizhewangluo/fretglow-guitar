@@ -31,11 +31,13 @@ export interface ReviveStatus {
 export interface PublicUnifiedUser {
   userId: string;
   displayName: string;
+  email: string;
+  emailVerified: boolean;
   phone: string;
   phoneMasked: string;
   wechatId: string;
   avatarUrl: string;
-  provider: 'phone' | 'wechat' | 'wechat_oauth' | 'student';
+  provider: 'email' | 'phone' | 'wechat' | 'wechat_oauth' | 'student';
   studentClassCode: string;
   isPro: boolean;
   isFriend: boolean;
@@ -233,6 +235,150 @@ export async function fetchAuthMe(): Promise<{
     return { authenticated: true, user: res.data.user, token: res.data.token };
   }
   return { authenticated: false, user: null };
+}
+
+export async function sendEmailAuthCode(
+  email: string,
+  purpose: 'register' | 'login' | 'reset'
+): Promise<{ ok: boolean; message?: string; cooldownSec?: number; error?: string }> {
+  const res = await authFetch<{
+    ok?: boolean;
+    message?: string;
+    cooldownSec?: number;
+    error?: string;
+  }>('/api/auth/email/send-code', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, purpose }),
+  });
+  return {
+    ok: Boolean(res.ok && res.data?.ok),
+    message: res.data?.message,
+    cooldownSec: res.data?.cooldownSec,
+    error: res.data?.error || res.error,
+  };
+}
+
+export async function registerByEmail(payload: {
+  email: string;
+  code: string;
+  password: string;
+  displayName?: string;
+  wechatId?: string;
+  sourceApp?: string;
+}): Promise<{
+  ok: boolean;
+  user?: PublicUnifiedUser;
+  token?: string;
+  referralApplied?: boolean;
+  error?: string;
+}> {
+  const refCode = getStoredPendingRef();
+  const res = await authFetch<{
+    ok?: boolean;
+    user?: PublicUnifiedUser;
+    token?: string;
+    referralApplied?: boolean;
+    error?: string;
+  }>('/api/auth/email/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...payload,
+      refCode: refCode || undefined,
+      sourceApp: payload.sourceApp || 'fretglow',
+    }),
+  });
+  if (res.ok && res.data?.ok && res.data.user && res.data.token) {
+    setStoredAuthToken(res.data.token);
+    clearStoredPendingRef();
+    return {
+      ok: true,
+      user: res.data.user,
+      token: res.data.token,
+      referralApplied: res.data.referralApplied,
+    };
+  }
+  return { ok: false, error: res.data?.error || res.error || '注册失败' };
+}
+
+export async function loginByEmail(payload: {
+  email: string;
+  password?: string;
+  code?: string;
+  sourceApp?: string;
+}): Promise<{
+  ok: boolean;
+  user?: PublicUnifiedUser;
+  token?: string;
+  error?: string;
+}> {
+  const res = await authFetch<{
+    ok?: boolean;
+    user?: PublicUnifiedUser;
+    token?: string;
+    error?: string;
+  }>('/api/auth/email/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...payload,
+      sourceApp: payload.sourceApp || 'fretglow',
+    }),
+  });
+  if (res.ok && res.data?.ok && res.data.user && res.data.token) {
+    setStoredAuthToken(res.data.token);
+    return { ok: true, user: res.data.user, token: res.data.token };
+  }
+  return { ok: false, error: res.data?.error || res.error || '登录失败' };
+}
+
+export async function resetPasswordByEmail(payload: {
+  email: string;
+  code: string;
+  newPassword: string;
+  sourceApp?: string;
+}): Promise<{
+  ok: boolean;
+  user?: PublicUnifiedUser;
+  token?: string;
+  error?: string;
+}> {
+  const res = await authFetch<{
+    ok?: boolean;
+    user?: PublicUnifiedUser;
+    token?: string;
+    error?: string;
+  }>('/api/auth/email/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...payload,
+      sourceApp: payload.sourceApp || 'fretglow',
+    }),
+  });
+  if (res.ok && res.data?.ok && res.data.user && res.data.token) {
+    setStoredAuthToken(res.data.token);
+    return { ok: true, user: res.data.user, token: res.data.token };
+  }
+  return { ok: false, error: res.data?.error || res.error || '重置密码失败' };
+}
+
+export async function bindStudentClassCode(classCode: string): Promise<{
+  ok: boolean;
+  user?: PublicUnifiedUser;
+  error?: string;
+}> {
+  const res = await authFetch<{ ok?: boolean; user?: PublicUnifiedUser; error?: string }>('/api/auth/me', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'bind_student_class', classCode }),
+  });
+  return {
+    ok: Boolean(res.ok && res.data?.ok),
+    user: res.data?.user,
+    error: res.data?.error || res.error,
+  };
 }
 
 export async function loginUnified(payload: {

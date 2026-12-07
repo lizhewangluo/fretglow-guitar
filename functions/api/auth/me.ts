@@ -71,10 +71,11 @@ export const onRequestPost = async (context: {
 
   try {
     const body = (await context.request.json()) as {
-      action?: 'logout' | 'update_profile';
+      action?: 'logout' | 'update_profile' | 'bind_student_class';
       displayName?: string;
       wechatId?: string;
       phone?: string;
+      classCode?: string;
     };
 
     if (body.action === 'logout') {
@@ -124,6 +125,41 @@ export const onRequestPost = async (context: {
           ok: true,
           user: fresh ? serializePublicUser(fresh, policy) : null,
         },
+        200,
+        context.request
+      );
+    }
+
+    if (body.action === 'bind_student_class') {
+      const code = (body.classCode || '').trim().toUpperCase().slice(0, 32);
+      if (!code) {
+        return jsonResponse({ ok: false, error: '请输入佳茵班级口令' }, 400, context.request);
+      }
+      const policy = await loadGrowthPolicy(context.env.DB);
+      const valid =
+        code === 'JIAYIN2026' ||
+        policy.friendPasscodes.includes(code) ||
+        Boolean(
+          await context.env.DB.prepare('SELECT id FROM homework_assignments WHERE class_code = ? LIMIT 1')
+            .bind(code)
+            .first<{ id: string }>()
+        );
+      if (!valid) {
+        return jsonResponse({ ok: false, error: '班级口令不存在，请联系佳茵老师核对' }, 400, context.request);
+      }
+      const nowIso = new Date().toISOString();
+      await context.env.DB.prepare(
+        `UPDATE unified_users
+         SET student_class_code = ?, is_pro = 1, is_friend = 1, friend_status = 'approved', unlocked_all_pk = 1, updated_at = ?
+         WHERE user_id = ?`
+      )
+        .bind(code, nowIso, session.user.user_id)
+        .run();
+      const fresh = await context.env.DB.prepare('SELECT * FROM unified_users WHERE user_id = ?')
+        .bind(session.user.user_id)
+        .first<UnifiedUserRow>();
+      return jsonResponse(
+        { ok: true, user: fresh ? serializePublicUser(fresh, policy) : null },
         200,
         context.request
       );

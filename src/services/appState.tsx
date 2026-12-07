@@ -14,11 +14,15 @@ import {
 } from './cloudApi';
 import {
   applyFriendVerification,
+  bindStudentClassCode,
   buildWordPkSsoUrl,
   captureIncomingSsoAndRef,
   fetchAuthMe,
+  loginByEmail,
   loginUnified,
   logoutUnified,
+  registerByEmail,
+  resetPasswordByEmail,
   verifyFriendPasscode,
   type PublicUnifiedUser,
   type ReviveStatus,
@@ -31,10 +35,12 @@ export interface UserProfile {
   loggedIn: boolean;
   userId?: string;
   displayName: string;
+  email?: string;
+  emailVerified?: boolean;
   phone?: string;
   wechatId?: string;
   avatarUrl?: string;
-  provider?: 'phone' | 'wechat' | 'wechat_oauth' | 'student';
+  provider?: 'email' | 'phone' | 'wechat' | 'wechat_oauth' | 'student';
   isPro: boolean;
   studentClassCode?: string;
   isFriend?: boolean;
@@ -97,6 +103,24 @@ interface AppContextValue {
     displayName?: string;
     classCode?: string;
   }) => Promise<{ ok: boolean; error?: string; referralApplied?: boolean }>;
+  registerEmailCloud: (params: {
+    email: string;
+    code: string;
+    password: string;
+    displayName?: string;
+    wechatId?: string;
+  }) => Promise<{ ok: boolean; error?: string; referralApplied?: boolean }>;
+  loginEmailCloud: (params: {
+    email: string;
+    password?: string;
+    code?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  resetEmailPasswordCloud: (params: {
+    email: string;
+    code: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  bindStudentClass: (classCode: string) => Promise<{ ok: boolean; error?: string }>;
   refreshAuthUser: () => Promise<PublicUnifiedUser | null>;
   verifyFriendCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
   applyFriendByWechat: (wechatId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -170,6 +194,8 @@ function mapCloudUserToProfile(cu: PublicUnifiedUser): UserProfile {
     loggedIn: true,
     userId: cu.userId,
     displayName: cu.displayName,
+    email: cu.email || undefined,
+    emailVerified: cu.emailVerified,
     phone: cu.phone || undefined,
     wechatId: cu.wechatId || undefined,
     avatarUrl: cu.avatarUrl || undefined,
@@ -435,6 +461,93 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void refreshAuthUser();
   }, [refreshAuthUser]);
 
+  const getSourceAppTag = () =>
+    Capacitor.isNativePlatform()
+      ? Capacitor.getPlatform() === 'ios'
+        ? 'fretglow-ios'
+        : 'fretglow-android'
+      : 'fretglow-web';
+
+  const registerEmailCloud = useCallback(
+    async (params: {
+      email: string;
+      code: string;
+      password: string;
+      displayName?: string;
+      wechatId?: string;
+    }): Promise<{ ok: boolean; error?: string; referralApplied?: boolean }> => {
+      setAuthLoading(true);
+      try {
+        const res = await registerByEmail({ ...params, sourceApp: getSourceAppTag() });
+        if (res.ok && res.user) {
+          const mapped = mapCloudUserToProfile(res.user);
+          setUser(mapped);
+          pullStatsForUser(mapped);
+          return { ok: true, referralApplied: res.referralApplied };
+        }
+        return { ok: false, error: res.error || '注册失败' };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [pullStatsForUser]
+  );
+
+  const loginEmailCloud = useCallback(
+    async (params: {
+      email: string;
+      password?: string;
+      code?: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      setAuthLoading(true);
+      try {
+        const res = await loginByEmail({ ...params, sourceApp: getSourceAppTag() });
+        if (res.ok && res.user) {
+          const mapped = mapCloudUserToProfile(res.user);
+          setUser(mapped);
+          pullStatsForUser(mapped);
+          return { ok: true };
+        }
+        return { ok: false, error: res.error || '登录失败' };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [pullStatsForUser]
+  );
+
+  const resetEmailPasswordCloud = useCallback(
+    async (params: {
+      email: string;
+      code: string;
+      newPassword: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      setAuthLoading(true);
+      try {
+        const res = await resetPasswordByEmail({ ...params, sourceApp: getSourceAppTag() });
+        if (res.ok && res.user) {
+          const mapped = mapCloudUserToProfile(res.user);
+          setUser(mapped);
+          pullStatsForUser(mapped);
+          return { ok: true };
+        }
+        return { ok: false, error: res.error || '重置密码失败' };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [pullStatsForUser]
+  );
+
+  const bindStudentClass = useCallback(async (classCode: string) => {
+    const res = await bindStudentClassCode(classCode);
+    if (res.ok && res.user) {
+      setUser(mapCloudUserToProfile(res.user));
+      return { ok: true };
+    }
+    return { ok: false, error: res.error || '绑定班级口令失败' };
+  }, []);
+
   const loginCloud = useCallback(
     async (params: {
       mode: 'phone' | 'wechat' | 'student';
@@ -608,6 +721,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authLoading,
         loginDemo,
         loginCloud,
+        registerEmailCloud,
+        loginEmailCloud,
+        resetEmailPasswordCloud,
+        bindStudentClass,
         refreshAuthUser,
         verifyFriendCode,
         applyFriendByWechat,

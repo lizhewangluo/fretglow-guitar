@@ -20,6 +20,8 @@ export interface CloudDbEnv {
   WECHAT_APP_SECRET?: string;
   WECHAT_OAUTH_TYPE?: string;
   SSO_COOKIE_DOMAIN?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
 }
 
 export const API_CORS_HEADERS = {

@@ -475,6 +475,7 @@ export const TeacherAdminPage: React.FC = () => {
                       <span className="text-[11px] font-mono text-[var(--text-muted)]">#{u.inviteCode}</span>
                     </div>
                     <div className="text-[12px] text-[var(--text-secondary)] flex flex-wrap gap-x-3 gap-y-0.5">
+                      {u.email && <span>📧 {u.email}</span>}
                       {u.phone && <span>📱 {u.phone}</span>}
                       {(u.friendAppliedWechat || u.wechatId) && (
                         <span>💬 微信：{u.friendAppliedWechat || u.wechatId}</span>

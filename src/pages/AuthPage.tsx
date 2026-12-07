@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Smartphone,
+  Mail,
+  Lock,
   MessageCircle,
   GraduationCap,
   Crown,
@@ -30,7 +31,15 @@ import {
   buildPersonalReferralUrl,
   fetchWechatOauthStatus,
   getWechatOauthStartUrl,
+  sendEmailAuthCode,
 } from '../services/unifiedAuth';
+
+const EMAIL_SUFFIXES = [
+  { suffix: '@qq.com', label: '@qq.com 推荐' },
+  { suffix: '@163.com', label: '@163.com' },
+  { suffix: '@126.com', label: '@126.com' },
+  { suffix: '@gmail.com', label: '@gmail.com' },
+];
 
 export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
@@ -44,7 +53,10 @@ export const AuthPage: React.FC = () => {
     setVoice,
     user,
     authLoading,
-    loginCloud,
+    registerEmailCloud,
+    loginEmailCloud,
+    resetEmailPasswordCloud,
+    bindStudentClass,
     refreshAuthUser,
     verifyFriendCode,
     applyFriendByWechat,
@@ -59,19 +71,22 @@ export const AuthPage: React.FC = () => {
     syncCloudNow,
   } = useApp();
 
-  const [tab, setTab] = useState<'wechat' | 'phone' | 'student'>('wechat');
-  const [phone, setPhone] = useState('');
-  const [phoneName, setPhoneName] = useState('');
-  const [wechatId, setWechatId] = useState('');
-  const [wechatName, setWechatName] = useState('');
+  const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
+  const [loginWithCode, setLoginWithCode] = useState(false);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [regWechatId, setRegWechatId] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [sendingCode, setSendingCode] = useState(false);
   const [wechatOauthConfigured, setWechatOauthConfigured] = useState(false);
-  const [classCode, setClassCode] = useState('');
-  const [studentName, setStudentName] = useState('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // Friend verification & referral sharing controls
+  // Friend verification, class code binding & referral sharing controls
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [applyWechatInput, setApplyWechatInput] = useState('');
+  const [classCodeInput, setClassCodeInput] = useState('');
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendMsg, setFriendMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -79,6 +94,20 @@ export const AuthPage: React.FC = () => {
   useEffect(() => {
     void fetchWechatOauthStatus().then((st) => setWechatOauthConfigured(st.configured));
   }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [cooldown]);
+
+  const applyEmailSuffix = (suffix: string) => {
+    const clean = email.trim();
+    const local = clean.includes('@') ? clean.split('@')[0] : clean;
+    setEmail(`${local}${suffix}`);
+  };
 
   const copyText = async (key: string, val: string) => {
     try {
@@ -90,69 +119,127 @@ export const AuthPage: React.FC = () => {
     window.setTimeout(() => setCopiedKey(null), 2200);
   };
 
-  const handlePhoneLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setNotice(null);
-    const cleanPhone = phone.replace(/\D/g, '');
-    if (cleanPhone.length < 7) {
-      setNotice({ ok: false, text: '请输入正确的手机号（至少 7 位数字）' });
+  const handleSendCode = async (purpose: 'register' | 'login' | 'reset') => {
+    const target = email.trim().toLowerCase();
+    if (!target || !target.includes('@')) {
+      setNotice({ ok: false, text: '请先输入您的邮箱（可先输 QQ 号，再点下方 @qq.com 一键补全）' });
       return;
     }
-    const res = await loginCloud({
-      mode: 'phone',
-      phone: cleanPhone,
-      displayName: phoneName.trim() || undefined,
+    setSendingCode(true);
+    setNotice(null);
+    try {
+      const res = await sendEmailAuthCode(target, purpose);
+      if (res.ok) {
+        setCooldown(res.cooldownSec || 60);
+        setNotice({
+          ok: true,
+          text: res.message || '6 位真验证码已发送！QQ 邮箱可在微信「QQ 邮箱提醒」里直接看到',
+        });
+      } else {
+        if (res.cooldownSec) setCooldown(res.cooldownSec);
+        setNotice({ ok: false, text: res.error || '发送失败，请稍后重试' });
+      }
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      setNotice({ ok: false, text: '请输入完整的邮箱地址（如 123456@qq.com）' });
+      return;
+    }
+    const res = await loginEmailCloud(
+      loginWithCode ? { email: cleanEmail, code: code.trim() } : { email: cleanEmail, password }
+    );
+    if (res.ok) {
+      setNotice({ ok: true, text: '登录成功！《指板光》与《词海擂台》已自动打通免重复登录' });
+    } else {
+      setNotice({ ok: false, text: res.error || '登录失败' });
+    }
+  };
+
+  const handleEmailRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      setNotice({ ok: false, text: '请输入有效的邮箱地址（推荐使用 QQ 邮箱）' });
+      return;
+    }
+    if (code.replace(/\D/g, '').length !== 6) {
+      setNotice({ ok: false, text: '请先点击「获取验证码」，填入邮箱收到的 6 位数字' });
+      return;
+    }
+    if (password.trim().length < 6) {
+      setNotice({ ok: false, text: '请设置至少 6 位登录密码' });
+      return;
+    }
+    const res = await registerEmailCloud({
+      email: cleanEmail,
+      code: code.trim(),
+      password: password.trim(),
+      displayName: displayName.trim() || undefined,
+      wechatId: regWechatId.trim() || undefined,
     });
     if (res.ok) {
       setNotice({
         ok: true,
         text: res.referralApplied
-          ? '登录成功！已获得受邀首局免费复活体验券，且与《词海擂台》账号自动互通'
-          : '登录成功！《指板光》与《词海擂台》已自动打通免重复登录',
+          ? '🎉 邮箱验证注册成功！已赠送受邀首局免费复活券，双端自动互通'
+          : '🎉 邮箱验证注册成功！《指板光》与《词海擂台》已自动打通',
       });
     } else {
-      setNotice({ ok: false, text: res.error || '登录失败，请稍后重试' });
+      setNotice({ ok: false, text: res.error || '注册失败' });
     }
   };
 
-  const handleWechatQuickLogin = async (e: React.FormEvent) => {
+  const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
-    if (!wechatId.trim() && !wechatName.trim()) {
-      setNotice({ ok: false, text: '请输入您的微信号或微信昵称' });
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      setNotice({ ok: false, text: '请输入已注册的邮箱地址' });
       return;
     }
-    const res = await loginCloud({
-      mode: 'wechat',
-      wechatId: wechatId.trim() || undefined,
-      displayName: wechatName.trim() || wechatId.trim(),
+    if (code.replace(/\D/g, '').length !== 6) {
+      setNotice({ ok: false, text: '请输入邮箱收到的 6 位验证码' });
+      return;
+    }
+    if (password.trim().length < 6) {
+      setNotice({ ok: false, text: '新密码至少 6 位字符' });
+      return;
+    }
+    const res = await resetEmailPasswordCloud({
+      email: cleanEmail,
+      code: code.trim(),
+      newPassword: password.trim(),
     });
     if (res.ok) {
-      setNotice({
-        ok: true,
-        text: '微信账号登录成功！与《词海擂台》共享好友复活特权与云端进度',
-      });
+      setNotice({ ok: true, text: '密码已重置并自动登录！' });
     } else {
-      setNotice({ ok: false, text: res.error || '登录失败，请稍后重试' });
+      setNotice({ ok: false, text: res.error || '重置失败' });
     }
   };
 
-  const handleStudentLogin = async (e: React.FormEvent) => {
+  const handleBindClassCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNotice(null);
-    if (!classCode.trim()) {
-      setNotice({ ok: false, text: '请输入班级口令（示例：JIAYIN2026）' });
-      return;
-    }
-    const res = await loginCloud({
-      mode: 'student',
-      displayName: studentName.trim() || '佳茵学员',
-      classCode: classCode.trim().toUpperCase(),
-    });
-    if (res.ok) {
-      setNotice({ ok: true, text: '佳茵学员认证成功！已自动同步好友复活特权与每周作业' });
-    } else {
-      setNotice({ ok: false, text: res.error || '验证失败，请核对口令' });
+    if (!classCodeInput.trim()) return;
+    setFriendBusy(true);
+    setFriendMsg(null);
+    try {
+      const res = await bindStudentClass(classCodeInput.trim());
+      if (res.ok) {
+        setClassCodeInput('');
+        setFriendMsg({ ok: true, text: '🎓 班级口令绑定成功！每周作业、Pro 与好友特权已全部开通' });
+      } else {
+        setFriendMsg({ ok: false, text: res.error || '口令无效' });
+      }
+    } finally {
+      setFriendBusy(false);
     }
   };
 
@@ -235,13 +322,10 @@ export const AuthPage: React.FC = () => {
           </div>
           <p className="text-[13px] text-[var(--text-muted)] truncate mt-0.5">
             {user.loggedIn
-              ? user.reviveStatus?.badgeText ||
-                (user.studentClassCode
-                  ? `佳茵在读学员 · ${user.studentClassCode}`
-                  : user.wechatId
-                    ? `微信：${user.wechatId}`
-                    : user.phone || '佳茵统一账号')
-              : t('登录后与《词海擂台》双端互通，解锁云端同步', 'Sign in to sync across FretGlow & Word PK')}
+              ? user.email
+                ? `${user.email} · ${user.reviveStatus?.badgeText || '已验证邮箱'}`
+                : user.reviveStatus?.badgeText || '佳茵统一账号'
+              : t('用 QQ 邮箱/常用邮箱真验证码注册，与《词海擂台》双端互通', 'Verify with email to sync FretGlow & Word PK')}
           </p>
         </div>
       </section>
@@ -376,7 +460,7 @@ export const AuthPage: React.FC = () => {
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
             subtitle={t('安卓 APK、iPhone 桌面版与 IPA 安装包', 'Android APK, iOS PWA & IPA')}
-            value="v2.1"
+            value="v2.2"
             onClick={() => navigate('/download')}
             chevron
           />
@@ -471,6 +555,32 @@ export const AuthPage: React.FC = () => {
                     </button>
                   </div>
                 </div>
+              )}
+
+              {!user.studentClassCode && (
+                <form
+                  onSubmit={(e) => void handleBindClassCode(e)}
+                  className="rounded-[12px] bg-[#FF9500]/8 border border-[#FF9500]/25 p-3 space-y-2"
+                >
+                  <div className="text-[12.5px] font-bold text-[#B25A00] inline-flex items-center gap-1">
+                    <GraduationCap className="w-4 h-4" /> 佳茵在读学员？绑定班级口令同步每周作业
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={classCodeInput}
+                      onChange={(e) => setClassCodeInput(e.target.value)}
+                      placeholder="输入班级口令（如 JIAYIN2026）"
+                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] font-mono uppercase"
+                    />
+                    <button
+                      type="submit"
+                      disabled={friendBusy}
+                      className="px-3 h-9 rounded-[10px] bg-[#FF9500] text-white text-[12px] font-bold shrink-0"
+                    >
+                      绑定
+                    </button>
+                  </div>
+                </form>
               )}
 
               {!user.isFriend && (
@@ -569,107 +679,220 @@ export const AuthPage: React.FC = () => {
           </div>
         ) : (
           <section className="ios-group p-4 space-y-4">
-            <div className="rounded-[12px] bg-[var(--accent-soft)]/60 px-3 py-2 text-[12px] text-[var(--text-secondary)]">
-              一次登录，<strong>《指板光》App 与《词海擂台》网页版自动打通</strong>，云端永久保存好友复活特权与邀请战绩。
+            <div className="rounded-[12px] bg-[var(--accent-soft)]/60 px-3 py-2 text-[12px] text-[var(--text-secondary)] leading-relaxed">
+              <strong>100% 真实邮箱验证（推荐使用 QQ 邮箱）</strong>：注册发 6 位真验证码邮件、加密密码登录，<strong>《指板光》App 与《词海擂台》双端自动互通</strong>。
             </div>
 
             <IosSegmentedControl
               size="sm"
               value={tab}
-              onChange={setTab}
+              onChange={(next) => {
+                setTab(next);
+                setNotice(null);
+              }}
               options={[
-                { value: 'wechat', label: t('微信登录', 'WeChat') },
-                { value: 'phone', label: t('手机号', 'Phone') },
-                { value: 'student', label: t('学员口令', 'Student') },
+                { value: 'login', label: t('密码登录', 'Sign In') },
+                { value: 'register', label: t('QQ/邮箱注册', 'Register') },
+                { value: 'reset', label: t('忘记密码', 'Reset') },
               ]}
             />
 
-            {tab === 'wechat' && (
-              <div className="space-y-3">
-                {wechatOauthConfigured ? (
-                  <a
-                    href={getWechatOauthStartUrl(window.location.href)}
-                    className="w-full h-11 rounded-[12px] bg-[#07C160] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+            {/* Shared Email Input + 1-Tap QQ/163 Suffix Chips */}
+            <div className="space-y-2">
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="输 QQ 号点下方 @qq.com，或输入完整邮箱"
+                  className="w-full h-11 pl-10 pr-3.5 ios-search-field text-[15px]"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {EMAIL_SUFFIXES.map((item) => (
+                  <button
+                    key={item.suffix}
+                    type="button"
+                    onClick={() => applyEmailSuffix(item.suffix)}
+                    className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition active:scale-95 ${
+                      item.suffix === '@qq.com'
+                        ? 'bg-[#007AFF]/12 text-[#007AFF]'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                    }`}
                   >
-                    <MessageCircle className="w-4 h-4" />
-                    {t('微信官方一键授权登录', 'Continue with WeChat OAuth')}
-                  </a>
-                ) : (
-                  <form onSubmit={(e) => void handleWechatQuickLogin(e)} className="space-y-3">
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {tab === 'login' && (
+              <form onSubmit={(e) => void handleEmailLogin(e)} className="space-y-3">
+                {loginWithCode ? (
+                  <div className="flex gap-2">
                     <input
-                      value={wechatId}
-                      onChange={(e) => setWechatId(e.target.value)}
-                      placeholder={t('您的微信号（用于核对冯老师好友复活特权）', 'Your WeChat ID')}
-                      className="w-full h-11 px-3.5 ios-search-field text-[15px]"
-                    />
-                    <input
-                      value={wechatName}
-                      onChange={(e) => setWechatName(e.target.value)}
-                      placeholder={t('微信昵称（选填，用于战绩海报展示）', 'Display nickname (optional)')}
-                      className="w-full h-11 px-3.5 ios-search-field text-[15px]"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      inputMode="numeric"
+                      placeholder="邮箱收到的 6 位数字验证码"
+                      className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
                     />
                     <button
-                      type="submit"
-                      disabled={authLoading}
-                      className="w-full h-11 rounded-[12px] bg-[#07C160] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
+                      type="button"
+                      disabled={sendingCode || cooldown > 0}
+                      onClick={() => void handleSendCode('login')}
+                      className="px-3.5 h-11 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-semibold shrink-0 disabled:opacity-50"
                     >
-                      <MessageCircle className="w-4 h-4" />
-                      {authLoading ? '登录中…' : t('微信快捷授权登录（双端互通）', 'Continue with WeChat')}
+                      {cooldown > 0 ? `${cooldown}s` : sendingCode ? '发送中…' : '获取验证码'}
                     </button>
-                  </form>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="请输入登录密码（6 位以上）"
+                      className="w-full h-11 pl-10 pr-3.5 ios-search-field text-[15px]"
+                    />
+                  </div>
                 )}
-              </div>
-            )}
 
-            {tab === 'phone' && (
-              <form onSubmit={(e) => void handlePhoneLogin(e)} className="space-y-3">
-                <input
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  inputMode="tel"
-                  placeholder={t('请输入 11 位中国大陆手机号', 'Mobile phone number')}
-                  className="w-full h-11 px-3.5 ios-search-field text-[15px]"
-                />
-                <input
-                  value={phoneName}
-                  onChange={(e) => setPhoneName(e.target.value)}
-                  placeholder={t('您的昵称（选填，例如：小明同学）', 'Nickname (optional)')}
-                  className="w-full h-11 px-3.5 ios-search-field text-[15px]"
-                />
                 <button
                   type="submit"
                   disabled={authLoading}
                   className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
                 >
-                  <Smartphone className="w-4 h-4" />
-                  {authLoading ? '登录中…' : t('手机号一键登录（双端互通）', 'Sign in with Phone')}
+                  <Mail className="w-4 h-4" />
+                  {authLoading ? '验证登录中…' : '安全登录（双端互通）'}
+                </button>
+
+                <div className="flex items-center justify-between text-[12px] text-[var(--text-muted)] pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setLoginWithCode((v) => !v)}
+                    className="text-[#007AFF] font-semibold"
+                  >
+                    {loginWithCode ? '改用密码登录' : '改用邮箱验证码登录'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('register')}
+                    className="text-[var(--accent)] font-semibold"
+                  >
+                    还没账号？去 QQ 邮箱注册 →
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {tab === 'register' && (
+              <form onSubmit={(e) => void handleEmailRegister(e)} className="space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder="输入 6 位邮箱验证码"
+                    className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingCode || cooldown > 0}
+                    onClick={() => void handleSendCode('register')}
+                    className="px-3.5 h-11 rounded-[10px] bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-bold shrink-0 disabled:opacity-50"
+                  >
+                    {cooldown > 0 ? `${cooldown}s 后重发` : sendingCode ? '发送中…' : '发送验证码'}
+                  </button>
+                </div>
+                <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
+                  💡 微信绑定过「QQ 邮箱提醒」会直接弹窗收到验证码；未收到请顺手查看垃圾箱。
+                </p>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="设置登录密码（至少 6 位，以后免收码直接登）"
+                    className="w-full h-11 pl-10 pr-3.5 ios-search-field text-[15px]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="昵称（选填）"
+                    className="h-10 px-3 ios-search-field text-[14px]"
+                  />
+                  <input
+                    value={regWechatId}
+                    onChange={(e) => setRegWechatId(e.target.value)}
+                    placeholder="微信号（选填，核对好友）"
+                    className="h-10 px-3 ios-search-field text-[14px]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  {authLoading ? '正在验证并注册…' : '验证邮箱并完成注册'}
                 </button>
               </form>
             )}
 
-            {tab === 'student' && (
-              <form onSubmit={(e) => void handleStudentLogin(e)} className="space-y-3">
+            {tab === 'reset' && (
+              <form onSubmit={(e) => void handleResetPassword(e)} className="space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder="输入 6 位重置验证码"
+                    className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
+                  />
+                  <button
+                    type="button"
+                    disabled={sendingCode || cooldown > 0}
+                    onClick={() => void handleSendCode('reset')}
+                    className="px-3.5 h-11 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-semibold shrink-0 disabled:opacity-50"
+                  >
+                    {cooldown > 0 ? `${cooldown}s` : sendingCode ? '发送中…' : '获取验证码'}
+                  </button>
+                </div>
                 <input
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder={t('学员姓名或昵称', 'Student name')}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="设置新的登录密码（至少 6 位）"
                   className="w-full h-11 px-3.5 ios-search-field text-[15px]"
-                />
-                <input
-                  value={classCode}
-                  onChange={(e) => setClassCode(e.target.value)}
-                  placeholder={t('班级口令（示例：JIAYIN2026）', 'Class Code (JIAYIN2026)')}
-                  className="w-full h-11 px-3.5 ios-search-field text-[15px] font-mono uppercase"
                 />
                 <button
                   type="submit"
                   disabled={authLoading}
                   className="w-full h-11 rounded-[12px] bg-[#FF9500] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
                 >
-                  <GraduationCap className="w-4 h-4" />
-                  {authLoading ? '认证中…' : t('绑定佳茵在读学员（自动认证好友）', 'Verify Student Code')}
+                  <KeyRound className="w-4 h-4" />
+                  {authLoading ? '正在重置…' : '重置密码并自动登录'}
                 </button>
               </form>
+            )}
+
+            {wechatOauthConfigured && (
+              <div className="pt-2 border-t border-[var(--ios-separator)]">
+                <a
+                  href={getWechatOauthStartUrl(window.location.href)}
+                  className="w-full h-11 rounded-[12px] bg-[#07C160] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  微信官方一键授权登录
+                </a>
+              </div>
             )}
 
             {notice && (
