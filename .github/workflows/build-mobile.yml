@@ -2,6 +2,19 @@ name: Build Mobile Apps (iOS IPA & Android APK)
 
 on:
   workflow_dispatch:
+    inputs:
+      build_android:
+        description: 'Build Android APK'
+        type: boolean
+        default: true
+      build_ios:
+        description: 'Build iOS IPA'
+        type: boolean
+        default: true
+      ios_runner:
+        description: 'macOS runner label for iOS build'
+        type: string
+        default: 'macos-15-intel'
   push:
     branches: [main]
     paths:
@@ -16,6 +29,7 @@ on:
 jobs:
   build-android-apk:
     name: Build Android APK
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_android != false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +59,8 @@ jobs:
 
   build-ios-ipa:
     name: Build iOS IPA (Xcode macOS)
-    runs-on: macos-15
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_ios != false }}
+    runs-on: ${{ inputs.ios_runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
