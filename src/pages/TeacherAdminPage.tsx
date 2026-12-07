@@ -27,6 +27,14 @@ import {
   type CloudStudentSummary,
   type StoreSettings,
 } from '../services/cloudApi';
+import {
+  adminSetUserFriend,
+  adminUpdateGrowthPolicy,
+  fetchGrowthAdmin,
+  type GrowthAdminStats,
+  type GrowthPolicyAdmin,
+  type PublicUnifiedUser,
+} from '../services/unifiedAuth';
 import { IosSegmentedControl, IosSquircleIcon } from '../components/IosPrimitives';
 import { describeApiTarget, getCustomApiBase, setCustomApiBase } from '../services/apiBase';
 
@@ -50,10 +58,17 @@ export const TeacherAdminPage: React.FC = () => {
   const [customApiInput, setCustomApiInput] = useState(() => getCustomApiBase());
   const didAutoLoginRef = useRef(false);
 
-  const [tab, setTab] = useState<'homework' | 'bookings' | 'roster' | 'store'>('homework');
+  const [tab, setTab] = useState<'homework' | 'bookings' | 'roster' | 'growth' | 'store'>('growth');
   const [homeworks, setHomeworks] = useState<CloudHomeworkItem[]>([]);
   const [bookings, setBookings] = useState<CloudBookingItem[]>([]);
   const [students, setStudents] = useState<CloudStudentSummary[]>([]);
+  const [growthUsers, setGrowthUsers] = useState<PublicUnifiedUser[]>([]);
+  const [growthStats, setGrowthStats] = useState<GrowthAdminStats | null>(null);
+  const [growthFilter, setGrowthFilter] = useState<'all' | 'pending' | 'friend' | 'ambassador'>('all');
+  const [passcodesInput, setPasscodesInput] = useState('JY2026,0319,VIP888,FLINING,DY2026,LS2026,VIP666,JIAYIN');
+  const [dailyFreeInput, setDailyFreeInput] = useState(2);
+  const [bonusDaysInput, setBonusDaysInput] = useState(3);
+  const [ambassadorInput, setAmbassadorInput] = useState(3);
   const [toast, setToast] = useState<string | null>(null);
 
   // New Homework Form
@@ -87,13 +102,24 @@ export const TeacherAdminPage: React.FC = () => {
           setUnlocked(false);
           return false;
         }
-        const [hws, ros] = await Promise.all([
+        const [hws, ros, gr] = await Promise.all([
           fetchHomeworkList('ALL', activePin),
           fetchStudentRosterAdmin(activePin),
+          fetchGrowthAdmin(activePin),
         ]);
         setBookings(bk.items);
         setHomeworks(hws);
         setStudents(ros.students);
+        if (gr.ok) {
+          setGrowthUsers(gr.users);
+          setGrowthStats(gr.stats || null);
+          if (gr.policy) {
+            setPasscodesInput(gr.policy.friendPasscodes.join(','));
+            setDailyFreeInput(gr.policy.dailyFreeRevives);
+            setBonusDaysInput(gr.policy.referralBonusDays);
+            setAmbassadorInput(gr.policy.ambassadorThreshold);
+          }
+        }
         setUnlocked(true);
         try {
           sessionStorage.setItem(PIN_SESSION_KEY, activePin);
@@ -146,6 +172,36 @@ export const TeacherAdminPage: React.FC = () => {
       void refreshHomework();
     } else {
       showToast(res.error || '发布失败');
+    }
+  };
+
+  const handleToggleUserFriend = async (userId: string, nextFriend: boolean) => {
+    const res = await adminSetUserFriend(pin, userId, nextFriend);
+    if (res.ok && res.user) {
+      setGrowthUsers((prev) => prev.map((x) => (x.userId === userId ? res.user! : x)));
+      showToast(nextFriend ? '已认证为「佳茵好友」，学员端自动解锁复活特权' : '已取消该账号好友标记');
+    } else {
+      showToast(res.error || '操作失败');
+    }
+  };
+
+  const handleSaveGrowthPolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const codes = passcodesInput
+      .split(/[,，\s]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    const res = await adminUpdateGrowthPolicy(pin, {
+      friendPasscodes: codes.length ? codes : ['JY2026', '0319', 'VIP888', 'FLINING'],
+      dailyFreeRevives: dailyFreeInput,
+      referralBonusDays: bonusDaysInput,
+      ambassadorThreshold: ambassadorInput,
+      shareUnlocksDailyUnlimited: true,
+    } as Partial<GrowthPolicyAdmin>);
+    if (res.ok) {
+      showToast('裂变与复活规则已实时生效！');
+    } else {
+      showToast(res.error || '保存规则失败');
     }
   };
 
@@ -325,12 +381,186 @@ export const TeacherAdminPage: React.FC = () => {
         value={tab}
         onChange={setTab}
         options={[
+          {
+            value: 'growth',
+            label: `好友/裂变${growthStats?.pendingCount ? ` (${growthStats.pendingCount}待审)` : ` (${growthUsers.length})`}`,
+          },
           { value: 'homework', label: `作业 (${homeworks.length})` },
           { value: 'bookings', label: `预约 (${bookings.length})` },
           { value: 'roster', label: `打卡 (${students.length})` },
           { value: 'store', label: '门店/码' },
         ]}
       />
+
+      {/* 0. Unified Users, Friend Verification & Fission Growth Panel */}
+      {tab === 'growth' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="ios-group p-3 text-center">
+              <div className="text-[20px] font-bold text-[var(--text-primary)]">{growthStats?.totalUsers ?? growthUsers.length}</div>
+              <div className="text-[11px] text-[var(--text-muted)]">双端总账号</div>
+            </div>
+            <div className="ios-group p-3 text-center">
+              <div className="text-[20px] font-bold text-[#34C759]">{growthStats?.friendCount ?? 0}</div>
+              <div className="text-[11px] text-[var(--text-muted)]">已认证好友</div>
+            </div>
+            <div className="ios-group p-3 text-center">
+              <div className="text-[20px] font-bold text-[#FF3B30]">{growthStats?.pendingCount ?? 0}</div>
+              <div className="text-[11px] text-[var(--text-muted)]">待审好友申请</div>
+            </div>
+            <div className="ios-group p-3 text-center">
+              <div className="text-[20px] font-bold text-[#FF9500]">
+                {growthStats?.totalReferrals ?? 0} / {growthStats?.totalShares ?? 0}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">真拉新 / 晒海报</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {(
+              [
+                ['all', `全部 (${growthUsers.length})`],
+                ['pending', `待审申请 (${growthUsers.filter((u) => u.friendStatus === 'pending' && !u.isFriend).length})`],
+                ['friend', `已认证好友 (${growthUsers.filter((u) => u.isFriend).length})`],
+                ['ambassador', `推广大使 (${growthUsers.filter((u) => u.ambassadorLevel >= 1).length})`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setGrowthFilter(k)}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition ${
+                  growthFilter === k
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <section className="ios-group divide-y divide-[var(--ios-separator)] overflow-hidden">
+            {growthUsers
+              .filter((u) => {
+                if (growthFilter === 'pending') return u.friendStatus === 'pending' && !u.isFriend;
+                if (growthFilter === 'friend') return u.isFriend;
+                if (growthFilter === 'ambassador') return u.ambassadorLevel >= 1;
+                return true;
+              })
+              .map((u) => (
+                <div key={u.userId} className="p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[14px] font-bold text-[var(--text-primary)] truncate">
+                        {u.displayName}
+                      </span>
+                      {u.ambassadorLevel >= 1 ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#FF9500]/15 text-[#FF9500] text-[10px] font-bold">
+                          👑 推广大使
+                        </span>
+                      ) : u.isFriend ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#34C759]/15 text-[#248A3D] text-[10px] font-bold">
+                          💚 佳茵好友
+                        </span>
+                      ) : u.friendStatus === 'pending' ? (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#FF3B30]/15 text-[#FF3B30] text-[10px] font-bold">
+                          ⏳ 待审核好友
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded-full bg-black/5 text-[var(--text-muted)] text-[10px] font-semibold">
+                          未认证
+                        </span>
+                      )}
+                      <span className="text-[11px] font-mono text-[var(--text-muted)]">#{u.inviteCode}</span>
+                    </div>
+                    <div className="text-[12px] text-[var(--text-secondary)] flex flex-wrap gap-x-3 gap-y-0.5">
+                      {u.phone && <span>📱 {u.phone}</span>}
+                      {(u.friendAppliedWechat || u.wechatId) && (
+                        <span>💬 微信：{u.friendAppliedWechat || u.wechatId}</span>
+                      )}
+                      <span>🎯 拉新 {u.invitedCount} 人 · 晒图 {u.reviveStatus.totalShares} 次 · 复活 {u.reviveStatus.totalRevives} 次</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleUserFriend(u.userId, !u.isFriend)}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-[12px] font-bold active:opacity-75 ${
+                      u.isFriend
+                        ? 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                        : 'bg-[#34C759] text-white'
+                    }`}
+                  >
+                    {u.isFriend ? '撤销好友' : '✅ 设为好友'}
+                  </button>
+                </div>
+              ))}
+            {growthUsers.length === 0 && (
+              <div className="p-6 text-center text-[13px] text-[var(--text-muted)]">
+                暂无统一账号注册记录，学员在《指板光》或《词海擂台》登录后会实时出现在这里。
+              </div>
+            )}
+          </section>
+
+          <form onSubmit={(e) => void handleSaveGrowthPolicy(e)} className="ios-group p-4 space-y-3">
+            <div className="text-[14px] font-bold text-[var(--text-primary)]">
+              复活与裂变规则实时配置
+            </div>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                好友秒认证口令（英文逗号分隔，不区分大小写）
+              </span>
+              <input
+                value={passcodesInput}
+                onChange={(e) => setPasscodesInput(e.target.value)}
+                className="w-full h-10 px-3 ios-search-field text-[13px] font-mono"
+              />
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">好友每日免费复活</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={dailyFreeInput}
+                  onChange={(e) => setDailyFreeInput(Number(e.target.value) || 0)}
+                  className="w-full h-10 px-3 ios-search-field text-[14px]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">邀1人送免分享天</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={bonusDaysInput}
+                  onChange={(e) => setBonusDaysInput(Number(e.target.value) || 3)}
+                  className="w-full h-10 px-3 ios-search-field text-[14px]"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">大使拉新人数门槛</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={ambassadorInput}
+                  onChange={(e) => setAmbassadorInput(Number(e.target.value) || 3)}
+                  className="w-full h-10 px-3 ios-search-field text-[14px]"
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="w-full h-10 rounded-[11px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              保存裂变规则到云端
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* 1. Homework Publisher & List */}
       {tab === 'homework' && (

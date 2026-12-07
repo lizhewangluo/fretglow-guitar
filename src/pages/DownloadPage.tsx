@@ -26,17 +26,17 @@ interface DownloadManifest {
 }
 
 const DEFAULT_MANIFEST: DownloadManifest = {
-  version: 'v2.0',
+  version: 'v2.1',
   updatedAt: '',
   apk: {
     path: '/downloads/FretGlow-Android.apk',
-    fileName: '指板光_FretGlow_v2.0.apk',
-    sizeBytes: 4_911_528,
+    fileName: '指板光_FretGlow_v2.1.apk',
+    sizeBytes: 4_920_000,
   },
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
-    fileName: '指板光_FretGlow_v2.0_iOS.ipa',
-    sizeBytes: 1_398_702,
+    fileName: '指板光_FretGlow_v2.1_iOS.ipa',
+    sizeBytes: 1_410_000,
   },
 };
 
@@ -148,7 +148,7 @@ export const DownloadPage: React.FC = () => {
 
       <a
         href={manifest.apk?.path || '/downloads/FretGlow-Android.apk'}
-        download={manifest.apk?.fileName || '指板光_FretGlow_v2.0.apk'}
+        download={manifest.apk?.fileName || '指板光_FretGlow_v2.1.apk'}
         className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
       >
         <Download className="w-4 h-4" />
@@ -216,7 +216,7 @@ export const DownloadPage: React.FC = () => {
       <div className="space-y-2">
         <a
           href={manifest.ipa?.path || '/downloads/FretGlow-iOS.ipa'}
-          download={manifest.ipa?.fileName || '指板光_FretGlow_v2.0_iOS.ipa'}
+          download={manifest.ipa?.fileName || '指板光_FretGlow_v2.1_iOS.ipa'}
           className="w-full h-11 rounded-[12px] bg-[#007AFF] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
         >
           <Download className="w-4 h-4" />
@@ -312,10 +312,10 @@ export const DownloadPage: React.FC = () => {
           </span>
         </div>
         <ul className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] space-y-1.5">
-          <li>• <strong>AI 名师白板 v3.2</strong>：新增二次函数坐标系、物理受力/电路图、化学方程式卡片，支持定向追问重讲</li>
-          <li>• <strong>拍作业自动去阴影</strong>：内置扫描增白与整页多题一键切换，安卓客户端补全原生拍照权限</li>
-          <li>• <strong>极速流畅体验</strong>：全新简化调音器/和弦库/节拍器界面，0ms 页面切换与防白屏自愈</li>
-          <li>• <strong>佳茵乐器服务直达</strong>：内置官方微信号/二维码预约试听与《词海擂台》趣味背词入口</li>
+          <li>• <strong>双端统一登录（SSO）</strong>：微信/手机号一次登录，《指板光》与《词海擂台》自动互通免重复登录</li>
+          <li>• <strong>好友复活与裂变中心</strong>：认证佳茵好友享《词海擂台》复活特权，专属邀请码拉新晋升推广大使</li>
+          <li>• <strong>AI 名师白板 v3.2</strong>：二次函数坐标系、物理受力/电路图、化学方程式卡片、分步追问与去阴影扫描</li>
+          <li>• <strong>极速流畅体验</strong>：简化调音器/和弦库/节拍器界面，0ms 页面切换与安卓原生拍照权限</li>
         </ul>
       </section>
 

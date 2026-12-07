@@ -16,22 +16,73 @@ export interface D1DatabaseLike {
 export interface CloudDbEnv {
   DB?: D1DatabaseLike;
   TEACHER_ADMIN_PIN?: string;
+  WECHAT_APP_ID?: string;
+  WECHAT_APP_SECRET?: string;
+  WECHAT_OAUTH_TYPE?: string;
+  SSO_COOKIE_DOMAIN?: string;
 }
 
 export const API_CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, Authorization',
   'Cache-Control': 'no-store',
 };
 
-export function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: API_CORS_HEADERS });
+function isTrustedOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    const h = u.hostname.toLowerCase();
+    return (
+      h === '031988.xyz' ||
+      h.endsWith('.031988.xyz') ||
+      h.endsWith('.edgeone.dev') ||
+      h.endsWith('.pages.dev') ||
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h.startsWith('192.168.') ||
+      u.protocol === 'capacitor:' ||
+      u.protocol === 'ionic:'
+    );
+  } catch {
+    return false;
+  }
 }
 
-export function optionsResponse(): Response {
-  return new Response(null, { status: 204, headers: API_CORS_HEADERS });
+export function corsHeadersFor(request?: Request): Record<string, string> {
+  const origin = request?.headers.get('Origin') || '';
+  if (origin && isTrustedOrigin(origin)) {
+    return {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+      'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, Authorization',
+      Vary: 'Origin',
+      'Cache-Control': 'no-store',
+    };
+  }
+  return { ...API_CORS_HEADERS };
+}
+
+export function jsonResponse(
+  body: unknown,
+  status = 200,
+  request?: Request,
+  extraHeaders?: Record<string, string>
+): Response {
+  const headers: Record<string, string> = {
+    ...corsHeadersFor(request),
+    ...(extraHeaders || {}),
+  };
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+export function optionsResponse(request?: Request): Response {
+  const headers = corsHeadersFor(request);
+  delete headers['Content-Type'];
+  return new Response(null, { status: 204, headers });
 }
 
 export function isTeacherAuthorized(request: Request, env: CloudDbEnv): boolean {

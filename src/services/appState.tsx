@@ -12,17 +12,39 @@ import {
   type CloudHomeworkItem,
   type StoreSettings,
 } from './cloudApi';
+import {
+  applyFriendVerification,
+  buildWordPkSsoUrl,
+  captureIncomingSsoAndRef,
+  fetchAuthMe,
+  loginUnified,
+  logoutUnified,
+  verifyFriendPasscode,
+  type PublicUnifiedUser,
+  type ReviveStatus,
+} from './unifiedAuth';
 
 export type ThemeMode = 'light' | 'dark';
 export type LangMode = 'zh' | 'en';
 
 export interface UserProfile {
   loggedIn: boolean;
+  userId?: string;
   displayName: string;
   phone?: string;
-  provider?: 'phone' | 'wechat' | 'student';
+  wechatId?: string;
+  avatarUrl?: string;
+  provider?: 'phone' | 'wechat' | 'wechat_oauth' | 'student';
   isPro: boolean;
   studentClassCode?: string;
+  isFriend?: boolean;
+  friendStatus?: 'none' | 'pending' | 'approved';
+  friendAppliedWechat?: string;
+  inviteCode?: string;
+  invitedCount?: number;
+  ambassadorLevel?: number;
+  freeUnlimitedUntil?: string;
+  reviveStatus?: ReviveStatus;
 }
 
 export interface CustomSong {
@@ -61,12 +83,24 @@ interface AppContextValue {
   voice: GuitarVoice;
   setVoice: (v: GuitarVoice) => void;
   user: UserProfile;
+  authLoading: boolean;
   loginDemo: (params: {
     displayName: string;
     phone?: string;
     provider: 'phone' | 'wechat' | 'student';
     studentClassCode?: string;
   }) => void;
+  loginCloud: (params: {
+    mode: 'phone' | 'wechat' | 'student';
+    phone?: string;
+    wechatId?: string;
+    displayName?: string;
+    classCode?: string;
+  }) => Promise<{ ok: boolean; error?: string; referralApplied?: boolean }>;
+  refreshAuthUser: () => Promise<PublicUnifiedUser | null>;
+  verifyFriendCode: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  applyFriendByWechat: (wechatId: string) => Promise<{ ok: boolean; error?: string }>;
+  openWordPkWithSso: () => void;
   logout: () => void;
   toggleDemoPro: () => void;
   stats: PracticeStats;
@@ -123,11 +157,34 @@ const DEFAULT_USER: UserProfile = {
 
 function computeStudentId(u: UserProfile): string | null {
   if (!u.loggedIn) return null;
+  if (u.userId && u.userId.trim()) return `uid:${u.userId.trim()}`;
   if (u.phone && u.phone.trim()) return `phone:${u.phone.trim()}`;
   if (u.studentClassCode && u.studentClassCode.trim()) {
     return `stu:${u.studentClassCode.trim().toUpperCase()}:${u.displayName.trim() || 'member'}`;
   }
   return `usr:${u.provider || 'local'}:${u.displayName.trim() || 'guest'}`;
+}
+
+function mapCloudUserToProfile(cu: PublicUnifiedUser): UserProfile {
+  return {
+    loggedIn: true,
+    userId: cu.userId,
+    displayName: cu.displayName,
+    phone: cu.phone || undefined,
+    wechatId: cu.wechatId || undefined,
+    avatarUrl: cu.avatarUrl || undefined,
+    provider: cu.provider,
+    isPro: cu.isPro || cu.isFriend,
+    studentClassCode: cu.studentClassCode || undefined,
+    isFriend: cu.isFriend,
+    friendStatus: cu.friendStatus,
+    friendAppliedWechat: cu.friendAppliedWechat || undefined,
+    inviteCode: cu.inviteCode,
+    invitedCount: cu.invitedCount,
+    ambassadorLevel: cu.ambassadorLevel,
+    freeUnlimitedUntil: cu.freeUnlimitedUntil || undefined,
+    reviveStatus: cu.reviveStatus,
+  };
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -194,6 +251,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [cloudHomework, setCloudHomework] = useState<CloudHomeworkItem[]>([]);
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
   const [syncingCloud, setSyncingCloud] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
     try {
@@ -329,6 +387,107 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toggleLang = useCallback(() => setLang((prev) => (prev === 'zh' ? 'en' : 'zh')), []);
   const t = useCallback((zh: string, en: string) => (lang === 'zh' ? zh : en), [lang]);
 
+  const pullStatsForUser = useCallback((nextUser: UserProfile) => {
+    const studentId = computeStudentId(nextUser);
+    if (!studentId) return;
+    void pullStudentCloudSync(studentId).then((cloud) => {
+      if (cloud.found && cloud.stats) {
+        setStats((localPrev) => {
+          const c = cloud.stats as Partial<PracticeStats>;
+          const mergedSongsMap = new Map<string, CustomSong>();
+          [...(c.customSongs || []), ...localPrev.customSongs].forEach((s) =>
+            mergedSongsMap.set(s.id, s)
+          );
+          return {
+            ...DEFAULT_STATS,
+            ...localPrev,
+            ...c,
+            streakDays: Math.max(localPrev.streakDays, Number(c.streakDays) || 1),
+            sessionsThisWeek: Math.max(localPrev.sessionsThisWeek, Number(c.sessionsThisWeek) || 0),
+            checkupsPassed: Math.max(localPrev.checkupsPassed, Number(c.checkupsPassed) || 0),
+            customSongs: Array.from(mergedSongsMap.values()),
+          };
+        });
+        if (cloud.updatedAt) setLastCloudSyncAt(cloud.updatedAt);
+      }
+    });
+  }, []);
+
+  const refreshAuthUser = useCallback(async (): Promise<PublicUnifiedUser | null> => {
+    setAuthLoading(true);
+    try {
+      const me = await fetchAuthMe();
+      if (me.authenticated && me.user) {
+        const mapped = mapCloudUserToProfile(me.user);
+        setUser(mapped);
+        pullStatsForUser(mapped);
+        return me.user;
+      }
+      return null;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, [pullStatsForUser]);
+
+  // Auto-consume cross-app ?sso= token / .031988.xyz SSO cookie on mount
+  useEffect(() => {
+    captureIncomingSsoAndRef();
+    void refreshAuthUser();
+  }, [refreshAuthUser]);
+
+  const loginCloud = useCallback(
+    async (params: {
+      mode: 'phone' | 'wechat' | 'student';
+      phone?: string;
+      wechatId?: string;
+      displayName?: string;
+      classCode?: string;
+    }): Promise<{ ok: boolean; error?: string; referralApplied?: boolean }> => {
+      setAuthLoading(true);
+      try {
+        const sourceApp = Capacitor.isNativePlatform()
+          ? Capacitor.getPlatform() === 'ios'
+            ? 'fretglow-ios'
+            : 'fretglow-android'
+          : 'fretglow-web';
+        const res = await loginUnified({ ...params, sourceApp });
+        if (res.ok && res.user) {
+          const mapped = mapCloudUserToProfile(res.user);
+          setUser(mapped);
+          pullStatsForUser(mapped);
+          return { ok: true, referralApplied: res.referralApplied };
+        }
+        return { ok: false, error: res.error || '登录失败' };
+      } finally {
+        setAuthLoading(false);
+      }
+    },
+    [pullStatsForUser]
+  );
+
+  const verifyFriendCode = useCallback(async (code: string) => {
+    const res = await verifyFriendPasscode(code);
+    if (res.ok && res.user) {
+      setUser(mapCloudUserToProfile(res.user));
+      return { ok: true };
+    }
+    return { ok: false, error: res.error || '口令校验失败' };
+  }, []);
+
+  const applyFriendByWechat = useCallback(async (wechatId: string) => {
+    const res = await applyFriendVerification(wechatId);
+    if (res.ok && res.user) {
+      setUser(mapCloudUserToProfile(res.user));
+      return { ok: true };
+    }
+    return { ok: false, error: res.error || '提交申请失败' };
+  }, []);
+
+  const openWordPkWithSso = useCallback(() => {
+    const url = buildWordPkSsoUrl(user.inviteCode);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }, [user.inviteCode]);
+
   const loginDemo = useCallback(
     (params: {
       displayName: string;
@@ -345,37 +504,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         studentClassCode: params.studentClassCode,
       };
       setUser(nextUser);
-
-      // Pull existing cloud stats from D1 if this student already practiced on another device
-      const studentId = computeStudentId(nextUser);
-      if (studentId) {
-        void pullStudentCloudSync(studentId).then((cloud) => {
-          if (cloud.found && cloud.stats) {
-            setStats((localPrev) => {
-              const c = cloud.stats as Partial<PracticeStats>;
-              const mergedSongsMap = new Map<string, CustomSong>();
-              [...(c.customSongs || []), ...localPrev.customSongs].forEach((s) =>
-                mergedSongsMap.set(s.id, s)
-              );
-              return {
-                ...DEFAULT_STATS,
-                ...localPrev,
-                ...c,
-                streakDays: Math.max(localPrev.streakDays, Number(c.streakDays) || 1),
-                sessionsThisWeek: Math.max(localPrev.sessionsThisWeek, Number(c.sessionsThisWeek) || 0),
-                checkupsPassed: Math.max(localPrev.checkupsPassed, Number(c.checkupsPassed) || 0),
-                customSongs: Array.from(mergedSongsMap.values()),
-              };
-            });
-            if (cloud.updatedAt) setLastCloudSyncAt(cloud.updatedAt);
-          }
-        });
-      }
+      pullStatsForUser(nextUser);
     },
-    []
+    [pullStatsForUser]
   );
 
   const logout = useCallback(() => {
+    void logoutUnified();
     setUser(DEFAULT_USER);
     setLastCloudSyncAt(null);
   }, []);
@@ -470,7 +605,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         voice,
         setVoice,
         user,
+        authLoading,
         loginDemo,
+        loginCloud,
+        refreshAuthUser,
+        verifyFriendCode,
+        applyFriendByWechat,
+        openWordPkWithSso,
         logout,
         toggleDemoPro,
         stats,

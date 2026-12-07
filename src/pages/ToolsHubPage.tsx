@@ -33,7 +33,7 @@ interface ToolDef {
 
 export const ToolsHubPage: React.FC = () => {
   const navigate = useNavigate();
-  const { lang, t, stats } = useApp();
+  const { lang, t, stats, openWordPkWithSso } = useApp();
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const essentialTools: ToolDef[] = [
@@ -199,7 +199,7 @@ export const ToolsHubPage: React.FC = () => {
               'Grades 1–6 vocab & math battles with photo OCR',
             )}
             value={t('免费玩', 'Free')}
-            onClick={() => window.open('https://pk.031988.xyz', '_blank', 'noopener,noreferrer')}
+            onClick={openWordPkWithSso}
             chevron
             isLast
           />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Smartphone,
@@ -17,10 +17,20 @@ import {
   Shield,
   Download,
   Swords,
+  Copy,
+  Check,
+  KeyRound,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
+import {
+  buildPersonalReferralUrl,
+  fetchWechatOauthStatus,
+  getWechatOauthStartUrl,
+} from '../services/unifiedAuth';
 
 export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
@@ -33,47 +43,156 @@ export const AuthPage: React.FC = () => {
     voice,
     setVoice,
     user,
-    loginDemo,
+    authLoading,
+    loginCloud,
+    refreshAuthUser,
+    verifyFriendCode,
+    applyFriendByWechat,
+    openWordPkWithSso,
     logout,
     toggleDemoPro,
     setPosterOpen,
     setStoreModalOpen,
+    storeSettings,
     lastCloudSyncAt,
     syncingCloud,
     syncCloudNow,
   } = useApp();
 
-  const [tab, setTab] = useState<'phone' | 'wechat' | 'student'>('phone');
+  const [tab, setTab] = useState<'wechat' | 'phone' | 'student'>('wechat');
   const [phone, setPhone] = useState('');
-  const [smsCode, setSmsCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [phoneName, setPhoneName] = useState('');
+  const [wechatId, setWechatId] = useState('');
+  const [wechatName, setWechatName] = useState('');
+  const [wechatOauthConfigured, setWechatOauthConfigured] = useState(false);
   const [classCode, setClassCode] = useState('');
   const [studentName, setStudentName] = useState('');
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const handlePhoneLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPhone = phone.trim() || '138****8888';
-    loginDemo({
-      displayName: `琴友 ${cleanPhone.slice(-4)}`,
-      phone: cleanPhone,
-      provider: 'phone',
-    });
-    setNotice(t('已登录本地演示账号', 'Signed in locally.'));
+  // Friend verification & referral sharing controls
+  const [friendCodeInput, setFriendCodeInput] = useState('');
+  const [applyWechatInput, setApplyWechatInput] = useState('');
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendMsg, setFriendMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    void fetchWechatOauthStatus().then((st) => setWechatOauthConfigured(st.configured));
+  }, []);
+
+  const copyText = async (key: string, val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+    } catch {
+      /* ignore */
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => setCopiedKey(null), 2200);
   };
 
-  const handleStudentLogin = (e: React.FormEvent) => {
+  const handlePhoneLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!classCode.trim()) {
-      setNotice(t('请输入班级口令（体验口令：JIAYIN2026）', 'Enter class code (demo: JIAYIN2026)'));
+    setNotice(null);
+    const cleanPhone = phone.replace(/\D/g, '');
+    if (cleanPhone.length < 7) {
+      setNotice({ ok: false, text: '请输入正确的手机号（至少 7 位数字）' });
       return;
     }
-    loginDemo({
-      displayName: studentName.trim() || '佳茵学员',
-      provider: 'student',
-      studentClassCode: classCode.trim().toUpperCase(),
+    const res = await loginCloud({
+      mode: 'phone',
+      phone: cleanPhone,
+      displayName: phoneName.trim() || undefined,
     });
-    setNotice(t('已绑定佳茵学员身份，解锁 Pro 与课后作业', 'Student code verified!'));
+    if (res.ok) {
+      setNotice({
+        ok: true,
+        text: res.referralApplied
+          ? '登录成功！已获得受邀首局免费复活体验券，且与《词海擂台》账号自动互通'
+          : '登录成功！《指板光》与《词海擂台》已自动打通免重复登录',
+      });
+    } else {
+      setNotice({ ok: false, text: res.error || '登录失败，请稍后重试' });
+    }
+  };
+
+  const handleWechatQuickLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (!wechatId.trim() && !wechatName.trim()) {
+      setNotice({ ok: false, text: '请输入您的微信号或微信昵称' });
+      return;
+    }
+    const res = await loginCloud({
+      mode: 'wechat',
+      wechatId: wechatId.trim() || undefined,
+      displayName: wechatName.trim() || wechatId.trim(),
+    });
+    if (res.ok) {
+      setNotice({
+        ok: true,
+        text: '微信账号登录成功！与《词海擂台》共享好友复活特权与云端进度',
+      });
+    } else {
+      setNotice({ ok: false, text: res.error || '登录失败，请稍后重试' });
+    }
+  };
+
+  const handleStudentLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    if (!classCode.trim()) {
+      setNotice({ ok: false, text: '请输入班级口令（示例：JIAYIN2026）' });
+      return;
+    }
+    const res = await loginCloud({
+      mode: 'student',
+      displayName: studentName.trim() || '佳茵学员',
+      classCode: classCode.trim().toUpperCase(),
+    });
+    if (res.ok) {
+      setNotice({ ok: true, text: '佳茵学员认证成功！已自动同步好友复活特权与每周作业' });
+    } else {
+      setNotice({ ok: false, text: res.error || '验证失败，请核对口令' });
+    }
+  };
+
+  const handleVerifyFriendCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!friendCodeInput.trim()) return;
+    setFriendBusy(true);
+    setFriendMsg(null);
+    try {
+      const res = await verifyFriendCode(friendCodeInput.trim());
+      if (res.ok) {
+        setFriendCodeInput('');
+        setFriendMsg({ ok: true, text: '🎉 恭喜认证「佳茵好友」！《词海擂台》复活特权与全年级词库已同步开通' });
+      } else {
+        setFriendMsg({ ok: false, text: res.error || '口令不对，请加冯老师微信 Flining1990 领取' });
+      }
+    } finally {
+      setFriendBusy(false);
+    }
+  };
+
+  const handleApplyFriend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const wx = (applyWechatInput || user.wechatId || '').trim();
+    if (!wx) {
+      setFriendMsg({ ok: false, text: '请先填写您的微信号，方便冯老师核对' });
+      return;
+    }
+    setFriendBusy(true);
+    setFriendMsg(null);
+    try {
+      const res = await applyFriendByWechat(wx);
+      if (res.ok) {
+        setFriendMsg({ ok: true, text: '已提交给冯老师后台审核！通过后自动点亮「佳茵好友」徽章' });
+      } else {
+        setFriendMsg({ ok: false, text: res.error || '提交失败，请重试' });
+      }
+    } finally {
+      setFriendBusy(false);
+    }
   };
 
   return (
@@ -96,22 +215,33 @@ export const AuthPage: React.FC = () => {
           <User className="w-7 h-7" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[19px] font-semibold text-[var(--text-primary)] truncate">
               {user.loggedIn ? user.displayName : t('未登录琴友', 'Guest Guitarist')}
             </span>
-            {user.isPro && (
+            {user.loggedIn && (user.ambassadorLevel || 0) >= 1 ? (
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FF9500]/15 text-[#FF9500] text-[11px] font-bold">
+                <Crown className="w-3 h-3" /> 推广大使
+              </span>
+            ) : user.loggedIn && user.isFriend ? (
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#248A3D] text-[11px] font-bold">
+                <CheckCircle2 className="w-3 h-3" /> 佳茵好友
+              </span>
+            ) : user.isPro ? (
               <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FF9500]/15 text-[#FF9500] text-[11px] font-semibold">
                 <Crown className="w-3 h-3" /> Pro
               </span>
-            )}
+            ) : null}
           </div>
           <p className="text-[13px] text-[var(--text-muted)] truncate mt-0.5">
             {user.loggedIn
-              ? user.studentClassCode
-                ? `佳茵在读学员 · ${user.studentClassCode}`
-                : user.phone || '微信快捷账号'
-              : t('核心工具、曲库与训练永久免费', 'All core tools & library are free')}
+              ? user.reviveStatus?.badgeText ||
+                (user.studentClassCode
+                  ? `佳茵在读学员 · ${user.studentClassCode}`
+                  : user.wechatId
+                    ? `微信：${user.wechatId}`
+                    : user.phone || '佳茵统一账号')
+              : t('登录后与《词海擂台》双端互通，解锁云端同步', 'Sign in to sync across FretGlow & Word PK')}
           </p>
         </div>
       </section>
@@ -232,8 +362,8 @@ export const AuthPage: React.FC = () => {
             }
             title={t('家有小学生？免费玩《词海擂台》', 'Word PK Arena (Grades 1–6)')}
             subtitle={t('拍课本 3 秒背英语单词 + 数学速算 PK，支持客厅投屏', 'Photo vocab OCR & math battles')}
-            value={t('免费', 'Free')}
-            onClick={() => window.open('https://pk.031988.xyz', '_blank', 'noopener,noreferrer')}
+            value={user.loggedIn ? t('免登直达', 'SSO') : t('免费', 'Free')}
+            onClick={openWordPkWithSso}
             chevron
           />
 
@@ -246,7 +376,7 @@ export const AuthPage: React.FC = () => {
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
             subtitle={t('安卓 APK、iPhone 桌面版与 IPA 安装包', 'Android APK, iOS PWA & IPA')}
-            value="v2.0"
+            value="v2.1"
             onClick={() => navigate('/download')}
             chevron
           />
@@ -267,117 +397,258 @@ export const AuthPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Account Auth / Student Class Code */}
+      {/* Account Auth / Unified Jiayin SSO & Fission Center */}
       <div>
-        <div className="ios-section-header">{t('账号与学员绑定', 'ACCOUNT & STUDENT CODE')}</div>
+        <div className="ios-section-header">{t('佳茵统一账号 · 与《词海擂台》互通', 'UNIFIED ACCOUNT & SSO')}</div>
         {user.loggedIn ? (
-          <section className="ios-group overflow-hidden">
-            <IosListRow
-              icon={
-                <IosSquircleIcon bg="#007AFF">
-                  <Cloud className="w-4 h-4" />
-                </IosSquircleIcon>
-              }
-              title={t('云端跨设备进度同步', 'Cloud Progress Sync')}
-              subtitle={
-                lastCloudSyncAt
-                  ? t(`已同步于 ${new Date(lastCloudSyncAt).toLocaleTimeString('zh-CN')}`, `Synced ${new Date(lastCloudSyncAt).toLocaleTimeString()}`)
-                  : t('自动保存连胜天数、练习时长与自建谱', 'Auto-saves streaks, minutes & custom charts')
-              }
-              right={
+          <div className="space-y-3">
+            {/* Unified Friend & Fission Card */}
+            <section className="ios-group p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#FF9500]" />
+                  <span className="text-[14px] font-bold text-[var(--text-primary)]">
+                    好友复活特权 & 邀请裂变
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => void syncCloudNow()}
-                  disabled={syncingCloud}
-                  className="px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold active:opacity-60"
+                  onClick={() => void refreshAuthUser()}
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent)] active:opacity-60"
                 >
-                  {syncingCloud ? t('同步中…', 'Syncing') : t('立即同步', 'Sync Now')}
+                  <RefreshCw className={`w-3.5 h-3.5 ${authLoading ? 'animate-spin' : ''}`} />
+                  刷新状态
                 </button>
-              }
-            />
-            <IosListRow
-              icon={
-                <IosSquircleIcon bg="#FF9500">
-                  <Crown className="w-4 h-4" />
-                </IosSquircleIcon>
-              }
-              title={t('Pro 会员权益预览', 'Preview Pro Entitlement')}
-              right={<IosSwitch checked={user.isPro} onChange={toggleDemoPro} ariaLabel="Pro 权益" />}
-            />
-            <IosListRow
-              title={t('退出当前账号', 'Sign Out')}
-              onClick={logout}
-              danger
-              isLast
-            />
-          </section>
+              </div>
+
+              <div className="rounded-[12px] bg-[var(--bg-soft)] p-3 space-y-1.5">
+                <div className="text-[13px] font-bold text-[var(--text-primary)]">
+                  {user.reviveStatus?.badgeText || (user.isFriend ? '💚 佳茵好友' : '🔒 未认证好友')}
+                </div>
+                <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+                  {user.reviveStatus?.nextHint ||
+                    '添加冯立宁老师微信（Flining1990）认证好友后，玩《词海擂台》每日免费直通复活，分享海报解锁当日无限复活！'}
+                </p>
+              </div>
+
+              {user.inviteCode && (
+                <div className="rounded-[12px] border border-[var(--border-subtle)] p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">
+                      我的专属邀请码：<strong className="font-mono text-[var(--text-primary)]">{user.inviteCode}</strong>
+                    </span>
+                    <span className="font-bold text-[#FF9500]">
+                      已邀 {user.invitedCount || 0}/{user.reviveStatus?.ambassadorThreshold || 3} 位新好友
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[var(--bg-soft)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#FF9500] to-[#FA2D48] transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(((user.invitedCount || 0) / (user.reviveStatus?.ambassadorThreshold || 3)) * 100)
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void copyText('ref', buildPersonalReferralUrl(user.inviteCode!))}
+                      className="flex-1 h-9 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold inline-flex items-center justify-center gap-1 active:opacity-70"
+                    >
+                      {copiedKey === 'ref' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedKey === 'ref' ? '已复制专属裂变链接' : '复制专属邀请链接'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openWordPkWithSso}
+                      className="px-3.5 h-9 rounded-[10px] bg-[#FF9500] text-white text-[12px] font-semibold inline-flex items-center gap-1 active:opacity-80"
+                    >
+                      <Swords className="w-3.5 h-3.5" />
+                      免登去对战
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!user.isFriend && (
+                <div className="rounded-[12px] bg-[#34C759]/8 border border-[#34C759]/25 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[#248A3D]">
+                      💚 加冯老师微信（{storeSettings.wechat_id || 'Flining1990'}）认证好友
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void copyText('wx', storeSettings.wechat_id || 'Flining1990')}
+                      className="px-2.5 py-1 rounded-full bg-[#34C759] text-white text-[11px] font-bold"
+                    >
+                      {copiedKey === 'wx' ? '已复制' : '复制微信号'}
+                    </button>
+                  </div>
+                  <form onSubmit={(e) => void handleVerifyFriendCode(e)} className="flex gap-2">
+                    <input
+                      value={friendCodeInput}
+                      onChange={(e) => setFriendCodeInput(e.target.value)}
+                      placeholder="输入冯老师发的好友口令（秒认证）"
+                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] uppercase"
+                    />
+                    <button
+                      type="submit"
+                      disabled={friendBusy}
+                      className="px-3 h-9 rounded-[10px] bg-[#007AFF] text-white text-[12px] font-bold inline-flex items-center gap-1 shrink-0"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" /> 认证
+                    </button>
+                  </form>
+                  <form onSubmit={(e) => void handleApplyFriend(e)} className="flex gap-2">
+                    <input
+                      value={applyWechatInput}
+                      onChange={(e) => setApplyWechatInput(e.target.value)}
+                      placeholder={user.wechatId ? `您的微信号：${user.wechatId}` : '或填自己微信号，让老师后台一键通过'}
+                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={friendBusy}
+                      className="px-3 h-9 rounded-[10px] bg-[#34C759] text-white text-[12px] font-bold shrink-0"
+                    >
+                      {user.friendStatus === 'pending' ? '审核中' : '我已添加'}
+                    </button>
+                  </form>
+                  {friendMsg && (
+                    <p className={`text-[12px] font-medium ${friendMsg.ok ? 'text-[#248A3D]' : 'text-[#FF3B30]'}`}>
+                      {friendMsg.text}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+
+            <section className="ios-group overflow-hidden">
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#007AFF">
+                    <Cloud className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('云端跨设备进度同步', 'Cloud Progress Sync')}
+                subtitle={
+                  lastCloudSyncAt
+                    ? t(`已同步于 ${new Date(lastCloudSyncAt).toLocaleTimeString('zh-CN')}`, `Synced ${new Date(lastCloudSyncAt).toLocaleTimeString()}`)
+                    : t('自动保存连胜天数、练习时长与自建谱', 'Auto-saves streaks, minutes & custom charts')
+                }
+                right={
+                  <button
+                    type="button"
+                    onClick={() => void syncCloudNow()}
+                    disabled={syncingCloud}
+                    className="px-3 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold active:opacity-60"
+                  >
+                    {syncingCloud ? t('同步中…', 'Syncing') : t('立即同步', 'Sync Now')}
+                  </button>
+                }
+              />
+              <IosListRow
+                icon={
+                  <IosSquircleIcon bg="#FF9500">
+                    <Crown className="w-4 h-4" />
+                  </IosSquircleIcon>
+                }
+                title={t('Pro 会员权益预览', 'Preview Pro Entitlement')}
+                right={<IosSwitch checked={user.isPro} onChange={toggleDemoPro} ariaLabel="Pro 权益" />}
+              />
+              <IosListRow
+                title={t('退出当前账号（双端同步退出）', 'Sign Out')}
+                onClick={logout}
+                danger
+                isLast
+              />
+            </section>
+          </div>
         ) : (
           <section className="ios-group p-4 space-y-4">
+            <div className="rounded-[12px] bg-[var(--accent-soft)]/60 px-3 py-2 text-[12px] text-[var(--text-secondary)]">
+              一次登录，<strong>《指板光》App 与《词海擂台》网页版自动打通</strong>，云端永久保存好友复活特权与邀请战绩。
+            </div>
+
             <IosSegmentedControl
               size="sm"
               value={tab}
               onChange={setTab}
               options={[
+                { value: 'wechat', label: t('微信登录', 'WeChat') },
                 { value: 'phone', label: t('手机号', 'Phone') },
-                { value: 'wechat', label: t('微信', 'WeChat') },
                 { value: 'student', label: t('学员口令', 'Student') },
               ]}
             />
 
+            {tab === 'wechat' && (
+              <div className="space-y-3">
+                {wechatOauthConfigured ? (
+                  <a
+                    href={getWechatOauthStartUrl(window.location.href)}
+                    className="w-full h-11 rounded-[12px] bg-[#07C160] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    {t('微信官方一键授权登录', 'Continue with WeChat OAuth')}
+                  </a>
+                ) : (
+                  <form onSubmit={(e) => void handleWechatQuickLogin(e)} className="space-y-3">
+                    <input
+                      value={wechatId}
+                      onChange={(e) => setWechatId(e.target.value)}
+                      placeholder={t('您的微信号（用于核对冯老师好友复活特权）', 'Your WeChat ID')}
+                      className="w-full h-11 px-3.5 ios-search-field text-[15px]"
+                    />
+                    <input
+                      value={wechatName}
+                      onChange={(e) => setWechatName(e.target.value)}
+                      placeholder={t('微信昵称（选填，用于战绩海报展示）', 'Display nickname (optional)')}
+                      className="w-full h-11 px-3.5 ios-search-field text-[15px]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={authLoading}
+                      className="w-full h-11 rounded-[12px] bg-[#07C160] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      {authLoading ? '登录中…' : t('微信快捷授权登录（双端互通）', 'Continue with WeChat')}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
             {tab === 'phone' && (
-              <form onSubmit={handlePhoneLogin} className="space-y-3">
+              <form onSubmit={(e) => void handlePhoneLogin(e)} className="space-y-3">
                 <input
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
+                  inputMode="tel"
                   placeholder={t('请输入 11 位中国大陆手机号', 'Mobile phone number')}
                   className="w-full h-11 px-3.5 ios-search-field text-[15px]"
                 />
-                <div className="flex gap-2">
-                  <input
-                    value={smsCode}
-                    onChange={(e) => setSmsCode(e.target.value)}
-                    placeholder={t('短信验证码（演示可留空）', 'SMS code')}
-                    className="flex-1 h-11 px-3.5 ios-search-field text-[15px]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCodeSent(true);
-                      setSmsCode('886624');
-                    }}
-                    className="px-3.5 h-11 rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-semibold shrink-0"
-                  >
-                    {codeSent ? t('已填充', 'Sent') : t('获取验证码', 'Code')}
-                  </button>
-                </div>
+                <input
+                  value={phoneName}
+                  onChange={(e) => setPhoneName(e.target.value)}
+                  placeholder={t('您的昵称（选填，例如：小明同学）', 'Nickname (optional)')}
+                  className="w-full h-11 px-3.5 ios-search-field text-[15px]"
+                />
                 <button
                   type="submit"
-                  className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+                  disabled={authLoading}
+                  className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
                 >
                   <Smartphone className="w-4 h-4" />
-                  {t('手机号一键登录', 'Sign in with Phone')}
+                  {authLoading ? '登录中…' : t('手机号一键登录（双端互通）', 'Sign in with Phone')}
                 </button>
               </form>
             )}
 
-            {tab === 'wechat' && (
-              <div className="space-y-3 text-center py-1">
-                <p className="text-[13px] text-[var(--text-secondary)]">
-                  {t('已预留微信开放平台 OAuth 桥接接口，可一键体验授权状态：', 'WeChat OAuth bridge ready. Preview authorized state:')}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => loginDemo({ displayName: '微信琴友', provider: 'wechat' })}
-                  className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  {t('微信一键授权登录', 'Continue with WeChat')}
-                </button>
-              </div>
-            )}
-
             {tab === 'student' && (
-              <form onSubmit={handleStudentLogin} className="space-y-3">
+              <form onSubmit={(e) => void handleStudentLogin(e)} className="space-y-3">
                 <input
                   value={studentName}
                   onChange={(e) => setStudentName(e.target.value)}
@@ -387,20 +658,25 @@ export const AuthPage: React.FC = () => {
                 <input
                   value={classCode}
                   onChange={(e) => setClassCode(e.target.value)}
-                  placeholder={t('班级口令（演示：JIAYIN2026）', 'Class Code (JIAYIN2026)')}
-                  className="w-full h-11 px-3.5 ios-search-field text-[15px] font-mono"
+                  placeholder={t('班级口令（示例：JIAYIN2026）', 'Class Code (JIAYIN2026)')}
+                  className="w-full h-11 px-3.5 ios-search-field text-[15px] font-mono uppercase"
                 />
                 <button
                   type="submit"
-                  className="w-full h-11 rounded-[12px] bg-[#FF9500] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+                  disabled={authLoading}
+                  className="w-full h-11 rounded-[12px] bg-[#FF9500] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-60"
                 >
                   <GraduationCap className="w-4 h-4" />
-                  {t('绑定佳茵在读学员', 'Verify Student Code')}
+                  {authLoading ? '认证中…' : t('绑定佳茵在读学员（自动认证好友）', 'Verify Student Code')}
                 </button>
               </form>
             )}
 
-            {notice && <p className="text-[13px] font-medium text-[#34C759] text-center">{notice}</p>}
+            {notice && (
+              <p className={`text-[13px] font-medium text-center ${notice.ok ? 'text-[#248A3D]' : 'text-[#FF3B30]'}`}>
+                {notice.text}
+              </p>
+            )}
           </section>
         )}
       </div>
