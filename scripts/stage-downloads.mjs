@@ -11,7 +11,7 @@ if (!fs.existsSync(manifestPath)) {
   process.exit(0);
 }
 
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
 fs.mkdirSync(distDownloadsDir, { recursive: true });
 
 const copyIfExists = (sourceCandidates, destName) => {
