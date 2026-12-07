@@ -949,51 +949,115 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
               )}
             </g>
 
-            {/* Key Points & Non-overlapping Callouts */}
-            {(visual.keyPoints || []).map((pt, idx) => {
-              if (pt.x < xMin - 1e-6 || pt.x > xMax + 1e-6 || pt.y < yMin - 1e-6 || pt.y > yMax + 1e-6) {
-                return null;
-              }
-              const sx = toSvgX(pt.x);
-              const sy = toSvgY(pt.y);
-              const hex = FORCE_HEX[pt.color || 'red'] || '#EF4444';
-              const nearRight = sx > padL + plotW - 68;
-              const nearLeft = sx < padL + 58;
-              const nearTop = sy < padT + 24;
-              const nearBottom = sy > padT + plotH - 22;
-              const onYAxis = hasZeroX && Math.abs(sx - axisYPosX) < 16;
-              const onXAxis = hasZeroY && Math.abs(sy - axisXPosY) < 12;
-
-              let anchor: 'start' | 'middle' | 'end' = nearRight ? 'end' : nearLeft ? 'start' : 'middle';
-              let dx = nearRight ? -8 : nearLeft ? 8 : 0;
-              let dy = nearTop ? 17 : nearBottom ? -10 : idx % 2 === 0 ? -10 : 17;
-
-              // Keep labels strictly clear of Y-axis tick numbers (left) and X-axis tick numbers (below)
-              if (onYAxis && !nearRight) {
-                anchor = 'start';
-                dx = 8;
-                dy = nearTop ? 15 : 4;
-              } else if (onXAxis) {
-                dy = -10;
-              }
-
-              return (
-                <g key={`kp-${pt.label}-${idx}`}>
-                  <circle cx={sx} cy={sy} r="5.2" fill={hex} stroke="#FFFFFF" strokeWidth="2" />
-                  <text
-                    x={sx + dx}
-                    y={sy + dy}
-                    textAnchor={anchor}
-                    fill={hex}
-                    fontSize="11"
-                    fontWeight="800"
-                    style={{ paintOrder: 'stroke', stroke: 'var(--bg-card)', strokeWidth: 4, strokeLinejoin: 'round' }}
-                  >
-                    {pt.label}
-                  </text>
-                </g>
+            {/* Key Points & Collision-Free Callouts */}
+            {(() => {
+              const pts = (visual.keyPoints || []).filter(
+                (pt) => pt.x >= xMin - 1e-6 && pt.x <= xMax + 1e-6 && pt.y >= yMin - 1e-6 && pt.y <= yMax + 1e-6
               );
-            })}
+              const placed: { x1: number; y1: number; x2: number; y2: number }[] = [];
+
+              // Reserve axis tick label zones so point callouts steer around them
+              for (const tx of xTicks) {
+                if (hasZeroX && hasZeroY && Math.abs(tx) < 1e-6) continue;
+                const tsx = toSvgX(tx);
+                const tly = axisXPosY > padT + plotH - 14 ? padT + plotH + 15 : axisXPosY + 13;
+                placed.push({ x1: tsx - 11, y1: tly - 10, x2: tsx + 11, y2: tly + 3 });
+              }
+              for (const ty of yTicks) {
+                if (hasZeroX && hasZeroY && Math.abs(ty) < 1e-6) continue;
+                const tsy = toSvgY(ty);
+                const tlx = axisYPosX < padL + 22 ? padL - 6 : axisYPosX - 6;
+                placed.push({ x1: tlx - 22, y1: tsy - 7, x2: tlx + 2, y2: tsy + 5 });
+              }
+              const tickCount = placed.length;
+
+              const overlapArea = (
+                a: { x1: number; y1: number; x2: number; y2: number },
+                b: { x1: number; y1: number; x2: number; y2: number }
+              ) => {
+                const ox = Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1));
+                const oy = Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+                return ox * oy;
+              };
+
+              const candidates: { dx: number; dy: number; anchor: 'start' | 'middle' | 'end' }[] = [
+                { dx: 0, dy: -11, anchor: 'middle' },
+                { dx: 0, dy: 18, anchor: 'middle' },
+                { dx: 9, dy: 4, anchor: 'start' },
+                { dx: -9, dy: 4, anchor: 'end' },
+                { dx: 8, dy: -10, anchor: 'start' },
+                { dx: -8, dy: -10, anchor: 'end' },
+                { dx: 8, dy: 17, anchor: 'start' },
+                { dx: -8, dy: 17, anchor: 'end' },
+              ];
+
+              return pts.map((pt, idx) => {
+                const sx = toSvgX(pt.x);
+                const sy = toSvgY(pt.y);
+                const hex = FORCE_HEX[pt.color || 'red'] || '#EF4444';
+                const tw = [...pt.label].reduce((acc, ch) => acc + (ch.charCodeAt(0) > 127 ? 11.4 : 6.7), 6);
+                const th = 14;
+
+                let best = candidates[0];
+                let bestScore = Infinity;
+                let bestBox = { x1: sx - tw / 2, y1: sy - 22, x2: sx + tw / 2, y2: sy - 8 };
+
+                for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+                  const cand = candidates[cIdx];
+                  const lx = sx + cand.dx;
+                  const ly = sy + cand.dy;
+                  const x1 = cand.anchor === 'start' ? lx - 2 : cand.anchor === 'end' ? lx - tw - 2 : lx - tw / 2 - 2;
+                  const x2 = x1 + tw + 4;
+                  const y1 = ly - th + 1;
+                  const y2 = ly + 4;
+                  const box = { x1, y1, x2, y2 };
+
+                  let score = cIdx * 0.5;
+                  // Keep strictly inside SVG viewport
+                  if (x1 < 4 || x2 > svgW - 4 || y1 < 6 || y2 > svgH - 4) score += 50000;
+                  // Strongly avoid overlapping other keyPoint labels
+                  for (let p = tickCount; p < placed.length; p++) {
+                    score += overlapArea(box, placed[p]) * 18;
+                  }
+                  // Avoid overlapping axis tick numbers
+                  for (let p = 0; p < tickCount; p++) {
+                    score += overlapArea(box, placed[p]) * 6;
+                  }
+                  // Avoid covering other keyPoint dots
+                  for (let j = 0; j < pts.length; j++) {
+                    if (j === idx) continue;
+                    const ox = toSvgX(pts[j].x);
+                    const oy = toSvgY(pts[j].y);
+                    const dotBox = { x1: ox - 7, y1: oy - 7, x2: ox + 7, y2: oy + 7 };
+                    score += overlapArea(box, dotBox) * 14;
+                  }
+                  if (score < bestScore) {
+                    bestScore = score;
+                    best = cand;
+                    bestBox = box;
+                  }
+                }
+
+                placed.push(bestBox);
+
+                return (
+                  <g key={`kp-${pt.label}-${idx}`}>
+                    <circle cx={sx} cy={sy} r="5.2" fill={hex} stroke="#FFFFFF" strokeWidth="2" />
+                    <text
+                      x={sx + best.dx}
+                      y={sy + best.dy}
+                      textAnchor={best.anchor}
+                      fill={hex}
+                      fontSize="11"
+                      fontWeight="800"
+                      style={{ paintOrder: 'stroke', stroke: 'var(--bg-card)', strokeWidth: 4, strokeLinejoin: 'round' }}
+                    >
+                      {pt.label}
+                    </text>
+                  </g>
+                );
+              });
+            })()}
           </svg>
         </div>
 
