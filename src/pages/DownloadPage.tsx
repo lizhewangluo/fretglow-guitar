@@ -36,7 +36,7 @@ const DEFAULT_MANIFEST: DownloadManifest = {
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
     fileName: '指板光_FretGlow_v2.2_iOS.ipa',
-    sizeBytes: 1409592,
+    sizeBytes: 1412646,
   },
 };
 
