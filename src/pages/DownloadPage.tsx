@@ -31,12 +31,12 @@ const DEFAULT_MANIFEST: DownloadManifest = {
   apk: {
     path: '/downloads/FretGlow-Android.apk',
     fileName: '指板光_FretGlow_v2.1.apk',
-    sizeBytes: 4_920_000,
+    sizeBytes: 4924497,
   },
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
     fileName: '指板光_FretGlow_v2.1_iOS.ipa',
-    sizeBytes: 1_410_000,
+    sizeBytes: 1409592,
   },
 };
 
