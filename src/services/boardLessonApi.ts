@@ -1,5 +1,11 @@
 import { getApiBase } from './apiBase';
-import type { BoardLesson, BoardLessonSummary, BoardMode, BoardStyle } from '../types/boardLesson';
+import type {
+  BoardLesson,
+  BoardLessonSummary,
+  BoardMode,
+  BoardStyle,
+  FollowUpPayload,
+} from '../types/boardLesson';
 
 export interface ExtractedProblemItem {
   index: number;
@@ -55,6 +61,7 @@ export async function generateBoardLesson(payload: {
   preferredStyle?: BoardStyle;
   creatorName?: string;
   simpler?: boolean;
+  followUp?: FollowUpPayload;
 }): Promise<{
   ok: boolean;
   id?: string;

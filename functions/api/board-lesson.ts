@@ -4,6 +4,9 @@ import type {
   BoardLesson,
   BoardMode,
   BoardStyle,
+  FollowUpPayload,
+  MathGraphCurve,
+  MathGraphKeyPoint,
   TutorGuide,
   TutorStepItem,
   VisualDiagramSpec,
@@ -106,6 +109,7 @@ function buildTutorSystemPrompt(mode: BoardMode, simpler: boolean): string {
   - 化学方程式配平 / 制气 / 酸碱盐反应 / 化学质量计算 → kind: "chem_equation"
   - 数学和差倍 / 行程 / 分数 / 比例 / 分配 → kind: "bar_model"（bars 放 2~4 条，每条给出真实正数 value 和带单位 display）
   - 数学方程 / 等量代换 / 天平 → kind: "balance"
+  - 初高中函数图像（一次函数、二次函数抛物线、反比例函数、三角/指数函数、顶点/交点/最值）→ kind: "math_graph"（给出合理 xRange/yRange、参数化 curves 与 keyPoints 标出顶点/交点，二次函数标 axisOfSymmetryX）
   - 数学长方形 / 正方形 / 直角三角形求周长面积斜边高 → kind: "geometry"（shape 为 "rect" 或 "right_triangle"）
   - 其他题目（英语语法 / 语文阅读 / 复杂综合题）→ kind: "flow_cards"（3~4 个清晰逻辑卡片）`;
 
@@ -140,7 +144,7 @@ ${domainRule}
   "finalAnswer": "清晰完整的最终答案（带单位）",
   "memoryTip": "一句朗朗上口的 8~22 字秒记口诀",
   "visual": {
-    "kind": "bar_model | balance | geometry | physics_forces | physics_circuit | chem_equation | guitar_chords | flow_cards（选最直观的 1 种）",
+    "kind": "bar_model | balance | geometry | math_graph | physics_forces | physics_circuit | chem_equation | guitar_chords | flow_cards（选最直观的 1 种）",
     "caption": "图解标题（<=16字）"
   },
   "quickCheck": {
@@ -158,7 +162,8 @@ ${domainRule}
 5. physics_circuit: { "kind":"physics_circuit", "caption":"串联电路示意图", "topology":"single 或 series 或 parallel", "voltageLabel":"电源 U=6V", "components":[{"name":"R₁","value":"10Ω","extra":"U₁=4V"},{"name":"R₂","value":"5Ω","extra":"U₂=2V"}], "summaryFormula":"串联 R总 = 10 + 5 = 15Ω，电流 I = 6 ÷ 15 = 0.4A" }
 6. chem_equation: { "kind":"chem_equation", "caption":"人教版规范化学方程式", "reactants":[{"coef":"2","formula":"KMnO₄","name":"高锰酸钾"}], "condition":"△（加热）", "products":[{"coef":"","formula":"K₂MnO₄","name":"锰酸钾"},{"coef":"","formula":"MnO₂","name":"二氧化锰"},{"coef":"","formula":"O₂","name":"氧气","mark":"↑"}], "atomCheck":"原子守恒核对：左右各 2K、2Mn、8O ✅", "massRatioNote":"质量比：2×158(316) : 32 → 31.6g 对应 3.2g O₂" }
 7. guitar_chords: { "kind":"guitar_chords", "caption":"...", "chords":[{"name":"C","tip":"食指2弦1品不动"},{"name":"Am","tip":"无名指移到3弦2品"}], "practiceTip":"慢速四拍一换，先保证每根弦都清晰响" }
-8. flow_cards: { "kind":"flow_cards", "caption":"...", "nodes":[{"badge":"已知","text":"...","tone":"blue"},{"badge":"关键","text":"...","tone":"orange"},{"badge":"结论","text":"...","tone":"green"}] }
+8. math_graph: { "kind":"math_graph", "caption":"二次函数抛物线图解", "xRange":[-3,5], "yRange":[-5,5], "curves":[{"kind":"quadratic","label":"y = x² − 2x − 3","a":1,"b":-2,"c":-3,"color":"blue"}], "axisOfSymmetryX":1, "keyPoints":[{"x":1,"y":-4,"label":"顶点(1,-4)","color":"red"},{"x":-1,"y":0,"label":"(-1,0)","color":"green"},{"x":3,"y":0,"label":"(3,0)","color":"green"}], "highlightFormula":"y = (x − 1)² − 4，顶点(1,-4)，对称轴 x = 1" }（curves[].kind 仅可取 linear: y=ax+b / quadratic: y=ax²+bx+c / inverse: y=a/(x-b)+c / sin: y=a·sin(bx+c)+d / cos: y=a·cos(bx+c)+d / exp: y=a·b^(x-c)+d）
+9. flow_cards: { "kind":"flow_cards", "caption":"...", "nodes":[{"badge":"已知","text":"...","tone":"blue"},{"badge":"关键","text":"...","tone":"orange"},{"badge":"结论","text":"...","tone":"green"}] }
 
 铁律：
 - steps 必须严格为 3~5 步，每一步都必须有具体算式/动作和通俗大白话解释，绝不敷衍；
@@ -353,6 +358,81 @@ function sanitizeVisual(raw: unknown): VisualDiagramSpec | undefined {
     };
   }
 
+  if (kind === 'math_graph' && Array.isArray(v.curves) && v.curves.length >= 1) {
+    const validKinds = new Set(['linear', 'quadratic', 'inverse', 'sin', 'cos', 'exp']);
+    const validCurveColors = new Set(['blue', 'orange', 'green', 'purple', 'red']);
+    const validPtColors = new Set(['red', 'blue', 'green', 'orange']);
+
+    const parseRange = (rawRange: unknown, fallback: [number, number]): [number, number] => {
+      if (!Array.isArray(rawRange) || rawRange.length < 2) return fallback;
+      const lo = Number(rawRange[0]);
+      const hi = Number(rawRange[1]);
+      if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo >= hi) return fallback;
+      const clampedLo = Math.max(-200, Math.min(200, lo));
+      const clampedHi = Math.max(-200, Math.min(200, hi));
+      if (clampedHi - clampedLo < 0.5) return fallback;
+      return [clampedLo, clampedHi];
+    };
+
+    const xRange = parseRange(v.xRange, [-6, 6]);
+    const yRange = parseRange(v.yRange, [-6, 6]);
+
+    const curves: MathGraphCurve[] = v.curves
+      .slice(0, 3)
+      .map((item) => {
+        const rec = (item || {}) as Record<string, unknown>;
+        const cKind = validKinds.has(String(rec.kind))
+          ? (String(rec.kind) as MathGraphCurve['kind'])
+          : 'linear';
+        const a = Number(rec.a);
+        const b = rec.b !== undefined && rec.b !== null ? Number(rec.b) : undefined;
+        const c = rec.c !== undefined && rec.c !== null ? Number(rec.c) : undefined;
+        const d = rec.d !== undefined && rec.d !== null ? Number(rec.d) : undefined;
+        return {
+          kind: cKind,
+          label: cleanMathText(rec.label || 'y = f(x)', 34),
+          a: Number.isFinite(a) ? a : 1,
+          b: b !== undefined && Number.isFinite(b) ? b : undefined,
+          c: c !== undefined && Number.isFinite(c) ? c : undefined,
+          d: d !== undefined && Number.isFinite(d) ? d : undefined,
+          color: (validCurveColors.has(String(rec.color)) ? String(rec.color) : 'blue') as MathGraphCurve['color'],
+        };
+      });
+
+    const keyPoints: MathGraphKeyPoint[] = Array.isArray(v.keyPoints)
+      ? v.keyPoints
+          .slice(0, 6)
+          .map((pt) => {
+            const rec = (pt || {}) as Record<string, unknown>;
+            const px = Number(rec.x);
+            const py = Number(rec.y);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+            return {
+              x: px,
+              y: py,
+              label: cleanMathText(rec.label || `(${px},${py})`, 22),
+              color: (validPtColors.has(String(rec.color)) ? String(rec.color) : 'red') as MathGraphKeyPoint['color'],
+            };
+          })
+          .filter((item): item is MathGraphKeyPoint => item !== null)
+      : [];
+
+    const symRaw = v.axisOfSymmetryX !== undefined && v.axisOfSymmetryX !== null ? Number(v.axisOfSymmetryX) : NaN;
+    const axisOfSymmetryX =
+      Number.isFinite(symRaw) && symRaw >= xRange[0] && symRaw <= xRange[1] ? symRaw : undefined;
+
+    return {
+      kind: 'math_graph',
+      caption,
+      xRange,
+      yRange,
+      curves,
+      keyPoints: keyPoints.length > 0 ? keyPoints : undefined,
+      axisOfSymmetryX,
+      highlightFormula: cleanMathText(v.highlightFormula || curves[0]?.label || '', 72),
+    };
+  }
+
   if (kind === 'guitar_chords' && Array.isArray(v.chords) && v.chords.length >= 1) {
     return {
       kind: 'guitar_chords',
@@ -461,7 +541,7 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
       return jsonResponse({ ok: true, items: res.results || [] });
     }
 
-    return jsonResponse({ ok: true, service: 'fretglow-clear-tutor-v3.0' });
+    return jsonResponse({ ok: true, service: 'fretglow-clear-tutor-v3.2' });
   } catch (err) {
     console.error(JSON.stringify({ event: 'board_lesson_get_err', error: String(err) }));
     return jsonResponse({ ok: false, error: '查询云端讲题失败' }, 500);
@@ -482,12 +562,14 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       preferredStyle?: BoardStyle;
       creatorName?: string;
       simpler?: boolean;
+      followUp?: FollowUpPayload;
     };
 
     const mode: BoardMode = body.mode === 'guitar' ? 'guitar' : 'stem';
     const promptText = (body.promptText || '').trim().slice(0, 1200);
     const simpler = Boolean(body.simpler);
     const creatorName = (body.creatorName || '佳茵琴友').trim().slice(0, 24);
+    const followUpQuestion = (body.followUp?.question || '').trim().slice(0, 240);
 
     let cleanBase64 = '';
     let mimeType = body.mimeType || 'image/jpeg';
@@ -508,9 +590,33 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       return jsonResponse({ ok: false, error: '图片体积过大，请重新拍摄或裁剪' }, 413);
     }
 
-    const userPrompt = cleanBase64
-      ? `请仔细看清图片里的题目或吉他问题，${promptText ? `结合补充说明「${promptText}」，` : ''}严格验算每一步后，输出让小学生和家长一眼看懂的完整分步白板 JSON。`
-      : `请严格验算以下问题，并输出让小学生和家长一眼看懂的完整分步白板 JSON：\n\n${promptText}`;
+    let userPrompt: string;
+    if (followUpQuestion) {
+      const prevProblem = String(body.followUp?.previousProblem || promptText || '').slice(0, 600);
+      const prevAnswer = String(body.followUp?.previousAnswer || '').slice(0, 200);
+      const prevStepsText = Array.isArray(body.followUp?.previousSteps)
+        ? body.followUp!.previousSteps
+            .slice(0, 6)
+            .map((s, idx) => `第${s.stepNo || idx + 1}步【${s.title}】：${s.formula}（${s.plainExplain}）`)
+            .join('\n')
+        : '';
+      userPrompt = `【定向追问与复核修订模式】
+原题题干：${prevProblem}
+上一版最终答案：${prevAnswer}
+上一版分步板书：
+${prevStepsText || '（无）'}
+
+学生/家长当前的追问或修改要求：「${followUpQuestion}」
+
+请严格按以下要求重新编写完整 v3 分步白板 JSON：
+1. 先独立复核上一版有没有计算错误、符号漏写、概念不准或跳步；如果发现有误，请在 metaphor 或对应步骤里坦诚点出并彻底纠正！
+2. 直接针对用户的追问「${followUpQuestion}」重讲：若用户要求细讲某一步，就把该步拆成更细的过渡小步骤；若要求换方程法或纯小学算术法，就彻底改用该方法重新讲透；若要求复核答案，就给出严谨的交叉验算！
+3. 依然保留完整原题题干、直观图解（函数题优先用 math_graph）与 3~5 步大白话板书，严禁输出 raw LaTeX！`;
+    } else {
+      userPrompt = cleanBase64
+        ? `请仔细看清图片里的题目或吉他问题，${promptText ? `结合补充说明「${promptText}」，` : ''}严格验算每一步后，输出让小学生和家长一眼看懂的完整分步白板 JSON。`
+        : `请严格验算以下问题，并输出让小学生和家长一眼看懂的完整分步白板 JSON：\n\n${promptText}`;
+    }
 
     const aiRes = await runStructuredJsonCompletion(context.env, {
       systemInstruction: buildTutorSystemPrompt(mode, simpler),
@@ -593,6 +699,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }): Pr
       memoryTip,
       tutorGuide,
       simplerVersion: simpler,
+      followUpNote: followUpQuestion || undefined,
       quickCheck:
         parsed.quickCheck && parsed.quickCheck.question && parsed.quickCheck.answer
           ? {

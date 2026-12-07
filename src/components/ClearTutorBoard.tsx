@@ -12,7 +12,9 @@ import {
   Lightbulb,
   ListChecks,
   Loader2,
+  MessageCircleQuestion,
   Scale,
+  Send,
   Sparkles,
   Target,
   Volume2,
@@ -26,6 +28,7 @@ import type { BoardLesson, VisualDiagramSpec } from '../types/boardLesson';
 interface ClearTutorBoardProps {
   lesson: BoardLesson;
   onAskSimpler?: () => void;
+  onFollowUp?: (question: string) => void;
   onRegenerate?: () => void;
   busy?: boolean;
 }
@@ -70,6 +73,65 @@ function renderChemFormulaText(formula: string): string {
   return formula.replace(/([A-Za-z)])(\d+)/g, (_, p: string, d: string) =>
     `${p}${d.split('').map((c) => CHEM_SUB_MAP[c] || c).join('')}`
   );
+}
+
+function chooseNiceTickStep(span: number): number {
+  const target = Math.max(0.01, span / 6);
+  const candidates = [0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
+  for (const c of candidates) {
+    if (c >= target) return c;
+  }
+  return Math.ceil(target / 10) * 10;
+}
+
+function formatAxisTick(n: number): string {
+  if (Math.abs(n) < 1e-9) return '0';
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(1)));
+}
+
+function evalMathCurve(
+  curve: {
+    kind: 'linear' | 'quadratic' | 'inverse' | 'sin' | 'cos' | 'exp';
+    a: number;
+    b?: number;
+    c?: number;
+    d?: number;
+  },
+  x: number
+): number | null {
+  const { kind, a } = curve;
+  const b = curve.b ?? 0;
+  const c = curve.c ?? 0;
+  const d = curve.d ?? 0;
+  let y: number;
+  switch (kind) {
+    case 'linear':
+      y = a * x + b;
+      break;
+    case 'quadratic':
+      y = a * x * x + b * x + c;
+      break;
+    case 'inverse': {
+      const denom = x - b;
+      if (Math.abs(denom) < 1e-4) return null;
+      y = a / denom + c;
+      break;
+    }
+    case 'sin':
+      y = a * Math.sin((curve.b ?? 1) * x + c) + d;
+      break;
+    case 'cos':
+      y = a * Math.cos((curve.b ?? 1) * x + c) + d;
+      break;
+    case 'exp': {
+      const base = curve.b !== undefined && curve.b > 0 ? curve.b : Math.E;
+      y = a * Math.pow(base, x - c) + d;
+      break;
+    }
+    default:
+      return null;
+  }
+  return Number.isFinite(y) ? y : null;
 }
 
 const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) => {
@@ -629,6 +691,308 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
     );
   }
 
+  if (visual.kind === 'math_graph') {
+    const svgW = 380;
+    const svgH = 252;
+    const padL = 38;
+    const padR = 22;
+    const padT = 22;
+    const padB = 28;
+    const plotW = svgW - padL - padR;
+    const plotH = svgH - padT - padB;
+
+    const [xMin, xMax] = visual.xRange;
+    const [yMin, yMax] = visual.yRange;
+    const xSpan = Math.max(0.5, xMax - xMin);
+    const ySpan = Math.max(0.5, yMax - yMin);
+
+    const toSvgX = (x: number) => padL + ((x - xMin) / xSpan) * plotW;
+    const toSvgY = (y: number) => padT + ((yMax - y) / ySpan) * plotH;
+
+    const xStep = chooseNiceTickStep(xSpan);
+    const yStep = chooseNiceTickStep(ySpan);
+
+    const xTicks: number[] = [];
+    for (let tx = Math.ceil(xMin / xStep) * xStep; tx <= xMax + 1e-6; tx += xStep) {
+      xTicks.push(Number(tx.toFixed(4)));
+    }
+    const yTicks: number[] = [];
+    for (let ty = Math.ceil(yMin / yStep) * yStep; ty <= yMax + 1e-6; ty += yStep) {
+      yTicks.push(Number(ty.toFixed(4)));
+    }
+
+    const hasZeroX = xMin <= 0 && xMax >= 0;
+    const hasZeroY = yMin <= 0 && yMax >= 0;
+    const axisXPosY = hasZeroY ? toSvgY(0) : padT + plotH;
+    const axisYPosX = hasZeroX ? toSvgX(0) : padL;
+
+    const clipId = `math-graph-clip-${Math.abs(Math.round(xMin * 31 + yMax * 17 + visual.curves.length * 7))}`;
+
+    const curveSegments = visual.curves.map((curve) => {
+      const segments: string[][] = [];
+      let current: string[] = [];
+      let prevY: number | null = null;
+      const samples = 160;
+      const asymptoteEps = xSpan / 85;
+
+      for (let i = 0; i <= samples; i++) {
+        const x = xMin + (i / samples) * xSpan;
+        if (curve.kind === 'inverse' && Math.abs(x - (curve.b ?? 0)) < asymptoteEps) {
+          if (current.length >= 2) segments.push(current);
+          current = [];
+          prevY = null;
+          continue;
+        }
+        const y = evalMathCurve(curve, x);
+        if (
+          y === null ||
+          y < yMin - ySpan * 0.35 ||
+          y > yMax + ySpan * 0.35 ||
+          (prevY !== null && Math.abs(y - prevY) > ySpan * 0.85)
+        ) {
+          if (current.length >= 2) segments.push(current);
+          current = [];
+          prevY = null;
+          continue;
+        }
+        current.push(`${toSvgX(x).toFixed(1)},${toSvgY(y).toFixed(1)}`);
+        prevY = y;
+      }
+      if (current.length >= 2) segments.push(current);
+      return {
+        curve,
+        hex: FORCE_HEX[curve.color || 'blue'] || '#007AFF',
+        segments,
+      };
+    });
+
+    const symX =
+      visual.axisOfSymmetryX !== undefined &&
+      Number.isFinite(visual.axisOfSymmetryX) &&
+      visual.axisOfSymmetryX >= xMin &&
+      visual.axisOfSymmetryX <= xMax
+        ? toSvgX(visual.axisOfSymmetryX)
+        : null;
+
+    return (
+      <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-2.5">
+        <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+          <span>📈</span>
+          <span>{visual.caption}</span>
+        </div>
+
+        {/* Curve legend pills */}
+        <div className="flex flex-wrap gap-1.5">
+          {curveSegments.map(({ curve, hex }, idx) => (
+            <span
+              key={`${curve.label}-${idx}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11.5px] font-mono font-bold text-[var(--text-primary)]"
+            >
+              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: hex }} />
+              <span>{curve.label}</span>
+            </span>
+          ))}
+          {visual.axisOfSymmetryX !== undefined && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#EA580C]/10 border border-[#EA580C]/25 text-[11.5px] font-mono font-bold text-[#EA580C]">
+              <span>┆ 对称轴 x = {formatAxisTick(visual.axisOfSymmetryX)}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-2 flex justify-center">
+          <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full max-w-[372px] h-auto select-none">
+            <defs>
+              <clipPath id={clipId}>
+                <rect x={padL} y={padT} width={plotW} height={plotH} />
+              </clipPath>
+              <marker
+                id="graph-axis-arrow"
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="5.5"
+                markerHeight="5.5"
+                orient="auto"
+              >
+                <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#475569" />
+              </marker>
+            </defs>
+
+            {/* Plot backdrop & subtle grid */}
+            <rect
+              x={padL}
+              y={padT}
+              width={plotW}
+              height={plotH}
+              rx="6"
+              fill="rgba(148,163,184,0.06)"
+              stroke="rgba(148,163,184,0.22)"
+              strokeWidth="1"
+            />
+            {xTicks.map((tx) => {
+              const sx = toSvgX(tx);
+              return (
+                <line
+                  key={`gx-${tx}`}
+                  x1={sx}
+                  y1={padT}
+                  x2={sx}
+                  y2={padT + plotH}
+                  stroke="#94A3B8"
+                  strokeOpacity="0.22"
+                  strokeWidth="1"
+                />
+              );
+            })}
+            {yTicks.map((ty) => {
+              const sy = toSvgY(ty);
+              return (
+                <line
+                  key={`gy-${ty}`}
+                  x1={padL}
+                  y1={sy}
+                  x2={padL + plotW}
+                  y2={sy}
+                  stroke="#94A3B8"
+                  strokeOpacity="0.22"
+                  strokeWidth="1"
+                />
+              );
+            })}
+
+            {/* X & Y Axes */}
+            <line
+              x1={padL}
+              y1={axisXPosY}
+              x2={padL + plotW + 10}
+              y2={axisXPosY}
+              stroke="#475569"
+              strokeWidth="1.6"
+              markerEnd="url(#graph-axis-arrow)"
+            />
+            <line
+              x1={axisYPosX}
+              y1={padT + plotH}
+              x2={axisYPosX}
+              y2={padT - 10}
+              stroke="#475569"
+              strokeWidth="1.6"
+              markerEnd="url(#graph-axis-arrow)"
+            />
+            <text x={padL + plotW + 12} y={axisXPosY + 4} fill="#475569" fontSize="11.5" fontWeight="800" fontStyle="italic">
+              x
+            </text>
+            <text x={axisYPosX + 7} y={padT - 7} fill="#475569" fontSize="11.5" fontWeight="800" fontStyle="italic">
+              y
+            </text>
+            {hasZeroX && hasZeroY && (
+              <text x={axisYPosX - 6} y={axisXPosY + 13} textAnchor="end" fill="#64748B" fontSize="10.5" fontWeight="700">
+                O
+              </text>
+            )}
+
+            {/* Axis Tick Labels */}
+            {xTicks.map((tx) => {
+              if (hasZeroX && hasZeroY && Math.abs(tx) < 1e-6) return null;
+              const sx = toSvgX(tx);
+              const labelY = axisXPosY > padT + plotH - 14 ? padT + plotH + 15 : axisXPosY + 13;
+              return (
+                <g key={`xt-${tx}`}>
+                  <line x1={sx} y1={axisXPosY - 2.5} x2={sx} y2={axisXPosY + 2.5} stroke="#475569" strokeWidth="1.2" />
+                  <text x={sx} y={labelY} textAnchor="middle" fill="#64748B" fontSize="9.5" fontWeight="600">
+                    {formatAxisTick(tx)}
+                  </text>
+                </g>
+              );
+            })}
+            {yTicks.map((ty) => {
+              if (hasZeroX && hasZeroY && Math.abs(ty) < 1e-6) return null;
+              const sy = toSvgY(ty);
+              const labelX = axisYPosX < padL + 22 ? padL - 6 : axisYPosX - 6;
+              return (
+                <g key={`yt-${ty}`}>
+                  <line x1={axisYPosX - 2.5} y1={sy} x2={axisYPosX + 2.5} y2={sy} stroke="#475569" strokeWidth="1.2" />
+                  <text x={labelX} y={sy + 3.5} textAnchor="end" fill="#64748B" fontSize="9.5" fontWeight="600">
+                    {formatAxisTick(ty)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Axis of Symmetry */}
+            {symX !== null && (
+              <line
+                x1={symX}
+                y1={padT}
+                x2={symX}
+                y2={padT + plotH}
+                stroke="#EA580C"
+                strokeWidth="1.8"
+                strokeDasharray="5 4"
+              />
+            )}
+
+            {/* Clipped Curves */}
+            <g clipPath={`url(#${clipId})`}>
+              {curveSegments.map(({ hex, segments }, cIdx) =>
+                segments.map((pts, sIdx) => (
+                  <polyline
+                    key={`curve-${cIdx}-${sIdx}`}
+                    points={pts.join(' ')}
+                    fill="none"
+                    stroke={hex}
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))
+              )}
+            </g>
+
+            {/* Key Points & Non-overlapping Callouts */}
+            {(visual.keyPoints || []).map((pt, idx) => {
+              if (pt.x < xMin - 1e-6 || pt.x > xMax + 1e-6 || pt.y < yMin - 1e-6 || pt.y > yMax + 1e-6) {
+                return null;
+              }
+              const sx = toSvgX(pt.x);
+              const sy = toSvgY(pt.y);
+              const hex = FORCE_HEX[pt.color || 'red'] || '#EF4444';
+              const nearRight = sx > padL + plotW - 68;
+              const nearLeft = sx < padL + 58;
+              const nearTop = sy < padT + 24;
+              const nearBottom = sy > padT + plotH - 22;
+              const anchor = nearRight ? 'end' : nearLeft ? 'start' : 'middle';
+              const dx = nearRight ? -8 : nearLeft ? 8 : 0;
+              const dy = nearTop ? 17 : nearBottom ? -10 : idx % 2 === 0 ? -10 : 17;
+              return (
+                <g key={`kp-${pt.label}-${idx}`}>
+                  <circle cx={sx} cy={sy} r="5.2" fill={hex} stroke="#FFFFFF" strokeWidth="2" />
+                  <text
+                    x={sx + dx}
+                    y={sy + dy}
+                    textAnchor={anchor}
+                    fill={hex}
+                    fontSize="11"
+                    fontWeight="800"
+                    style={{ paintOrder: 'stroke', stroke: 'var(--bg-card)', strokeWidth: 4, strokeLinejoin: 'round' }}
+                  >
+                    {pt.label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {visual.highlightFormula && (
+          <div className="rounded-[12px] bg-[#007AFF]/10 border border-[#007AFF]/20 px-3 py-2 text-center text-[13.5px] font-bold text-[#007AFF]">
+            {visual.highlightFormula}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-[16px] bg-[var(--bg-muted)] border border-[var(--border-subtle)] p-4 space-y-2.5">
       <div className="text-[13px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
@@ -663,6 +1027,7 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
 export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
   lesson,
   onAskSimpler,
+  onFollowUp,
   onRegenerate,
   busy = false,
 }) => {
@@ -674,6 +1039,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
   const [revealedCount, setRevealedCount] = useState(1);
   const [showHint, setShowHint] = useState(false);
   const [showAnswer, setShowAnswer] = useState(false);
+  const [followUpInput, setFollowUpInput] = useState('');
 
   useEffect(() => {
     setViewMode(hasGuide ? 'whiteboard' : 'theater');
@@ -681,6 +1047,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
     setRevealedCount(1);
     setShowHint(false);
     setShowAnswer(false);
+    setFollowUpInput('');
   }, [lesson.id, lesson.title, hasGuide]);
 
   if (!hasGuide || viewMode === 'theater') {
@@ -727,6 +1094,12 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
             {lesson.simplerVersion && (
               <span className="px-2.5 py-1 rounded-full bg-[#34C759]/15 text-[#15803D] dark:text-[#34D399] text-[11.5px] font-bold shrink-0">
                 🧒 超级通俗版
+              </span>
+            )}
+            {lesson.followUpNote && (
+              <span className="px-2.5 py-1 rounded-full bg-[#AF52DE]/14 text-[#7E22CE] dark:text-[#C084FC] text-[11.5px] font-bold">
+                💬 追问已重讲：{lesson.followUpNote.slice(0, 18)}
+                {lesson.followUpNote.length > 18 ? '…' : ''}
               </span>
             )}
           </div>
@@ -901,6 +1274,85 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
                 </div>
               </div>
             )}
+          </div>
+        </section>
+      )}
+
+      {/* SECTION 4.5: 哪一步没看懂？定向追问 / 换方法 / 复核 */}
+      {onFollowUp && (!stepByStep || !hasMoreSteps) && (
+        <section className="ios-group p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#7E22CE] dark:text-[#C084FC]">
+              <MessageCircleQuestion className="w-4 h-4 text-[#AF52DE]" />
+              <span>🙋 哪一步没看懂？直接追问老师重讲</span>
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)] shrink-0">自动复核纠错</span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(lesson.mode === 'guitar'
+              ? [
+                  '🔍 细讲按弦手型与手指站位',
+                  '🎸 换更适合新手的简化按法',
+                  '🎵 慢速节奏和换和弦拍子怎么数',
+                  '🧐 复核上面指法有没有按错弦',
+                ]
+              : [
+                  `🔍 细讲第${Math.min(2, guide.steps.length)}步是怎么算出来的`,
+                  '⚖️ 换列方程的方法重新讲一遍',
+                  '🧒 不用方程，用纯小学算术法讲',
+                  '🧐 复核上面计算有没有错误或漏洞',
+                ]
+            ).map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={busy}
+                onClick={() => onFollowUp(chip.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim())}
+                className="px-2.5 py-1.5 rounded-full bg-[#AF52DE]/10 hover:bg-[#AF52DE]/18 border border-[#AF52DE]/22 text-[12px] font-semibold text-[#7E22CE] dark:text-[#D8B4FE] active:scale-95 disabled:opacity-50 transition"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={followUpInput}
+              onChange={(e) => setFollowUpInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const q = followUpInput.trim();
+                  if (q && !busy) {
+                    onFollowUp(q);
+                    setFollowUpInput('');
+                  }
+                }
+              }}
+              placeholder={
+                lesson.mode === 'guitar'
+                  ? '输入追问，例如：无名指按不紧6弦怎么办？'
+                  : '输入追问，例如：第1步为什么这样配平？/ 画线段图讲行吗？'
+              }
+              disabled={busy}
+              className="flex-1 min-w-0 h-9 px-3 ios-search-field text-[13px]"
+            />
+            <button
+              type="button"
+              disabled={busy || !followUpInput.trim()}
+              onClick={() => {
+                const q = followUpInput.trim();
+                if (!q || busy) return;
+                onFollowUp(q);
+                setFollowUpInput('');
+              }}
+              className="h-9 px-3.5 rounded-[10px] bg-[#AF52DE] text-white text-[12.5px] font-bold inline-flex items-center gap-1 shrink-0 active:opacity-80 disabled:opacity-45 shadow-sm"
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>重新讲</span>
+            </button>
           </div>
         </section>
       )}

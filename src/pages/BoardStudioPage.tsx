@@ -16,9 +16,12 @@ import {
   ListChecks,
   Play,
   GraduationCap,
+  ChevronLeft,
+  ChevronRight,
+  Wand2,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
-import { compressPhotoForOcr, PUBLIC_WEB_BASE } from '../services/apiBase';
+import { prepareHomeworkPhotoPair, PUBLIC_WEB_BASE } from '../services/apiBase';
 import {
   extractProblemsFromPhoto,
   fetchRecentBoardLessons,
@@ -29,12 +32,13 @@ import {
 import { INTERACTIVE_SHOWCASE_THEATERS } from '../data/interactiveTheaters';
 import { ClearTutorBoard } from '../components/ClearTutorBoard';
 import { IosSquircleIcon } from '../components/IosPrimitives';
-import type { BoardLesson, BoardLessonSummary, BoardMode } from '../types/boardLesson';
+import type { BoardLesson, BoardLessonSummary, BoardMode, FollowUpPayload } from '../types/boardLesson';
 
 const SHOWCASE_SHORT_LABELS: Record<string, string> = {
   'theater-chicken-rabbit': '🐔 鸡兔同笼',
   'theater-meeting-cars': '🚗 相遇问题',
   'theater-geo-altitude': '📐 斜边高',
+  'theater-math-parabola': '📈 二次函数',
   'theater-physics-circuit': '⚡ 串联电路',
   'theater-chem-kmno4': '🧪 化学配平',
   'theater-guitar-anchor': '🎸 C→Am 换和弦',
@@ -48,9 +52,15 @@ export const BoardStudioPage: React.FC = () => {
   const [mode, setMode] = useState<BoardMode>('stem');
   const [promptText, setPromptText] = useState('');
 
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [rawPhotoPreview, setRawPhotoPreview] = useState<string | null>(null);
+  const [rawPhotoSizeKB, setRawPhotoSizeKB] = useState<number>(0);
+  const [enhancedPhotoPreview, setEnhancedPhotoPreview] = useState<string | null>(null);
+  const [enhancedPhotoSizeKB, setEnhancedPhotoSizeKB] = useState<number>(0);
+  const [useEnhancedScan, setUseEnhancedScan] = useState<boolean>(true);
   const [photoMime, setPhotoMime] = useState<string>('image/jpeg');
-  const [photoSizeKB, setPhotoSizeKB] = useState<number>(0);
+
+  const photoPreview = useEnhancedScan ? enhancedPhotoPreview || rawPhotoPreview : rawPhotoPreview;
+  const photoSizeKB = useEnhancedScan ? enhancedPhotoSizeKB || rawPhotoSizeKB : rawPhotoSizeKB;
 
   const [generating, setGenerating] = useState(false);
   const [extracting, setExtracting] = useState(false);
@@ -59,6 +69,7 @@ export const BoardStudioPage: React.FC = () => {
     Record<number, { lesson: BoardLesson; shareUrl: string; id?: string }>
   >({});
   const [activeGeneratingIdx, setActiveGeneratingIdx] = useState<number | null>(null);
+  const [activeExtractedIdx, setActiveExtractedIdx] = useState<number | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -138,11 +149,15 @@ export const BoardStudioPage: React.FC = () => {
     setErrorMsg(null);
     setExtractedList([]);
     setBatchLessons({});
+    setActiveExtractedIdx(null);
     try {
-      const compressed = await compressPhotoForOcr(file, 1080, 0.72, 180_000);
-      setPhotoPreview(compressed.dataUrl);
-      setPhotoMime(compressed.mimeType);
-      setPhotoSizeKB(compressed.sizeKB);
+      const pair = await prepareHomeworkPhotoPair(file, 1080, 0.74, 185_000);
+      setRawPhotoPreview(pair.rawDataUrl);
+      setRawPhotoSizeKB(pair.rawSizeKB);
+      setEnhancedPhotoPreview(pair.enhancedDataUrl);
+      setEnhancedPhotoSizeKB(pair.enhancedSizeKB);
+      setUseEnhancedScan(mode === 'stem');
+      setPhotoMime(pair.mimeType);
     } catch {
       setErrorMsg('读取照片失败，请重新拍照或选择图片');
     }
@@ -163,6 +178,7 @@ export const BoardStudioPage: React.FC = () => {
     if (res.ok && res.questions && res.questions.length > 0) {
       setExtractedList(res.questions);
       setBatchLessons({});
+      setActiveExtractedIdx(null);
     } else {
       setErrorMsg(res.error || '整页拆题失败，请重试');
     }
@@ -174,6 +190,7 @@ export const BoardStudioPage: React.FC = () => {
     imageBase64?: string;
     mimeType?: string;
     simpler?: boolean;
+    followUp?: FollowUpPayload;
   }) => {
     setGenerating(true);
     setErrorMsg(null);
@@ -194,6 +211,12 @@ export const BoardStudioPage: React.FC = () => {
       setActiveLesson(res.lesson);
       const url = res.shareUrl || (res.id ? `${PUBLIC_WEB_BASE}/lesson/${res.id}` : '');
       setShareUrl(url);
+      if (activeExtractedIdx !== null && (req.followUp || req.simpler)) {
+        setBatchLessons((prev) => ({
+          ...prev,
+          [activeExtractedIdx]: { lesson: res.lesson!, shareUrl: url, id: res.id },
+        }));
+      }
       if (res.id) {
         navigate(`/lesson/${res.id}`, { replace: true });
       }
@@ -216,11 +239,43 @@ export const BoardStudioPage: React.FC = () => {
     void runAiTutor({ ...req, simpler: true });
   };
 
+  const handleFollowUp = (question: string) => {
+    const cleanQ = question.trim();
+    if (generating || !cleanQ) return;
+    const baseReq = lastAiRequest || {
+      mode: activeLesson.mode,
+      promptText: activeLesson.problemStatement || activeLesson.title,
+    };
+    const previousSteps = (activeLesson.tutorGuide?.steps || []).map((s, idx) => ({
+      stepNo: s.stepNo || idx + 1,
+      title: s.title,
+      formula: s.formula,
+      plainExplain: s.plainExplain,
+    }));
+    void runAiTutor({
+      ...baseReq,
+      simpler: false,
+      followUp: {
+        question: cleanQ,
+        previousProblem: activeLesson.problemStatement || baseReq.promptText || activeLesson.title,
+        previousAnswer: activeLesson.finalAnswer || '',
+        previousSteps,
+      },
+    });
+  };
+
   const handleGenerateOneExtracted = async (item: ExtractedProblemItem): Promise<boolean> => {
     const cached = batchLessons[item.index];
     if (cached) {
+      setActiveExtractedIdx(item.index);
       setActiveLesson(cached.lesson);
       setShareUrl(cached.shareUrl);
+      setLastAiRequest({
+        mode,
+        promptText: `【${item.label} · ${item.subject}】${item.text}`,
+        imageBase64: item.hasFigure && photoPreview ? photoPreview : undefined,
+        mimeType: item.hasFigure ? photoMime : undefined,
+      });
       window.setTimeout(() => boardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
       return true;
     }
@@ -241,6 +296,7 @@ export const BoardStudioPage: React.FC = () => {
     if (res.ok && res.lesson) {
       const url = res.shareUrl || (res.id ? `${PUBLIC_WEB_BASE}/lesson/${res.id}` : '');
       setLastAiRequest(req);
+      setActiveExtractedIdx(item.index);
       setBatchLessons((prev) => ({ ...prev, [item.index]: { lesson: res.lesson!, shareUrl: url, id: res.id } }));
       setActiveLesson(res.lesson);
       setShareUrl(url);
@@ -274,6 +330,7 @@ export const BoardStudioPage: React.FC = () => {
       /吉他|和弦|变调夹|扫弦|指弹|六线谱|品丝|调弦|C调|G调|大横按|F和弦/i.test(text) ? 'guitar' : mode;
     if (autoMode !== mode) setMode(autoMode);
 
+    setActiveExtractedIdx(null);
     await runAiTutor({
       mode: autoMode,
       promptText: text,
@@ -399,16 +456,33 @@ export const BoardStudioPage: React.FC = () => {
           <div className="space-y-2 pt-1">
             <div className="relative rounded-[12px] overflow-hidden border border-[var(--border-subtle)] bg-black/5">
               <img src={photoPreview} alt="待讲解题目照片" className="w-full max-h-48 object-contain" />
-              <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
-                已压缩 {photoSizeKB} KB
-              </span>
+              <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
+                  {useEnhancedScan ? '✨ 扫描增白' : '📷 原图'} · {photoSizeKB} KB
+                </span>
+                {enhancedPhotoPreview && rawPhotoPreview && enhancedPhotoPreview !== rawPhotoPreview && (
+                  <button
+                    type="button"
+                    onClick={() => setUseEnhancedScan((v) => !v)}
+                    className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-bold inline-flex items-center gap-1 shadow-sm active:scale-95 transition ${
+                      useEnhancedScan ? 'bg-[#34C759] text-white' : 'bg-white/90 text-[#111827]'
+                    }`}
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    {useEnhancedScan ? '切回原图' : '开启去阴影增白'}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => {
-                  setPhotoPreview(null);
-                  setPhotoSizeKB(0);
+                  setRawPhotoPreview(null);
+                  setRawPhotoSizeKB(0);
+                  setEnhancedPhotoPreview(null);
+                  setEnhancedPhotoSizeKB(0);
                   setExtractedList([]);
                   setBatchLessons({});
+                  setActiveExtractedIdx(null);
                 }}
                 className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white inline-flex items-center justify-center"
                 aria-label="移除照片"
@@ -506,6 +580,7 @@ export const BoardStudioPage: React.FC = () => {
                 setMode(demo.mode);
                 setShareUrl('');
                 setLastAiRequest(null);
+                setActiveExtractedIdx(null);
                 if (routeLessonId) navigate('/studio', { replace: true });
               }}
               className={`px-3 py-1.5 rounded-full text-[12px] font-semibold whitespace-nowrap shrink-0 transition-all ${
@@ -522,6 +597,69 @@ export const BoardStudioPage: React.FC = () => {
 
       {/* Main Clear Step-by-Step Tutor Whiteboard */}
       <div ref={boardRef} className="space-y-3.5">
+        {/* Multi-Problem Quick Pager Strip */}
+        {extractedList.length > 0 && !loadingShared && (() => {
+          const currentPos = extractedList.findIndex((q) => q.index === activeExtractedIdx);
+          const prevItem = currentPos > 0 ? extractedList[currentPos - 1] : null;
+          const nextItem =
+            currentPos >= 0 && currentPos < extractedList.length - 1
+              ? extractedList[currentPos + 1]
+              : currentPos < 0
+                ? extractedList[0]
+                : null;
+          const pagerBusy = generating || activeGeneratingIdx !== null;
+          return (
+            <div className="ios-group px-3 py-2 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={!prevItem || pagerBusy}
+                onClick={() => prevItem && void handleGenerateOneExtracted(prevItem)}
+                className="h-8 px-2.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-primary)] text-[12px] font-bold inline-flex items-center gap-0.5 shrink-0 disabled:opacity-40 active:scale-95"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>上一题</span>
+              </button>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {extractedList.map((item) => {
+                  const isCurrent = item.index === activeExtractedIdx;
+                  const isDone = Boolean(batchLessons[item.index]);
+                  const isBusy = activeGeneratingIdx === item.index;
+                  return (
+                    <button
+                      key={`pager-${item.index}`}
+                      type="button"
+                      disabled={pagerBusy && !isDone}
+                      onClick={() => void handleGenerateOneExtracted(item)}
+                      className={`h-7 px-2.5 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition ${
+                        isCurrent
+                          ? 'bg-[#007AFF] text-white shadow-sm'
+                          : isDone
+                            ? 'bg-[#34C759]/15 text-[#15803D] dark:text-[#34D399]'
+                            : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
+                      } disabled:opacity-50`}
+                    >
+                      {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                      <span>{item.label}</span>
+                      {isDone && !isCurrent ? <span>✓</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={!nextItem || pagerBusy}
+                onClick={() => nextItem && void handleGenerateOneExtracted(nextItem)}
+                className="h-8 px-2.5 rounded-full bg-[#007AFF]/12 text-[#007AFF] text-[12px] font-bold inline-flex items-center gap-0.5 shrink-0 disabled:opacity-40 active:scale-95"
+              >
+                <span>下一题</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          );
+        })()}
+
         {loadingShared ? (
           <div className="ios-group p-10 text-center text-[13.5px] text-[var(--text-muted)] flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin text-[#007AFF]" />
@@ -544,6 +682,7 @@ export const BoardStudioPage: React.FC = () => {
             lesson={activeLesson}
             busy={generating}
             onAskSimpler={handleAskSimpler}
+            onFollowUp={handleFollowUp}
             onRegenerate={lastAiRequest ? () => void runAiTutor(lastAiRequest) : undefined}
           />
         )}

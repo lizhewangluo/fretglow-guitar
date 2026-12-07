@@ -7,6 +7,30 @@ export interface QuickCheck {
   answer: string;
 }
 
+export interface FollowUpPayload {
+  question: string;
+  previousProblem: string;
+  previousAnswer: string;
+  previousSteps: { stepNo: number; title: string; formula: string; plainExplain: string }[];
+}
+
+export interface MathGraphCurve {
+  kind: 'linear' | 'quadratic' | 'inverse' | 'sin' | 'cos' | 'exp';
+  label: string;
+  a: number;
+  b?: number;
+  c?: number;
+  d?: number;
+  color?: 'blue' | 'orange' | 'green' | 'purple' | 'red';
+}
+
+export interface MathGraphKeyPoint {
+  x: number;
+  y: number;
+  label: string;
+  color?: 'red' | 'blue' | 'green' | 'orange';
+}
+
 export interface TutorStepItem {
   stepNo: number;
   title: string;
@@ -82,6 +106,16 @@ export type VisualDiagramSpec =
       massRatioNote?: string;
     }
   | {
+      kind: 'math_graph';
+      caption: string;
+      xRange: [number, number];
+      yRange: [number, number];
+      curves: MathGraphCurve[];
+      keyPoints?: MathGraphKeyPoint[];
+      axisOfSymmetryX?: number;
+      highlightFormula: string;
+    }
+  | {
       kind: 'flow_cards';
       caption: string;
       nodes: { badge: string; text: string; tone?: 'blue' | 'orange' | 'green' | 'purple' }[];
@@ -117,6 +151,7 @@ export interface BoardLesson {
   createdAt?: string;
   views?: number;
   simplerVersion?: boolean;
+  followUpNote?: string;
   // Legacy v1 fields for backwards compatibility with older D1 links
   keyClues?: string[];
   steps?: {

@@ -116,3 +116,123 @@ export async function compressPhotoForOcr(
     return { dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg', sizeKB };
   }
 }
+
+/**
+ * Zero-dependency pure-Canvas homework document scanner enhancement:
+ * Estimates uneven desk-lamp shadows with a smooth downscaled background pass,
+ * divides illumination per pixel, and stretches ink/paper contrast while preserving colored pen marks.
+ */
+export async function prepareHomeworkPhotoPair(
+  file: File,
+  maxDim = 1080,
+  quality = 0.74,
+  maxChars = 190_000
+): Promise<{
+  rawDataUrl: string;
+  rawSizeKB: number;
+  enhancedDataUrl: string;
+  enhancedSizeKB: number;
+  mimeType: string;
+}> {
+  const rawRes = await compressPhotoForOcr(file, maxDim, quality, maxChars);
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('图片解码失败'));
+      el.src = rawRes.dataUrl;
+    });
+
+    const encodeEnhanced = (dim: number, q: number): string => {
+      const scale = Math.min(1, dim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = w;
+      srcCanvas.height = h;
+      const srcCtx = srcCanvas.getContext('2d');
+      if (!srcCtx) return rawRes.dataUrl;
+      srcCtx.fillStyle = '#FFFFFF';
+      srcCtx.fillRect(0, 0, w, h);
+      srcCtx.drawImage(img, 0, 0, w, h);
+
+      // Estimate smooth local illumination field using a 28x28 low-pass canvas
+      const bgSmall = document.createElement('canvas');
+      bgSmall.width = 28;
+      bgSmall.height = 28;
+      const bgSmallCtx = bgSmall.getContext('2d');
+      const bgFull = document.createElement('canvas');
+      bgFull.width = w;
+      bgFull.height = h;
+      const bgFullCtx = bgFull.getContext('2d');
+      if (!bgSmallCtx || !bgFullCtx) return rawRes.dataUrl;
+
+      bgSmallCtx.imageSmoothingEnabled = true;
+      bgSmallCtx.drawImage(srcCanvas, 0, 0, 28, 28);
+      bgFullCtx.imageSmoothingEnabled = true;
+      bgFullCtx.imageSmoothingQuality = 'high';
+      bgFullCtx.drawImage(bgSmall, 0, 0, w, h);
+
+      const srcImg = srcCtx.getImageData(0, 0, w, h);
+      const bgImg = bgFullCtx.getImageData(0, 0, w, h);
+      const s = srcImg.data;
+      const b = bgImg.data;
+
+      for (let i = 0; i < s.length; i += 4) {
+        const r = s[i];
+        const g = s[i + 1];
+        const bl = s[i + 2];
+        const br = Math.max(36, b[i]);
+        const bg = Math.max(36, b[i + 1]);
+        const bb = Math.max(36, b[i + 2]);
+
+        const lum = 0.299 * r + 0.587 * g + 0.114 * bl;
+        const bgLum = Math.max(38, 0.299 * br + 0.587 * bg + 0.114 * bb);
+        const norm = (lum / bgLum) * 248;
+        const sat = Math.max(r, g, bl) - Math.min(r, g, bl);
+
+        if (sat > 30 && norm < 218) {
+          // Keep colored teacher marks / geometry highlight strokes vivid
+          s[i] = Math.max(0, Math.min(255, Math.round((r / br) * 244)));
+          s[i + 1] = Math.max(0, Math.min(255, Math.round((g / bg) * 244)));
+          s[i + 2] = Math.max(0, Math.min(255, Math.round((bl / bb) * 244)));
+        } else if (norm >= 224) {
+          s[i] = 255;
+          s[i + 1] = 255;
+          s[i + 2] = 255;
+        } else {
+          const stretched = Math.max(0, Math.min(255, Math.round(((norm - 40) / 184) * 255)));
+          s[i] = stretched;
+          s[i + 1] = stretched;
+          s[i + 2] = stretched;
+        }
+      }
+
+      srcCtx.putImageData(srcImg, 0, 0);
+      return srcCanvas.toDataURL('image/jpeg', q);
+    };
+
+    let enhancedUrl = encodeEnhanced(maxDim, quality);
+    if (enhancedUrl.length > maxChars) enhancedUrl = encodeEnhanced(Math.min(maxDim, 920), 0.64);
+    if (enhancedUrl.length > maxChars) enhancedUrl = encodeEnhanced(Math.min(maxDim, 780), 0.56);
+    const enhancedSizeKB = Math.max(1, Math.round((enhancedUrl.length * 0.75) / 1024));
+
+    return {
+      rawDataUrl: rawRes.dataUrl,
+      rawSizeKB: rawRes.sizeKB,
+      enhancedDataUrl: enhancedUrl,
+      enhancedSizeKB,
+      mimeType: 'image/jpeg',
+    };
+  } catch {
+    return {
+      rawDataUrl: rawRes.dataUrl,
+      rawSizeKB: rawRes.sizeKB,
+      enhancedDataUrl: rawRes.dataUrl,
+      enhancedSizeKB: rawRes.sizeKB,
+      mimeType: rawRes.mimeType,
+    };
+  }
+}
