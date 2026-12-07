@@ -16,7 +16,7 @@
       "source": "/downloads/*.apk",
       "headers": [
         { "key": "Content-Type", "value": "application/vnd.android.package-archive" },
-        { "key": "Content-Disposition", "value": "attachment; filename=\"FretGlow_v1.3_Android.apk\"" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"FretGlow_v2.0_Android.apk\"" },
         { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },
@@ -24,7 +24,7 @@
       "source": "/downloads/*.ipa",
       "headers": [
         { "key": "Content-Type", "value": "application/octet-stream" },
-        { "key": "Content-Disposition", "value": "attachment; filename=\"FretGlow_v1.3_iOS.ipa\"" },
+        { "key": "Content-Disposition", "value": "attachment; filename=\"FretGlow_v2.0_iOS.ipa\"" },
         { "key": "Cache-Control", "value": "public, max-age=1800" }
       ]
     },

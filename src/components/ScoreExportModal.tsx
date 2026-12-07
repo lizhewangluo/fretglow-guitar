@@ -287,7 +287,7 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
     ctx.textAlign = 'left';
     ctx.fillStyle = '#64748B';
     ctx.font = '700 18px "Microsoft YaHei", sans-serif';
-    ctx.fillText('指板光 FretGlow v1.1  |  可视化四指色码智能吉他练习助手', padX, H - 36);
+    ctx.fillText('指板光 FretGlow v2.0  |  可视化四指色码智能吉他练习助手', padX, H - 36);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF2D55';

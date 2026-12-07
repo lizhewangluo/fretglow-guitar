@@ -12,6 +12,7 @@ ios/App/Pods/
 .wrangler/
 tsconfig.tsbuildinfo
 *.apk
+*.ipa
 *.aab
 *.keystore
 *.jks

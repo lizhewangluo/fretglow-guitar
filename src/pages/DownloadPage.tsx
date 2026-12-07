@@ -26,17 +26,17 @@ interface DownloadManifest {
 }
 
 const DEFAULT_MANIFEST: DownloadManifest = {
-  version: 'v1.3',
+  version: 'v2.0',
   updatedAt: '',
   apk: {
     path: '/downloads/FretGlow-Android.apk',
-    fileName: '指板光_FretGlow_v1.3.apk',
-    sizeBytes: 5_928_524,
+    fileName: '指板光_FretGlow_v2.0.apk',
+    sizeBytes: 5_950_000,
   },
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
-    fileName: '指板光_FretGlow_v1.3_iOS.ipa',
-    sizeBytes: 2_373_324,
+    fileName: '指板光_FretGlow_v2.0_iOS.ipa',
+    sizeBytes: 2_400_000,
   },
 };
 
@@ -148,7 +148,7 @@ export const DownloadPage: React.FC = () => {
 
       <a
         href={manifest.apk?.path || '/downloads/FretGlow-Android.apk'}
-        download={manifest.apk?.fileName || '指板光_FretGlow_v1.2.apk'}
+        download={manifest.apk?.fileName || '指板光_FretGlow_v2.0.apk'}
         className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
       >
         <Download className="w-4 h-4" />
@@ -216,7 +216,7 @@ export const DownloadPage: React.FC = () => {
       <div className="space-y-2">
         <a
           href={manifest.ipa?.path || '/downloads/FretGlow-iOS.ipa'}
-          download={manifest.ipa?.fileName || '指板光_FretGlow_v1.2_iOS.ipa'}
+          download={manifest.ipa?.fileName || '指板光_FretGlow_v2.0_iOS.ipa'}
           className="w-full h-11 rounded-[12px] bg-[#007AFF] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
         >
           <Download className="w-4 h-4" />
@@ -299,6 +299,25 @@ export const DownloadPage: React.FC = () => {
           {iosCard}
         </>
       )}
+
+      {/* v2.0 Highlights */}
+      <section className="ios-group p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[14px] font-bold text-[var(--text-primary)]">
+            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+            <span>{manifest.version} 升级亮点</span>
+          </div>
+          <span className="text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 rounded-full">
+            全新升级
+          </span>
+        </div>
+        <ul className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] space-y-1.5">
+          <li>• <strong>AI 名师白板 v3.2</strong>：新增二次函数坐标系、物理受力/电路图、化学方程式卡片，支持定向追问重讲</li>
+          <li>• <strong>拍作业自动去阴影</strong>：内置扫描增白与整页多题一键切换，安卓客户端补全原生拍照权限</li>
+          <li>• <strong>极速流畅体验</strong>：全新简化调音器/和弦库/节拍器界面，0ms 页面切换与防白屏自愈</li>
+          <li>• <strong>佳茵乐器服务直达</strong>：内置官方微信号/二维码预约试听与《词海擂台》趣味背词入口</li>
+        </ul>
+      </section>
 
       {/* Share & Store Poster QR */}
       <section className="ios-group p-4 space-y-3">

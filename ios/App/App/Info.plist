@@ -46,8 +46,8 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>指板光需要使用麦克风进行吉他智能调音、10 秒逐弦绿色体检和自适应跟弹收音。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>指板光需要使用相机拍摄纸质吉他谱以进行 AI 自动识别。</string>
+	<string>指板光需要使用相机拍摄纸质吉他谱或作业题目，以进行 AI 自动识别与白板讲解。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>指板光需要访问相册以导入吉他谱图片或保存高清打卡战报。</string>
+	<string>指板光需要访问相册以导入吉他谱/作业图片或保存高清打卡战报。</string>
 </dict>
 </plist>
