@@ -18,11 +18,13 @@ import {
   buildWordPkSsoUrl,
   captureIncomingSsoAndRef,
   fetchAuthMe,
+  getStoredAuthToken,
   loginByEmail,
   loginUnified,
   logoutUnified,
   registerByEmail,
   resetPasswordByEmail,
+  setStoredAuthToken,
   verifyFriendPasscode,
   type PublicUnifiedUser,
   type ReviveStatus,
@@ -90,6 +92,7 @@ interface AppContextValue {
   setVoice: (v: GuitarVoice) => void;
   user: UserProfile;
   authLoading: boolean;
+  authInitialized: boolean;
   loginDemo: (params: {
     displayName: string;
     phone?: string;
@@ -243,7 +246,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.user) return parsed.user;
+        if (parsed.user?.loggedIn && parsed.user?.userId && getStoredAuthToken()) {
+          return parsed.user;
+        }
       }
     } catch {
       /* ignore */
@@ -278,6 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [lastCloudSyncAt, setLastCloudSyncAt] = useState<string | null>(null);
   const [syncingCloud, setSyncingCloud] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authInitialized, setAuthInitialized] = useState(false);
 
   const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
     try {
@@ -449,9 +455,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pullStatsForUser(mapped);
         return me.user;
       }
+      if (!me.networkError) {
+        setStoredAuthToken('');
+        setUser(DEFAULT_USER);
+      }
       return null;
     } finally {
       setAuthLoading(false);
+      setAuthInitialized(true);
     }
   }, [pullStatsForUser]);
 
@@ -719,6 +730,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setVoice,
         user,
         authLoading,
+        authInitialized,
         loginDemo,
         loginCloud,
         registerEmailCloud,

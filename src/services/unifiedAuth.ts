@@ -223,6 +223,7 @@ export async function fetchAuthMe(): Promise<{
   authenticated: boolean;
   user: PublicUnifiedUser | null;
   token?: string;
+  networkError?: boolean;
 }> {
   const res = await authFetch<{
     ok?: boolean;
@@ -232,9 +233,9 @@ export async function fetchAuthMe(): Promise<{
   }>('/api/auth/me', {}, 8_000);
   if (res.ok && res.data?.ok && res.data.authenticated && res.data.user) {
     if (res.data.token) setStoredAuthToken(res.data.token);
-    return { authenticated: true, user: res.data.user, token: res.data.token };
+    return { authenticated: true, user: res.data.user, token: res.data.token, networkError: false };
   }
-  return { authenticated: false, user: null };
+  return { authenticated: false, user: null, networkError: res.status === 0 };
 }
 
 export async function sendEmailAuthCode(

@@ -26,17 +26,17 @@ interface DownloadManifest {
 }
 
 const DEFAULT_MANIFEST: DownloadManifest = {
-  version: 'v2.2',
+  version: 'v2.3',
   updatedAt: '',
   apk: {
     path: '/downloads/FretGlow-Android.apk',
-    fileName: '指板光_FretGlow_v2.2.apk',
-    sizeBytes: 4928657,
+    fileName: '指板光_FretGlow_v2.3.apk',
+    sizeBytes: 4935000,
   },
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
-    fileName: '指板光_FretGlow_v2.2_iOS.ipa',
-    sizeBytes: 1412646,
+    fileName: '指板光_FretGlow_v2.3_iOS.ipa',
+    sizeBytes: 1418000,
   },
 };
 
@@ -148,7 +148,7 @@ export const DownloadPage: React.FC = () => {
 
       <a
         href={manifest.apk?.path || '/downloads/FretGlow-Android.apk'}
-        download={manifest.apk?.fileName || '指板光_FretGlow_v2.2.apk'}
+        download={manifest.apk?.fileName || '指板光_FretGlow_v2.3.apk'}
         className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
       >
         <Download className="w-4 h-4" />
@@ -216,7 +216,7 @@ export const DownloadPage: React.FC = () => {
       <div className="space-y-2">
         <a
           href={manifest.ipa?.path || '/downloads/FretGlow-iOS.ipa'}
-          download={manifest.ipa?.fileName || '指板光_FretGlow_v2.2_iOS.ipa'}
+          download={manifest.ipa?.fileName || '指板光_FretGlow_v2.3_iOS.ipa'}
           className="w-full h-11 rounded-[12px] bg-[#007AFF] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
         >
           <Download className="w-4 h-4" />
