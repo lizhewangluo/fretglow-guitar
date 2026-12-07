@@ -961,9 +961,22 @@ const VisualDiagramCard: React.FC<{ visual: VisualDiagramSpec }> = ({ visual }) 
               const nearLeft = sx < padL + 58;
               const nearTop = sy < padT + 24;
               const nearBottom = sy > padT + plotH - 22;
-              const anchor = nearRight ? 'end' : nearLeft ? 'start' : 'middle';
-              const dx = nearRight ? -8 : nearLeft ? 8 : 0;
-              const dy = nearTop ? 17 : nearBottom ? -10 : idx % 2 === 0 ? -10 : 17;
+              const onYAxis = hasZeroX && Math.abs(sx - axisYPosX) < 16;
+              const onXAxis = hasZeroY && Math.abs(sy - axisXPosY) < 12;
+
+              let anchor: 'start' | 'middle' | 'end' = nearRight ? 'end' : nearLeft ? 'start' : 'middle';
+              let dx = nearRight ? -8 : nearLeft ? 8 : 0;
+              let dy = nearTop ? 17 : nearBottom ? -10 : idx % 2 === 0 ? -10 : 17;
+
+              // Keep labels strictly clear of Y-axis tick numbers (left) and X-axis tick numbers (below)
+              if (onYAxis && !nearRight) {
+                anchor = 'start';
+                dx = 8;
+                dy = nearTop ? 15 : 4;
+              } else if (onXAxis) {
+                dy = -10;
+              }
+
               return (
                 <g key={`kp-${pt.label}-${idx}`}>
                   <circle cx={sx} cy={sy} r="5.2" fill={hex} stroke="#FFFFFF" strokeWidth="2" />

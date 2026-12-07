@@ -158,10 +158,12 @@ export async function prepareHomeworkPhotoPair(
       srcCtx.fillRect(0, 0, w, h);
       srcCtx.drawImage(img, 0, 0, w, h);
 
-      // Estimate smooth local illumination field using a 28x28 low-pass canvas
+      // Estimate paper illumination field via 20x20 downsample + 3x3 local-max dilation
+      // (mimics morphological close so dark ink strokes never pull down paper brightness estimate)
+      const bgDim = 20;
       const bgSmall = document.createElement('canvas');
-      bgSmall.width = 28;
-      bgSmall.height = 28;
+      bgSmall.width = bgDim;
+      bgSmall.height = bgDim;
       const bgSmallCtx = bgSmall.getContext('2d');
       const bgFull = document.createElement('canvas');
       bgFull.width = w;
@@ -170,7 +172,35 @@ export async function prepareHomeworkPhotoPair(
       if (!bgSmallCtx || !bgFullCtx) return rawRes.dataUrl;
 
       bgSmallCtx.imageSmoothingEnabled = true;
-      bgSmallCtx.drawImage(srcCanvas, 0, 0, 28, 28);
+      bgSmallCtx.drawImage(srcCanvas, 0, 0, bgDim, bgDim);
+      const smallImg = bgSmallCtx.getImageData(0, 0, bgDim, bgDim);
+      const sd = smallImg.data;
+      const dilated = new Uint8ClampedArray(sd.length);
+      for (let y = 0; y < bgDim; y++) {
+        for (let x = 0; x < bgDim; x++) {
+          let maxR = 0;
+          let maxG = 0;
+          let maxB = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const ny = Math.max(0, Math.min(bgDim - 1, y + dy));
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = Math.max(0, Math.min(bgDim - 1, x + dx));
+              const idx = (ny * bgDim + nx) * 4;
+              if (sd[idx] > maxR) maxR = sd[idx];
+              if (sd[idx + 1] > maxG) maxG = sd[idx + 1];
+              if (sd[idx + 2] > maxB) maxB = sd[idx + 2];
+            }
+          }
+          const outIdx = (y * bgDim + x) * 4;
+          dilated[outIdx] = maxR;
+          dilated[outIdx + 1] = maxG;
+          dilated[outIdx + 2] = maxB;
+          dilated[outIdx + 3] = 255;
+        }
+      }
+      smallImg.data.set(dilated);
+      bgSmallCtx.putImageData(smallImg, 0, 0);
+
       bgFullCtx.imageSmoothingEnabled = true;
       bgFullCtx.imageSmoothingQuality = 'high';
       bgFullCtx.drawImage(bgSmall, 0, 0, w, h);
@@ -184,29 +214,31 @@ export async function prepareHomeworkPhotoPair(
         const r = s[i];
         const g = s[i + 1];
         const bl = s[i + 2];
-        const br = Math.max(36, b[i]);
-        const bg = Math.max(36, b[i + 1]);
-        const bb = Math.max(36, b[i + 2]);
+        const br = Math.max(40, b[i]);
+        const bg = Math.max(40, b[i + 1]);
+        const bb = Math.max(40, b[i + 2]);
 
         const lum = 0.299 * r + 0.587 * g + 0.114 * bl;
-        const bgLum = Math.max(38, 0.299 * br + 0.587 * bg + 0.114 * bb);
-        const norm = (lum / bgLum) * 248;
+        const bgLum = Math.max(42, 0.299 * br + 0.587 * bg + 0.114 * bb);
+        const norm = Math.min(255, (lum / bgLum) * 252);
         const sat = Math.max(r, g, bl) - Math.min(r, g, bl);
 
-        if (sat > 30 && norm < 218) {
+        if (sat > 28 && norm < 232) {
           // Keep colored teacher marks / geometry highlight strokes vivid
           s[i] = Math.max(0, Math.min(255, Math.round((r / br) * 244)));
           s[i + 1] = Math.max(0, Math.min(255, Math.round((g / bg) * 244)));
           s[i + 2] = Math.max(0, Math.min(255, Math.round((bl / bb) * 244)));
-        } else if (norm >= 224) {
+        } else if (norm >= 238) {
           s[i] = 255;
           s[i + 1] = 255;
           s[i + 2] = 255;
         } else {
-          const stretched = Math.max(0, Math.min(255, Math.round(((norm - 40) / 184) * 255)));
-          s[i] = stretched;
-          s[i + 1] = stretched;
-          s[i + 2] = stretched;
+          // Gentle gamma darkening keeps thin/faint pencil strokes crisp black while removing shadows
+          const ratio = Math.max(0, Math.min(1, norm / 238));
+          const darkened = Math.max(0, Math.min(255, Math.round(Math.pow(ratio, 1.85) * 255)));
+          s[i] = darkened;
+          s[i + 1] = darkened;
+          s[i + 2] = darkened;
         }
       }
 
