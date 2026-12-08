@@ -459,9 +459,9 @@ export const CoursesRewardsPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openCheckout(course)}
-                        className="h-10 px-4 rounded-[10px] bg-[var(--accent)] text-white text-[13.5px] font-bold inline-flex items-center gap-1.5 active:opacity-80"
+                        className="h-10 px-4 rounded-[10px] bg-[var(--accent)] text-white text-[13.5px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 active:opacity-80"
                       >
-                        <ShoppingBag className="w-4 h-4" /> 立即报名（0 扣率）
+                        <ShoppingBag className="w-4 h-4 shrink-0" /> 立即报名
                       </button>
                     )}
                   </div>
@@ -617,8 +617,8 @@ export const CoursesRewardsPage: React.FC = () => {
               value={payoutKind}
               onChange={(v) => setPayoutKind(v)}
               options={[
-                { value: 'cash', label: '微信/支付宝提现（0 手续费）' },
-                { value: 'points', label: '积分抵学费 / 换配件' },
+                { value: 'cash', label: '现金提现（0 费率）' },
+                { value: 'points', label: '积分抵学费 / 配件' },
               ]}
             />
             <form onSubmit={(e) => void handleRequestPayout(e)} className="space-y-3">

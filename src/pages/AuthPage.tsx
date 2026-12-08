@@ -445,9 +445,9 @@ export const AuthPage: React.FC = () => {
                 <ShoppingBag className="w-4 h-4" />
               </IosSquircleIcon>
             }
-            title="佳茵精品课程 · 0 扣率直付报名"
-            subtitle="1 对 1 体验课、系统入门班、买琴套餐与全站 VIP"
-            value="直营 0 费率"
+            title="佳茵选课中心"
+            subtitle="0 扣率直付 · 体验课、系统班、买琴套餐与 VIP"
+            value="0 费率"
             onClick={() => navigate('/courses')}
             chevron
           />
@@ -459,8 +459,8 @@ export const AuthPage: React.FC = () => {
                 <Wallet className="w-4 h-4" />
               </IosSquircleIcon>
             }
-            title="推荐好友买课 · 赚抽成与积分"
-            subtitle="一级直推永久锁客，可微信 0 手续费提现或抵扣学费"
+            title="推荐好友赚抽成"
+            subtitle="一级直推永久锁客，满 ¥10 免费提现或换积分"
             value={
               user.commissionBalanceCents || user.pointsBalance
                 ? `¥${((user.commissionBalanceCents || 0) / 100).toFixed(0)} · ${user.pointsBalance || 0}分`

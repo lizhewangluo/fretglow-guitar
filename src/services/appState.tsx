@@ -395,8 +395,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [user, stats]);
 
-  // Debounced auto-push whenever logged-in user updates stats or custom songs
+  // Debounced auto-push whenever verified logged-in user updates stats or custom songs
   useEffect(() => {
+    if (!authInitialized || !user.loggedIn || !user.userId) return;
     const studentId = computeStudentId(user);
     if (!studentId) return;
     if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
@@ -414,7 +415,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
     };
-  }, [user, stats]);
+  }, [authInitialized, user, stats]);
 
   const setVoice = useCallback((v: GuitarVoice) => {
     setVoiceState(v);
