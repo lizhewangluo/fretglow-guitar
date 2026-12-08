@@ -1,0 +1,65 @@
+{
+  "brand": {
+    "appName": "指板光 · FretGlow",
+    "version": "v2.4",
+    "institutionName": "佳茵乐器",
+    "region": "河北省邢台市临城县",
+    "fullLocation": "河北省邢台市临城县 · 佳茵乐器",
+    "teacherName": "冯立宁老师",
+    "phone": "15227661566",
+    "wechatId": "Flining1990",
+    "appUrl": "https://app.031988.xyz",
+    "downloadUrl": "https://app.031988.xyz/download",
+    "wordPkUrl": "https://pk.031988.xyz",
+    "teacherConsoleUrl": "https://app.031988.xyz/teacher",
+    "logoPath": "../public/pwa-512.png",
+    "wechatQrPath": "../public/wechat-qr.webp"
+  },
+  "theme": {
+    "accentGold": "#F59E0B",
+    "accentWarm": "#D97706",
+    "accentEmerald": "#10B981",
+    "accentIndigo": "#6366F1",
+    "darkBg": "#0B0E17"
+  },
+  "courses": [
+    {
+      "badge": "新手热选",
+      "title": "吉他 1 对 1 精品体验课",
+      "subtitle": "冯老师亲授 45 分钟 · 含免费验琴调弦距",
+      "price": 49,
+      "originalPrice": 128,
+      "commissionLabel": "推荐返佣 20% + 50 积分"
+    },
+    {
+      "badge": "镇店爆款",
+      "title": "零基础民谣吉他 12 节入门班",
+      "subtitle": "学会弹唱 5 首金曲 · 赠全站 VIP 与作业督学",
+      "price": 680,
+      "originalPrice": 980,
+      "commissionLabel": "推荐返佣 10% + 150 积分"
+    },
+    {
+      "badge": "线上升阶",
+      "title": "《指板光》年度全站 VIP 会员",
+      "subtitle": "解锁进阶曲谱跟弹 · AI 吉他教练 · 双端特权",
+      "price": 99,
+      "originalPrice": 199,
+      "commissionLabel": "推荐返佣 20% + 80 积分"
+    },
+    {
+      "badge": "买琴最划算",
+      "title": "精选单板吉他 + 8 节启蒙课套餐",
+      "subtitle": "老师逐把调低弦距 · 赠全套配件 + 全站 VIP",
+      "price": 999,
+      "originalPrice": 1380,
+      "commissionLabel": "推荐立得 ¥80 + 200 积分"
+    }
+  ],
+  "b2b": {
+    "headline": "打造属于你自己的教培独立 App",
+    "subheadline": "换上你的品牌、域名、课程与收款码 · 0 平台抽成 · 最快 3 天交付上线",
+    "partnerTitle": "佳茵乐器 · 教培数字化定制方案",
+    "contactNote": "欢迎全国琴行、音乐工作室、文化课辅导机构咨询演示与定制合作"
+  }
+}

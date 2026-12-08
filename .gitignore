@@ -22,4 +22,4 @@ tsconfig.tsbuildinfo
 .env
 .edgeone/*
 .tef_dist/*
-  
+marketing/out/

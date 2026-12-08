@@ -25,7 +25,7 @@ const EMAIL_SUFFIXES = [
   { suffix: '@gmail.com', label: '@gmail.com' },
 ];
 
-const PUBLIC_EXEMPT_PREFIXES = ['/download', '/dl', '/teacher'];
+const PUBLIC_EXEMPT_PREFIXES = ['/download', '/dl', '/teacher', '/pitch'];
 
 export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();

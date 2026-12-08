@@ -139,9 +139,21 @@ const RouteFallback: React.FC = () => (
   </div>
 );
 
+const PitchRedirect: React.FC = () => {
+  useEffect(() => {
+    window.location.replace('/pitch.html');
+  }, []);
+  return <RouteFallback />;
+};
+
 const AppContent: React.FC = () => {
   const { pathname } = useLocation();
   const isStandaloneTeacher = pathname === '/teacher' || pathname.startsWith('/teacher/');
+  const isPitchPage = pathname === '/pitch' || pathname === '/pitch/';
+
+  if (isPitchPage) {
+    return <PitchRedirect />;
+  }
 
   // Completely independent Teacher Admin Console (no student AppShell or bottom tabs)
   if (isStandaloneTeacher) {

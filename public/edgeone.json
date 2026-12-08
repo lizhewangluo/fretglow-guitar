@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/pitch",
+      "destination": "/pitch.html"
+    },
+    {
+      "source": "/pitch/",
+      "destination": "/pitch.html"
+    },
+    {
       "source": "/*",
       "destination": "/index.html"
     }
@@ -44,6 +52,12 @@
     },
     {
       "source": "/index.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/pitch.html",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache" }
       ]
