@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   KeyRound,
   Lock,
@@ -38,6 +40,7 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
   const navigate = useNavigate();
   const {
     user,
+    storeSettings,
     authLoading,
     authInitialized,
     registerEmailCloud,
@@ -59,6 +62,29 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
   const [modalReason, setModalReason] = useState<string | null>(null);
   const [routeBlockedReason, setRouteBlockedReason] = useState<string | null>(null);
   const [trialSongId, setTrialSongId] = useState<string>(() => getGuestTrialState().songId);
+  const [copiedWx, setCopiedWx] = useState(false);
+
+  const handleCopyWechat = async () => {
+    const wx = (storeSettings.wechat_id || 'Flining1990').trim();
+    try {
+      await navigator.clipboard.writeText(wx);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = wx;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        /* ignore */
+      }
+      document.body.removeChild(ta);
+    }
+    setCopiedWx(true);
+    window.setTimeout(() => setCopiedWx(false), 2200);
+  };
 
   const isExempt = PUBLIC_EXEMPT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -399,8 +425,8 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
                 <input
                   value={regWechatId}
                   onChange={(e) => setRegWechatId(e.target.value)}
-                  placeholder="微信号（选填）"
-                  className="h-10 px-3 ios-search-field text-[14px]"
+                  placeholder="微信/手机（领调琴试听礼）"
+                  className="h-10 px-3 ios-search-field text-[13px]"
                 />
               </div>
               <button
@@ -532,6 +558,33 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
             </p>
           )}
         </section>
+
+            {/* Direct WeChat Lead Capture Card */}
+            <section className="ios-group p-3 bg-gradient-to-r from-[#FFFBEB] to-[#ECFDF5] dark:from-[#2A1F0E] dark:to-[#0F261D] border border-amber-500/30 flex items-center gap-3">
+              <img
+                src={storeSettings.qr_image_data_url || '/wechat-qr.webp'}
+                alt="临城佳茵乐器冯老师微信二维码"
+                className="w-16 h-16 rounded-[12px] bg-white p-1 shrink-0 object-contain border border-[var(--border-subtle)]"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="text-[12.5px] font-bold text-[#92400E] dark:text-[#FDE68A]">
+                  🎁 嫌收验证码麻烦？或想约免费调琴/试听？
+                </div>
+                <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
+                  长按加临城冯老师微信，免费送<strong>调弦距/验琴</strong> + 新店钢琴·声乐·吉他体验课与全科口令！
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWechat()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#07C160] text-white text-[11.5px] font-bold active:scale-95 transition"
+                >
+                  {copiedWx ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedWx
+                    ? `已复制微信号 ${storeSettings.wechat_id || 'Flining1990'}`
+                    : `一键复制微信：${storeSettings.wechat_id || 'Flining1990'}`}
+                </button>
+              </div>
+            </section>
 
             {/* Dismiss / Return or Download Link */}
             <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-muted)] px-1">
