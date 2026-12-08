@@ -399,11 +399,12 @@ const RhythmTapDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
     let b = 0;
     let curBar = bar;
     let curBpb = mode === 'meter34' ? (curBar % 2 === 0 ? 4 : 3) : mode === 'poly32' ? 3 : 4;
+    let localAccent = [...accentMask];
     setBeatsPerBar(curBpb);
 
     const tick = () => {
       lastBeatTimeRef.current = performance.now();
-      const isStrong = b === 0 || accentMask.includes(b);
+      const isStrong = b === 0 || localAccent.includes(b);
       guitarSynth.playMetronomeClick(isStrong ? 'strong' : 'normal', mode === 'poly32' ? 'rim' : 'wood', 0.72);
       if (mode === 'syncopated') {
         guitarSynth.playMetronomeClick('sub', 'beep', 0.42, beatMs / 2000);
@@ -420,7 +421,8 @@ const RhythmTapDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
         }
         if (mode === 'random-accent') {
           const randIdx = 1 + Math.floor(Math.random() * 3);
-          setAccentMask([0, randIdx]);
+          localAccent = [0, randIdx];
+          setAccentMask(localAccent);
         }
         if (mode === 'accel' && curBar % 2 === 0) {
           setBpm((prev) => Math.min(160, prev + 6));
@@ -868,8 +870,9 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
     let b = 0;
     let bars = 0;
     const rootMidi = 48 + rootPc;
+    const isMajorScale = scale.intervals.includes(4);
 
-    guitarSynth.playBackingBeat(rootMidi, 0, style, 0.55);
+    guitarSynth.playBackingBeat(rootMidi, 0, style, 0.55, isMajorScale);
     const id = window.setInterval(() => {
       b = (b + 1) % 4;
       if (b === 0) {
@@ -877,10 +880,10 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
         if (bars === 4) logPractice('scale', 3);
       }
       setBeat(b);
-      guitarSynth.playBackingBeat(rootMidi, b, style, 0.55);
+      guitarSynth.playBackingBeat(rootMidi, b, style, 0.55, isMajorScale);
     }, beatMs);
     return () => window.clearInterval(id);
-  }, [playing, bpm, style, rootPc]);
+  }, [playing, bpm, style, rootPc, scale]);
 
   const styles: { id: BackingStyle; zh: string; en: string }[] = [
     { id: 'pop', zh: '流行', en: 'Pop' },

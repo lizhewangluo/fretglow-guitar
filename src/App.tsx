@@ -1,6 +1,8 @@
-import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { AppProvider } from './services/appState';
+import React, { Suspense, lazy, useEffect, useRef } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { AppProvider, useApp } from './services/appState';
 import { AppShell } from './components/AppShell';
 import { MandatoryAuthGate } from './components/MandatoryAuthGate';
 import { AICoachDrawer } from './components/AICoachDrawer';
@@ -43,6 +45,91 @@ const ScrollToTop: React.FC = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
+  return null;
+};
+
+/**
+ * Native Android physical/gesture Back button handler:
+ * 1) Close any open modal/drawer first
+ * 2) Navigate back inside React Router on non-root pages
+ * 3) On root tabs, require double-press within 2s before exiting the app
+ */
+const NativeBackHandler: React.FC = () => {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const {
+    coachOpen,
+    closeCoach,
+    uploadOpen,
+    setUploadOpen,
+    posterOpen,
+    setPosterOpen,
+    storeModalOpen,
+    setStoreModalOpen,
+  } = useApp();
+  const lastBackAtRef = useRef(0);
+  const stateRef = useRef({ pathname, coachOpen, uploadOpen, posterOpen, storeModalOpen });
+
+  useEffect(() => {
+    stateRef.current = { pathname, coachOpen, uploadOpen, posterOpen, storeModalOpen };
+  }, [pathname, coachOpen, uploadOpen, posterOpen, storeModalOpen]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let removed = false;
+    let handle: { remove: () => Promise<void> } | null = null;
+
+    void CapApp.addListener('backButton', ({ canGoBack }) => {
+      const st = stateRef.current;
+      if (st.coachOpen) {
+        closeCoach();
+        return;
+      }
+      if (st.uploadOpen) {
+        setUploadOpen(false);
+        return;
+      }
+      if (st.posterOpen) {
+        setPosterOpen(false);
+        return;
+      }
+      if (st.storeModalOpen) {
+        setStoreModalOpen(false);
+        return;
+      }
+      const isRoot = st.pathname === '/' || st.pathname === '/training' || st.pathname === '/tools' || st.pathname === '/auth';
+      if (!isRoot) {
+        if (canGoBack) {
+          navigate(-1);
+        } else {
+          navigate('/', { replace: true });
+        }
+        return;
+      }
+      if (st.pathname !== '/') {
+        navigate('/', { replace: true });
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackAtRef.current < 2000) {
+        void CapApp.exitApp();
+      } else {
+        lastBackAtRef.current = now;
+      }
+    }).then((h) => {
+      if (removed) {
+        void h.remove();
+      } else {
+        handle = h;
+      }
+    });
+
+    return () => {
+      removed = true;
+      if (handle) void handle.remove();
+    };
+  }, [closeCoach, navigate, setPosterOpen, setStoreModalOpen, setUploadOpen]);
+
   return null;
 };
 
@@ -115,6 +202,7 @@ export const App: React.FC = () => {
     <AppProvider>
       <BrowserRouter>
         <ScrollToTop />
+        <NativeBackHandler />
         <AppContent />
       </BrowserRouter>
     </AppProvider>

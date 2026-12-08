@@ -38,6 +38,11 @@ export const ScoreDetailPage: React.FC = () => {
   );
   const [exportOpen, setExportOpen] = useState(false);
 
+  React.useEffect(() => {
+    setCapo(song.capo);
+    setSelectedChord(song.sections[0]?.measures[0]?.chord ?? 'C');
+  }, [song.id]);
+
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();
     song.sections.forEach((sec) => sec.measures.forEach((m) => set.add(m.chord)));
@@ -96,7 +101,7 @@ export const ScoreDetailPage: React.FC = () => {
         {/* Two Apple Music Primary Action Buttons */}
         <div className="grid grid-cols-2 gap-2.5">
           <Link
-            to={`/practice/${song.id}`}
+            to={`/practice/${song.id}${capo !== song.capo ? `?capo=${capo}` : ''}`}
             className="h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 transition-opacity"
           >
             <Play className="w-4 h-4 fill-current" />

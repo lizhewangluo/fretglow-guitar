@@ -31,11 +31,45 @@ const CAT_META: Record<CompactSongSeed['cat'], { zh: string; en: string }> = {
   jazz: { zh: '爵士蓝调', en: 'Jazz & Blues' },
 };
 
-const DEGREE_GUESS: Record<string, string> = {
-  C: 'I', Dm: 'ii', Dm7: 'ii7', Em: 'iii', Em7: 'iii7', F: 'IV', Fmaj7: 'IV', G: 'V', G7: 'V7', Am: 'vi', Am7: 'vi7',
-  D: 'I', Bm: 'vi', Bm7: 'vi7', A: 'V', A7: 'V7', E: 'I', E7: 'V7', B7: 'V7', 'G/B': 'V/7', 'D/F#': 'V/7',
-  Cadd9: 'IV9', Dsus4: 'Vsus', Dsus2: 'Isus', Asus2: 'Vsus', E5: 'I5', G5: 'bIII5', A5: 'IV5', Cmaj7: 'Imaj7',
+const NOTE_PC_MAP: Record<string, number> = {
+  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6,
+  G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
 };
+
+function computeRomanForKey(chordName: string, keyName: string): string {
+  const keyMatch = keyName.trim().match(/^([A-G][#b]?)(m)?/i);
+  const chordMatch = chordName.trim().split('/')[0].match(/^([A-G][#b]?)(.*)$/);
+  if (!keyMatch || !chordMatch) return 'I';
+  const keyPc = NOTE_PC_MAP[keyMatch[1]] ?? 0;
+  const isMinorKey = Boolean(keyMatch[2]);
+  const chordPc = NOTE_PC_MAP[chordMatch[1]] ?? 0;
+  const suffix = chordMatch[2] || '';
+  const semi = (chordPc - keyPc + 12) % 12;
+
+  const majorDegrees: Record<number, string> = {
+    0: 'I', 1: 'bII', 2: 'II', 3: 'bIII', 4: 'III', 5: 'IV',
+    6: '#IV', 7: 'V', 8: 'bVI', 9: 'VI', 10: 'bVII', 11: 'VII',
+  };
+  const minorDegrees: Record<number, string> = {
+    0: 'I', 1: 'bII', 2: 'II', 3: 'III', 4: '#III', 5: 'IV',
+    6: '#IV', 7: 'V', 8: 'VI', 9: '#VI', 10: 'VII', 11: '#VII',
+  };
+  let base = (isMinorKey ? minorDegrees : majorDegrees)[semi] || 'I';
+  const isMinorChord = /^m(?!aj)/i.test(suffix) || /dim/i.test(suffix);
+  if (isMinorChord) base = base.toLowerCase();
+  const qual = /m7b5/i.test(suffix)
+    ? 'ø7'
+    : /maj7/i.test(suffix)
+      ? 'maj7'
+      : /7/.test(suffix)
+        ? '7'
+        : /sus/i.test(suffix)
+          ? 'sus'
+          : /5$/.test(suffix)
+            ? '5'
+            : '';
+  return `${base}${qual}`;
+}
 
 const JIANPU_BANK = [
   '1 3 5 3',
@@ -163,8 +197,8 @@ export const EXTRA_CURATED_SONGS: SongItem[] = SEEDS.map((s) => {
   const measures: MeasureData[] = s.chords.map((ch, idx) => ({
     bar: idx + 1,
     chord: ch,
-    roman: DEGREE_GUESS[ch] ?? `${(idx % 6) + 1}`,
-    jianpu: JIANPU_BANK[idx % JIANPU_BANK.length],
+    roman: computeRomanForKey(ch, s.key),
+    jianpu: '伴奏分解',
     beats,
   }));
 
@@ -177,7 +211,7 @@ export const EXTRA_CURATED_SONGS: SongItem[] = SEEDS.map((s) => {
     timeSig: s.timeSig ?? '4/4',
     capo: s.capo ?? 0,
     difficulty: s.diff,
-    verified: true,
+    verified: false,
     hasLive: s.diff === 1 || !!s.homework,
     isHomework: s.homework,
     genreZh: meta.zh,

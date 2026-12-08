@@ -287,7 +287,7 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
     ctx.textAlign = 'left';
     ctx.fillStyle = '#64748B';
     ctx.font = '700 18px "Microsoft YaHei", sans-serif';
-    ctx.fillText('指板光 FretGlow v2.0  |  可视化四指色码智能吉他练习助手', padX, H - 36);
+    ctx.fillText('指板光 FretGlow v2.4  |  可视化指板智能吉他练习助手', padX, H - 36);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FF2D55';
@@ -299,6 +299,11 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
 
   if (!open) return null;
 
+  const escapeHtml = (s: string) =>
+    s.replace(/[&<>"']/g, (ch) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch)
+    );
+
   const handlePrintA4 = () => {
     if (!pngUrl) return;
     const win = window.open('', '_blank', 'width=900,height=1100');
@@ -306,7 +311,8 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
       window.print();
       return;
     }
-    win.document.write(`<!doctype html><html><head><title>${song.title} - 指板光 A4 乐谱</title>
+    const safeTitle = escapeHtml(song.title || '指板光乐谱');
+    win.document.write(`<!doctype html><html><head><title>${safeTitle} - 指板光 A4 乐谱</title>
       <style>body{margin:0;padding:12px;text-align:center;background:#fff}img{max-width:100%;height:auto}@media print{@page{size:A4 portrait;margin:8mm}}</style>
       </head><body><img src="${pngUrl}" onload="setTimeout(function(){window.print()},250)"/></body></html>`);
     win.document.close();

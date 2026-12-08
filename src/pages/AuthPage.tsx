@@ -479,7 +479,7 @@ export const AuthPage: React.FC = () => {
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
             subtitle={t('安卓 APK、iPhone 桌面版与安装包', 'Android APK & iOS Web App')}
-            value="v2.3"
+            value="v2.4"
             onClick={() => navigate('/download')}
             chevron
             isLast
@@ -936,7 +936,7 @@ export const AuthPage: React.FC = () => {
         <div className="ios-section-header">{t('会员权益说明（公测全免）', 'FRETGLOW PRO · BETA FREE')}</div>
         <section className="ios-group p-4 space-y-2.5 text-[13px] text-[var(--text-secondary)]">
           {[
-            t('全部 21 项分级训练、9 大工具与 106 首精校曲库永久免费', 'All 21 drills, 9 tools & 106 curated songs always free'),
+            t('全部 21 项分级训练、9 大工具与 108 首精选曲库持续开放', 'All 21 drills, 9 tools & 108 curated songs'),
             t('支持无限次 AI 拍照识谱转可跟弹曲谱与 MIDI/ChordPro 本地导入', 'AI photo-to-chart OCR + offline MIDI/ChordPro import'),
             t('佳茵乐器学员凭班级口令同步每周定制课后作业', 'Jiayin Music students sync weekly class homework via code'),
           ].map((line, i) => (

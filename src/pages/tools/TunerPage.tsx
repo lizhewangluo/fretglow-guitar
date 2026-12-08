@@ -71,7 +71,13 @@ export const TunerPage: React.FC = () => {
   const micRef = useRef<MicPitchListener | null>(null);
   const tuning = TUNINGS.find((x) => x.id === tuningId) ?? TUNINGS[0];
 
+  const autoModeRef = useRef(autoMode);
+  const tuningRef = useRef(tuning);
+  const a4Ref = useRef(a4);
+  useEffect(() => { autoModeRef.current = autoMode; }, [autoMode]);
+  useEffect(() => { tuningRef.current = tuning; }, [tuning]);
   useEffect(() => {
+    a4Ref.current = a4;
     guitarSynth.setA4(a4);
   }, [a4]);
 
@@ -90,10 +96,11 @@ export const TunerPage: React.FC = () => {
       await micRef.current.start((r) => {
         if (r && r.clarity > 0.55) {
           setReading(r);
-          if (autoMode) {
+          if (autoModeRef.current) {
+            const curStrings = tuningRef.current.strings;
             let bestIdx = 0;
             let bestDiff = 999;
-            tuning.strings.forEach((s, idx) => {
+            curStrings.forEach((s, idx) => {
               const d = Math.abs(r.midi - s.midi);
               if (d < bestDiff) {
                 bestDiff = d;
@@ -103,7 +110,7 @@ export const TunerPage: React.FC = () => {
             setSelectedStrIdx(bestIdx);
           }
         }
-      }, a4);
+      }, a4Ref.current);
       setListening(true);
     } catch {
       setError(
@@ -115,16 +122,15 @@ export const TunerPage: React.FC = () => {
     }
   };
 
-  const targetString = tuning.strings[selectedStrIdx];
+  const targetString = tuning.strings[selectedStrIdx] || tuning.strings[0];
   const targetFreq = midiToFreq(targetString.midi, a4);
 
-  const displayCents = reading
-    ? autoMode
-      ? reading.cents
-      : Math.max(-50, Math.min(50, Math.round(1200 * Math.log2(reading.frequency / targetFreq))))
+  // Always measure cents relative to the target string pitch (never falsely declare a whole-step flat/sharp wrong note "in tune")
+  const rawTargetCents = reading
+    ? Math.round(1200 * Math.log2(reading.frequency / targetFreq))
     : 0;
-
-  const isInTune = reading !== null && Math.abs(displayCents) <= 5;
+  const displayCents = Math.max(-50, Math.min(50, rawTargetCents));
+  const isInTune = reading !== null && Math.abs(rawTargetCents) <= 5;
   const needleAngle = (displayCents / 50) * 65;
 
   return (

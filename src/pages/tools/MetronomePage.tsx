@@ -26,40 +26,64 @@ export const MetronomePage: React.FC = () => {
 
   const tapTimesRef = useRef<number[]>([]);
   const loggedRef = useRef(false);
+  const bpmRef = useRef(bpm);
+  const toneRef = useRef(tone);
+  const volumeRef = useRef(volume);
+  const subdivRef = useRef(subdiv);
+  const beatsPerBarRef = useRef(4);
+  const subCountRef = useRef(1);
 
   const beatsPerBar = meter === '2/4' ? 2 : meter === '3/4' ? 3 : meter === '6/8' ? 6 : 4;
   const subCount = subdiv === '2' ? 2 : subdiv === '3' ? 3 : subdiv === '4' ? 4 : 1;
 
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { toneRef.current = tone; }, [tone]);
+  useEffect(() => { volumeRef.current = volume; }, [volume]);
+  useEffect(() => { subdivRef.current = subdiv; subCountRef.current = subCount; }, [subdiv, subCount]);
+  useEffect(() => { beatsPerBarRef.current = beatsPerBar; }, [beatsPerBar]);
+
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const stepMs = (60 / bpm / subCount) * 1000;
     let b = 0;
     let s = 0;
+    let tickTimer: number | null = null;
+    let cancelled = false;
 
     const fire = (beatIdx: number, subIdx: number) => {
-      if (subdiv === 'backbeat') {
+      const curSubdiv = subdivRef.current;
+      const curTone = toneRef.current;
+      const curVol = volumeRef.current;
+      if (curSubdiv === 'backbeat') {
         if (beatIdx === 1 || beatIdx === 3) {
-          guitarSynth.playMetronomeClick('strong', tone, volume);
+          guitarSynth.playMetronomeClick('strong', curTone, curVol);
         }
       } else if (subIdx === 0) {
-        guitarSynth.playMetronomeClick(beatIdx === 0 ? 'strong' : 'normal', tone, volume);
+        guitarSynth.playMetronomeClick(beatIdx === 0 ? 'strong' : 'normal', curTone, curVol);
       } else {
-        guitarSynth.playMetronomeClick('sub', tone, volume);
+        guitarSynth.playMetronomeClick('sub', curTone, curVol);
       }
       setBeat(beatIdx);
       setSubTick(subIdx);
     };
 
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const stepMs = Math.max(60, (60 / Math.max(40, bpmRef.current) / Math.max(1, subCountRef.current)) * 1000);
+      tickTimer = window.setTimeout(() => {
+        if (cancelled) return;
+        s += 1;
+        if (s >= subCountRef.current) {
+          s = 0;
+          b = (b + 1) % beatsPerBarRef.current;
+        }
+        fire(b, s);
+        scheduleNext();
+      }, stepMs);
+    };
+
     fire(0, 0);
-    const id = window.setInterval(() => {
-      s++;
-      if (s >= subCount) {
-        s = 0;
-        b = (b + 1) % beatsPerBar;
-      }
-      fire(b, s);
-    }, stepMs);
+    scheduleNext();
 
     const secId = window.setInterval(() => {
       setElapsedSec((prev) => {
@@ -73,10 +97,11 @@ export const MetronomePage: React.FC = () => {
     }, 1000);
 
     return () => {
-      window.clearInterval(id);
+      cancelled = true;
+      if (tickTimer !== null) window.clearTimeout(tickTimer);
       window.clearInterval(secId);
     };
-  }, [playing, bpm, beatsPerBar, subCount, subdiv, tone, volume]);
+  }, [playing, logPractice]);
 
   const handleTapTempo = () => {
     const now = performance.now();
@@ -88,7 +113,7 @@ export const MetronomePage: React.FC = () => {
       let sum = 0;
       for (let i = 1; i < list.length; i++) sum += list[i] - list[i - 1];
       const avgMs = sum / (list.length - 1);
-      const calcBpm = Math.max(40, Math.min(220, Math.round(60000 / avgMs)));
+      const calcBpm = Math.max(40, Math.min(200, Math.round(60000 / avgMs)));
       setBpm(calcBpm);
     }
   };
@@ -215,7 +240,7 @@ export const MetronomePage: React.FC = () => {
           className="w-full px-4 py-3 flex items-center justify-between text-[13.5px] font-semibold text-[var(--text-secondary)] active:bg-[var(--ios-fill)]"
         >
           <span>
-            {t(`拍号 ${meter} · 音量 ${Math.round(volume * 100)}% · 计时 ${mm}:${ss}`, `Meter ${meter} · Vol ${Math.round(volume * 100)}%`)}
+            {t(`拍号 ${meter} · 音量 ${Math.round(volume * 100)}% · 计时 ${mm}:${ss}`, `Meter ${meter} · Vol ${Math.round(volume * 100)}% · ${mm}:${ss}`)}
           </span>
           <ChevronDown className={`w-4 h-4 transition-transform ${showMore ? 'rotate-180' : ''}`} />
         </button>

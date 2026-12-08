@@ -238,45 +238,50 @@ function buildGeneratedChords(): ChordItem[] {
       });
     }
 
-    // Dim, Dim7, m7b5, Aug (all 12 keys distributed across dimaug = 26+)
-    const dShift = ((pc - 9 + 12) % 12) || 12; // 5A root
-    const pos = dShift > 9 ? dShift - 12 + 12 : dShift;
-    const safePos = Math.max(1, Math.min(9, pos));
+    // Dim, Dim7, m7b5, Aug (mathematically exact across all 12 keys)
+    const dShift5 = ((pc - 9 + 12) % 12) || 12; // 5th-string A root
+    const use6thDim = dShift5 > 9;
+    const dShift6 = (pc - 4 + 12) % 12; // 6th-string E root (G=3, G#=4, A=5)
     pushUnique({
       id: `${root}dim`, name: `${root}dim`, root, category: 'dimaug',
-      frets: [-1, safePos, safePos + 1, safePos + 2, safePos + 1, -1],
-      fingers: [0, 1, 2, 4, 3, 0], difficulty: 2,
+      frets: use6thDim
+        ? [dShift6, dShift6 + 1, dShift6 + 2, dShift6, -1, -1]
+        : [-1, dShift5, dShift5 + 1, dShift5 + 2, dShift5 + 1, -1],
+      fingers: use6thDim ? [1, 2, 4, 1, 0, 0] : [0, 1, 2, 4, 3, 0],
+      difficulty: 2,
       feelZh: `${root}dim 减三和弦，紧凑悬疑的半音经过张力`, feelEn: `${root}dim — tight, cinematic passing tension`,
       functionZh: `自然大调 vii° 或半音上行经过和弦`, functionEn: `vii° leading chord or chromatic bridge`,
-      tipZh: `专注拨响中间 5/4/3/2 四根弦，立刻带出电影配乐张力。`, tipEn: 'Pluck inner strings 5-4-3-2 for focused dramatic tension.',
+      tipZh: `专注拨响 4 根按弦声部，立刻带出电影配乐张力。`, tipEn: 'Pluck the 4 fretted strings for focused dramatic tension.',
       songs: ['古典与电影配乐'],
     });
 
-    if (pc < 8) {
-      const dim7Fret = Math.max(1, (pc - 4 + 12) % 12 || 1);
-      pushUnique({
-        id: `${root}dim7`, name: `${root}dim7`, root, category: 'dimaug',
-        frets: [-1, -1, dim7Fret, dim7Fret + 1, dim7Fret, dim7Fret + 1],
-        fingers: [0, 0, 1, 3, 2, 4], difficulty: 2,
-        feelZh: `${root}dim7 减七对称和弦，每移 3 品音完全相同！`, feelEn: `${root}dim7 symmetrical drama — repeats every 3 frets`,
-        functionZh: `万用半音过渡与强力转调枢纽`, functionEn: 'Symmetrical chromatic passing & modulation pivot',
-        tipZh: `记一个手型，沿指板每次平移 3 品都是同一个减七和弦的转位！`, tipEn: 'Slide this 4-string shape up 3 frets for instant inversions.',
-        songs: ['《Fly Me to the Moon》', '爵士转调'],
-      });
-    }
+    // Symmetrical dim7 (repeats every 3 frets, 4th-string D root = pc 2)
+    let dim7Fret = (pc - 2 + 12) % 12;
+    while (dim7Fret > 3) dim7Fret -= 3;
+    pushUnique({
+      id: `${root}dim7`, name: `${root}dim7`, root, category: 'dimaug',
+      frets: [-1, -1, dim7Fret, dim7Fret + 1, dim7Fret, dim7Fret + 1],
+      fingers: dim7Fret === 0 ? [0, 0, 0, 2, 0, 3] : [0, 0, 1, 3, 2, 4],
+      difficulty: 2,
+      feelZh: `${root}dim7 减七对称和弦，每移 3 品音完全相同！`, feelEn: `${root}dim7 symmetrical drama — repeats every 3 frets`,
+      functionZh: `万用半音过渡与强力转调枢纽`, functionEn: 'Symmetrical chromatic passing & modulation pivot',
+      tipZh: `记一个手型，沿指板每次平移 3 品都是同一个减七和弦的转位！`, tipEn: 'Slide this 4-string shape up 3 frets for instant inversions.',
+      songs: ['《Fly Me to the Moon》', '爵士转调'],
+    });
 
-    if (pc < 6) {
-      const augFret = Math.max(1, (pc - 2 + 12) % 12 || 1);
-      pushUnique({
-        id: `${root}aug`, name: `${root}aug`, root, category: 'dimaug',
-        frets: [-1, -1, augFret + 1, augFret, augFret, augFret - 1 >= 0 ? augFret - 1 : augFret + 3],
-        fingers: [0, 0, 4, 2, 3, 1], difficulty: 2,
-        feelZh: `${root}aug 增三和弦，飘浮梦幻且向上推升`, feelEn: `${root}aug — dreamy floating upward lift`,
-        functionZh: `V+ 增属和弦，浪漫引向主和弦`, functionEn: 'Augmented dominant lifting cleanly into tonic',
-        tipZh: `把大三和弦的五音升高半音即成增三和弦，老派情歌前奏超迷人。`, tipEn: 'Raise the 5th of a major triad by 1 fret for dreamy suspense.',
-        songs: ['经典复古情歌'],
-      });
-    }
+    // Symmetrical aug (repeats every 4 frets, 4th-string D+f+1 -> root = 3+f)
+    let augFret = (pc - 3 + 12) % 12;
+    while (augFret < 1) augFret += 4;
+    while (augFret > 4) augFret -= 4;
+    pushUnique({
+      id: `${root}aug`, name: `${root}aug`, root, category: 'dimaug',
+      frets: [-1, -1, augFret + 1, augFret, augFret, augFret - 1],
+      fingers: [0, 0, 4, 2, 3, 1], difficulty: 2,
+      feelZh: `${root}aug 增三和弦，飘浮梦幻且向上推升`, feelEn: `${root}aug — dreamy floating upward lift`,
+      functionZh: `V+ 增属和弦，浪漫引向主和弦`, functionEn: 'Augmented dominant lifting cleanly into tonic',
+      tipZh: `把大三和弦的五音升高半音即成增三和弦，老派情歌前奏超迷人。`, tipEn: 'Raise the 5th of a major triad by 1 fret for dreamy suspense.',
+      songs: ['经典复古情歌'],
+    });
 
     // Additional Sus & Slash to exceed 110+ rich chords
     if (['F', 'B'].includes(root)) {
@@ -291,18 +296,17 @@ function buildGeneratedChords(): ChordItem[] {
       });
     }
 
-    if (pc < 6) {
-      const m7b5Pos = Math.max(1, (pc - 9 + 12) % 12 || 2);
-      pushUnique({
-        id: `${root}m7b5`, name: `${root}m7b5`, root, category: 'dimaug',
-        frets: [-1, m7b5Pos, m7b5Pos + 1, m7b5Pos, m7b5Pos + 1, -1],
-        fingers: [0, 1, 3, 2, 4, 0], difficulty: 2,
-        feelZh: `${root}m7b5 半减七和弦，深邃忧郁的小调爵士起点`, feelEn: `${root}m7b5 — soulful minor II-V-I gateway`,
-        functionZh: `小调 iiø7 和弦（如 Bm7b5 → E7 → Am）`, functionEn: 'Minor-key iiø7 leading to V7 → i',
-        tipZh: `流行与爵士金曲的催泪神器，4 根中间弦一起拨响极具质感。`, tipEn: 'Pluck strings 5–2 together; resolves beautifully to a dominant 7th.',
-        songs: ['《Fly Me to the Moon》', '《秋天落叶》'],
-      });
-    }
+    // Half-diminished m7b5 across all 12 keys (including Bm7b5 for Blue Bossa)
+    const m7b5Pos = ((pc - 9 + 12) % 12) || 12;
+    pushUnique({
+      id: `${root}m7b5`, name: `${root}m7b5`, root, category: 'dimaug',
+      frets: [-1, m7b5Pos, m7b5Pos + 1, m7b5Pos, m7b5Pos + 1, -1],
+      fingers: [0, 1, 3, 2, 4, 0], difficulty: 2,
+      feelZh: `${root}m7b5 半减七和弦，深邃忧郁的小调爵士起点`, feelEn: `${root}m7b5 — soulful minor II-V-I gateway`,
+      functionZh: `小调 iiø7 和弦（如 Bm7b5 → E7 → Am）`, functionEn: 'Minor-key iiø7 leading to V7 → i',
+      tipZh: `流行与爵士金曲的催泪神器，4 根中间弦一起拨响极具质感。`, tipEn: 'Pluck strings 5–2 together; resolves beautifully to a dominant 7th.',
+      songs: ['《Fly Me to the Moon》', '《秋天落叶》', '《Blue Bossa》'],
+    });
   }
 
   // Add a few extra signature slash inversions

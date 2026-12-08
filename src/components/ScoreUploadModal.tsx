@@ -228,25 +228,29 @@ export const ScoreUploadModal: React.FC = () => {
           )}
 
           {mode === 'photo' && (
-            <label className="block p-5 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] hover:border-[var(--accent)] text-center cursor-pointer space-y-2">
-              <input type="file" accept="image/*" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
+            <div className="p-4 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] text-center space-y-3">
               {photoPreview ? (
                 <div className="space-y-1.5">
                   <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-xl object-contain" />
                   {fileStatus && <div className="text-[11px] font-bold text-amber-600 dark:text-amber-300">{fileStatus}</div>}
                 </div>
               ) : (
-                <>
-                  <Camera className="w-7 h-7 text-[var(--accent)] mx-auto" />
-                  <div className="text-xs font-bold text-[var(--text-primary)]">
-                    {t('点击拍照或选择手机里的吉他谱图片', 'Tap to choose or photograph a guitar chart')}
-                  </div>
-                  <div className="text-[11px] text-[var(--text-muted)]">
-                    {t('已预留云端 Gemini 视觉识谱接口，本地可即时校对提取的和弦', 'Cloud Gemini Vision OCR hook ready; review extracted chords below')}
-                  </div>
-                </>
+                <Camera className="w-7 h-7 text-[var(--accent)] mx-auto" />
               )}
-            </label>
+              <div className="flex items-center justify-center gap-2">
+                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--accent)] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
+                  <Camera className="w-3.5 h-3.5" /> 拍照识谱
+                  <input type="file" accept="image/*" capture="environment" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
+                </label>
+                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--bg-soft)] text-[var(--text-primary)] text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
+                  从相册选图
+                  <input type="file" accept="image/*" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
+                </label>
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)]">
+                {t('支持拍摄纸质吉他谱或导入清晰谱图，AI 自动提取和弦进行', 'Take a photo or choose a clear guitar chart for AI chord extraction')}
+              </div>
+            </div>
           )}
 
           <div className="space-y-1.5">

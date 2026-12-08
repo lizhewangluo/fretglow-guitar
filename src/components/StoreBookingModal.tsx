@@ -19,9 +19,15 @@ export const StoreBookingModal: React.FC = () => {
 
   useEffect(() => {
     if (!storeModalOpen) return;
+    setSubmitted(false);
+    setBookingId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStoreModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
     if (storeSettings.qr_image_data_url) {
       setQrPreview(storeSettings.qr_image_data_url);
-      return;
+      return () => window.removeEventListener('keydown', onKey);
     }
     void QRCode.toDataURL(storeSettings.qr_target_url || 'https://app.031988.xyz', {
       width: 180,
@@ -29,7 +35,8 @@ export const StoreBookingModal: React.FC = () => {
     })
       .then(setQrPreview)
       .catch(() => {});
-  }, [storeModalOpen, storeSettings]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [storeModalOpen, storeSettings, setStoreModalOpen]);
 
   if (!storeModalOpen) return null;
 
@@ -44,15 +51,26 @@ export const StoreBookingModal: React.FC = () => {
   const copySummary = async () => {
     try {
       await navigator.clipboard.writeText(summaryText);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      /* ignore */
+      const ta = document.createElement('textarea');
+      ta.value = summaryText;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch { /* ignore */ }
+      document.body.removeChild(ta);
     }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!contact.trim() && !ageNote.trim()) {
+      window.alert('请至少填写微信号/手机号或学员情况备注，方便冯老师联系您');
+      return;
+    }
     setSubmitting(true);
     const res = await submitStoreBooking({
       serviceType: service,

@@ -59,9 +59,17 @@ export const PracticePlayerPage: React.FC = () => {
     [song]
   );
 
+  const queryBpm = Number(searchParams.get('bpm'));
+  const queryCapo = searchParams.get('capo');
   const [viewMode, setViewMode] = useState<'classic' | 'fretboard' | 'tab'>('fretboard');
-  const [bpm, setBpm] = useState(song.bpm);
-  const [capo, setCapo] = useState(song.capo);
+  const [bpm, setBpm] = useState(
+    Number.isFinite(queryBpm) && queryBpm >= 40 && queryBpm <= 200 ? Math.round(queryBpm) : song.bpm
+  );
+  const [capo, setCapo] = useState(
+    queryCapo !== null && Number.isFinite(Number(queryCapo))
+      ? Math.max(0, Math.min(9, Math.round(Number(queryCapo))))
+      : song.capo
+  );
   const [playing, setPlaying] = useState(false);
 
   const [performanceMode, setPerformanceMode] = useState(searchParams.get('mode') === 'stage');
@@ -98,6 +106,9 @@ export const PracticePlayerPage: React.FC = () => {
   const sessionLoggedRef = useRef(false);
   const progLoopsRef = useRef(0);
   const progPctRef = useRef(70);
+  const playIdxRef = useRef(0);
+  const playBeatRef = useRef(0);
+  const targetPcsRef = useRef<Set<number>>(new Set());
 
   const cur = flatMeasures[curIdx] ?? flatMeasures[0];
   const next = flatMeasures[(curIdx + 1) % flatMeasures.length];
@@ -117,6 +128,25 @@ export const PracticePlayerPage: React.FC = () => {
     pcs.add((nameToPc(curChordObj.root) + capo) % 12);
     return pcs;
   }, [curChordObj, capo]);
+
+  useEffect(() => {
+    targetPcsRef.current = targetPcs;
+  }, [targetPcs]);
+
+  useEffect(() => {
+    const qb = Number(searchParams.get('bpm'));
+    const qc = searchParams.get('capo');
+    setBpm(Number.isFinite(qb) && qb >= 40 && qb <= 200 ? Math.round(qb) : song.bpm);
+    setCapo(
+      qc !== null && Number.isFinite(Number(qc)) ? Math.max(0, Math.min(9, Math.round(Number(qc)))) : song.capo
+    );
+    playIdxRef.current = 0;
+    playBeatRef.current = 0;
+    setCurIdx(0);
+    setBeat(0);
+    setPlaying(false);
+    setTipIdx(0);
+  }, [song.id]);
 
   const stopTimers = () => {
     if (timerRef.current !== null) {
@@ -159,14 +189,21 @@ export const PracticePlayerPage: React.FC = () => {
     window.setTimeout(() => setPedalToast(null), 1600);
   };
 
-  const stepMeasure = (delta: number) => {
-    setCurIdx((prev) => {
-      const n = (prev + delta + flatMeasures.length) % flatMeasures.length;
-      const m = flatMeasures[n];
-      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
-      return n;
-    });
+  const seekToMeasure = (nextIdx: number, audition = false) => {
+    const clamped = Math.max(0, Math.min(flatMeasures.length - 1, nextIdx));
+    playIdxRef.current = clamped;
+    playBeatRef.current = 0;
+    setCurIdx(clamped);
     setBeat(0);
+    if (audition) {
+      const m = flatMeasures[clamped];
+      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
+    }
+  };
+
+  const stepMeasure = (delta: number) => {
+    const n = (playIdxRef.current + delta + flatMeasures.length) % flatMeasures.length;
+    seekToMeasure(n, true);
   };
 
   const toggleStartStop = () => {
@@ -266,7 +303,7 @@ export const PracticePlayerPage: React.FC = () => {
         if (!reading || reading.clarity < 0.6) return;
         setLastPitch(reading);
         const pc = ((reading.midi % 12) + 12) % 12;
-        if (targetPcs.has(pc)) {
+        if (targetPcsRef.current.has(pc)) {
           barMatchedRef.current = true;
           setBarMatched(true);
         }
@@ -294,8 +331,8 @@ export const PracticePlayerPage: React.FC = () => {
     }
     guitarSynth.unlock();
     const beatMs = Math.round((60 / Math.max(40, bpm)) * 1000);
-    let localIdx = curIdx;
-    let localBeat = beat;
+    playIdxRef.current = curIdx;
+    playBeatRef.current = beat;
 
     const fireBeat = (mIndex: number, bIndex: number) => {
       const m = flatMeasures[mIndex];
@@ -309,14 +346,14 @@ export const PracticePlayerPage: React.FC = () => {
       }
     };
 
-    fireBeat(localIdx, localBeat);
+    fireBeat(playIdxRef.current, playBeatRef.current);
 
     timerRef.current = window.setInterval(() => {
-      const currentMeasure = flatMeasures[localIdx];
+      const currentMeasure = flatMeasures[playIdxRef.current];
       const barBeats = currentMeasure?.beats ?? 4;
-      localBeat++;
+      playBeatRef.current += 1;
 
-      if (localBeat >= barBeats) {
+      if (playBeatRef.current >= barBeats) {
         const matched = !micOn || barMatchedRef.current;
         if (matched) {
           setStreak((s) => s + 1);
@@ -340,8 +377,8 @@ export const PracticePlayerPage: React.FC = () => {
         barMatchedRef.current = false;
         setBarMatched(false);
 
-        localBeat = 0;
-        let nextIdx = localIdx + 1;
+        playBeatRef.current = 0;
+        let nextIdx = playIdxRef.current + 1;
         let wrappedLoop = false;
 
         if (loopSectionIdx !== null) {
@@ -378,12 +415,12 @@ export const PracticePlayerPage: React.FC = () => {
           }
         }
 
-        localIdx = nextIdx;
-        setCurIdx(localIdx);
+        playIdxRef.current = nextIdx;
+        setCurIdx(nextIdx);
       }
 
-      setBeat(localBeat);
-      fireBeat(localIdx, localBeat);
+      setBeat(playBeatRef.current);
+      fireBeat(playIdxRef.current, playBeatRef.current);
     }, beatMs);
 
     return () => {
@@ -687,9 +724,7 @@ export const PracticePlayerPage: React.FC = () => {
             max={Math.max(0, flatMeasures.length - 1)}
             value={curIdx}
             onChange={(e) => {
-              const idx = Number(e.target.value);
-              setCurIdx(idx);
-              setBeat(0);
+              seekToMeasure(Number(e.target.value), false);
             }}
             aria-label={t('小节进度', 'Measure progress')}
             className="w-full h-1.5 accent-[#FA2D48] cursor-pointer"
@@ -708,8 +743,7 @@ export const PracticePlayerPage: React.FC = () => {
             onClick={() => {
               stopTimers();
               setPlaying(false);
-              setCurIdx(0);
-              setBeat(0);
+              seekToMeasure(0, false);
               setStreak(0);
             }}
             aria-label={t('从头开始', 'Reset')}
@@ -878,9 +912,7 @@ export const PracticePlayerPage: React.FC = () => {
                             key={m.bar}
                             type="button"
                             onClick={() => {
-                              setCurIdx(globalIdx);
-                              setBeat(0);
-                              guitarSynth.strumChord(findChordByName(m.chord).frets, { capo });
+                              seekToMeasure(globalIdx, true);
                             }}
                             className={`py-2 px-1.5 rounded-[10px] text-center transition-all ${
                               isActive
@@ -1001,7 +1033,7 @@ export const PracticePlayerPage: React.FC = () => {
             <div className="ios-section-header">{t('练琴小贴士', 'PRACTICE TIP')}</div>
             <button
               type="button"
-              onClick={() => setTipIdx((i) => (i + 1) % tips.length)}
+              onClick={() => setTipIdx((i) => (tips.length > 0 ? (i + 1) % tips.length : 0))}
               className="w-full ios-group p-3.5 text-left flex items-start gap-3 active:bg-[var(--ios-fill)] transition-colors"
             >
               <IosSquircleIcon bg="#FF9500" size="sm">

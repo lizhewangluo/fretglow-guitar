@@ -9,15 +9,15 @@ export const CircleCapoPage: React.FC = () => {
   const { t } = useApp();
   const [mode, setMode] = useState<'circle' | 'capo'>('circle');
   const [selectedIdx, setSelectedIdx] = useState(0); // 0 = C
-  const [targetCapoKey, setTargetCapoKey] = useState('Eb');
+  const [targetCapoKey, setTargetCapoKey] = useState('D#');
 
   const activeKey = CIRCLE_OF_FIFTHS[selectedIdx];
   const capoRec = getCapoRecommendation(targetCapoKey);
 
-  const selectKey = (idx: number) => {
+  const selectKey = (idx: number, playMinor = false) => {
     setSelectedIdx(idx);
     const k = CIRCLE_OF_FIFTHS[idx];
-    guitarSynth.strumChord(findChordByName(k.major).frets, { volume: 0.56 });
+    guitarSynth.strumChord(findChordByName(playMinor ? k.minor : k.major).frets, { volume: 0.56 });
   };
 
   return (
@@ -86,14 +86,16 @@ export const CircleCapoPage: React.FC = () => {
                 const isNeighbor = (idx - selectedIdx + 12) % 12 === 1 || (selectedIdx - idx + 12) % 12 === 1;
 
                 return (
-                  <g key={k.major} onClick={() => selectKey(idx)} className="cursor-pointer">
+                  <g key={k.major} className="cursor-pointer">
                     <path
+                      onClick={() => selectKey(idx, false)}
                       d={arcPath(rMid, rOut)}
                       fill={isSelected ? '#FF2D55' : isNeighbor ? 'rgba(6, 182, 212, 0.25)' : 'rgba(148, 163, 184, 0.14)'}
                       stroke="var(--bg-card)"
                       strokeWidth="2.5"
                     />
                     <path
+                      onClick={() => selectKey(idx, true)}
                       d={arcPath(rIn, rMid)}
                       fill={isSelected ? '#8B5CF6' : isNeighbor ? 'rgba(139, 92, 246, 0.2)' : 'rgba(148, 163, 184, 0.08)'}
                       stroke="var(--bg-card)"

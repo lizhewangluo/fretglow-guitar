@@ -529,7 +529,8 @@ class GuitarSynthEngine {
     rootMidi: number,
     beatInBar: number,
     style: BackingStyle,
-    volume = 0.62
+    volume = 0.62,
+    isMajor = false
   ): void {
     this.withRunningContext((ctx) => {
       const t = ctx.currentTime;
@@ -576,7 +577,16 @@ class GuitarSynthEngine {
           ? beatInBar === 1 || beatInBar === 3
           : beatInBar === 0 || beatInBar === 2;
       if (shouldComp) {
-        const quality = style === 'blues' ? [0, 4, 7, 10] : style === 'jazz' ? [0, 3, 7, 10] : [0, 3, 7];
+        const quality =
+          style === 'blues'
+            ? [0, 4, 7, 10]
+            : style === 'jazz'
+              ? isMajor
+                ? [0, 4, 7, 11]
+                : [0, 3, 7, 10]
+              : isMajor
+                ? [0, 4, 7]
+                : [0, 3, 7];
         quality.forEach((semi, idx) => {
           this.playNote(rootMidi + 12 + semi, {
             delaySec: idx * 0.015,

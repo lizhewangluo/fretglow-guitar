@@ -16,10 +16,13 @@ export const PracticePosterModal: React.FC = () => {
   const [studentName, setStudentName] = useState(user.displayName || '吉他小达人');
   const [dataUrl, setDataUrl] = useState<string>('');
 
-  const totalMins = Math.max(
-    1,
-    Math.round(Object.values(stats.minutesByCategory).reduce((a, b) => a + b, 0))
-  );
+  useEffect(() => {
+    if (posterOpen && user.displayName) {
+      setStudentName(user.displayName);
+    }
+  }, [posterOpen, user.displayName]);
+
+  const totalMins = Math.round(Object.values(stats.minutesByCategory).reduce((a, b) => a + b, 0));
 
   useEffect(() => {
     if (!posterOpen || !canvasRef.current) return;
@@ -90,9 +93,9 @@ export const PracticePosterModal: React.FC = () => {
       const todayStr = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
       ctx.fillText(`打卡日期：${todayStr} · 连续坚持第 ${stats.streakDays} 天`, W / 2, 268);
 
-      // 4 Stat Cards
+      // 4 Stat Cards (real measured stats, never fabricated)
       const cards = [
-        { label: '本周练琴次数', val: `${Math.max(1, stats.sessionsThisWeek)} 次`, col: '#FA2D48' },
+        { label: '本周练琴次数', val: `${stats.sessionsThisWeek} 次`, col: '#FA2D48' },
         { label: '累计专注时长', val: `${totalMins} 分钟`, col: '#30B0C7' },
         { label: '逐弦绿色体检', val: `${stats.checkupsPassed} 次全绿`, col: '#34C759' },
         { label: '掌握互动乐理', val: `${stats.masteredLessons.length} / ${THEORY_LESSONS.length}`, col: '#FF9500' },
@@ -147,6 +150,7 @@ export const PracticePosterModal: React.FC = () => {
         if (storeSettings.qr_image_data_url) {
           const qrImg = await new Promise<HTMLImageElement>((resolve, reject) => {
             const el = new Image();
+            el.crossOrigin = 'anonymous';
             el.onload = () => resolve(el);
             el.onerror = reject;
             el.src = storeSettings.qr_image_data_url;
@@ -259,14 +263,41 @@ export const PracticePosterModal: React.FC = () => {
           />
         )}
 
-        <a
-          href={dataUrl}
-          download={`指板光_练琴打卡_${new Date().toISOString().slice(0, 10)}.png`}
-          className="w-full py-3 rounded-full bg-[var(--accent)] text-white text-sm font-extrabold shadow-md inline-flex items-center justify-center gap-2"
-        >
-          <Download className="w-4 h-4" />
-          {t('保存带二维码高清战报（发家长群 / 朋友圈）', 'Save High-Res QR Card')}
-        </a>
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={async () => {
+              if (!dataUrl) return;
+              const fileName = `指板光_练琴打卡_${new Date().toISOString().slice(0, 10)}.png`;
+              try {
+                if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {
+                  const res = await fetch(dataUrl);
+                  const blob = await res.blob();
+                  const file = new File([blob], fileName, { type: 'image/png' });
+                  if (navigator.canShare({ files: [file] })) {
+                    await navigator.share({ title: '指板光练琴荣誉战报', files: [file] });
+                    return;
+                  }
+                }
+              } catch {
+                /* fallback to anchor download */
+              }
+              const a = document.createElement('a');
+              a.href = dataUrl;
+              a.download = fileName;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+            }}
+            className="w-full py-3 rounded-full bg-[var(--accent)] text-white text-sm font-extrabold shadow-md inline-flex items-center justify-center gap-2 active:opacity-80"
+          >
+            <Download className="w-4 h-4" />
+            {t('保存或分享高清战报（发家长群 / 朋友圈）', 'Save or Share High-Res Card')}
+          </button>
+          <p className="text-[11px] text-center text-[var(--text-muted)]">
+            微信 / 苹果手机如未自动弹出下载，长按上方图片即可直接存相册
+          </p>
+        </div>
       </div>
     </div>
   );

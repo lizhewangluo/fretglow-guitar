@@ -474,7 +474,7 @@ export const LibraryPage: React.FC = () => {
                   {cloudHomework.map((hw, idx) => (
                     <div
                       key={hw.id}
-                      onClick={() => navigate(`/practice/${hw.songId || 'canon-c'}`)}
+                      onClick={() => navigate(`/practice/${hw.songId || 'canon-c'}?bpm=${hw.targetBpm || 76}`)}
                       className="px-4 py-3 flex items-start justify-between gap-3 active:bg-[var(--ios-fill)] cursor-pointer relative"
                     >
                       <div className="min-w-0 flex-1">
@@ -569,7 +569,11 @@ export const LibraryPage: React.FC = () => {
                       {isCustom && (
                         <button
                           type="button"
-                          onClick={() => deleteCustomSong(song.id)}
+                          onClick={() => {
+                            if (window.confirm(`确定删除自定义曲谱《${song.title}》吗？`)) {
+                              deleteCustomSong(song.id);
+                            }
+                          }}
                           aria-label={t('删除曲谱', 'Delete')}
                           className="w-8 h-8 rounded-full text-[var(--text-muted)] hover:text-[#FF3B30] inline-flex items-center justify-center"
                         >

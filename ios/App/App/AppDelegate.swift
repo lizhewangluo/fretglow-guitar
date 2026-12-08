@@ -10,8 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     private func configureAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            // Force .playback so guitar/metronome WebAudio plays loudly even when the iPhone hardware Silent Switch is ON
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            // .playAndRecord with .defaultToSpeaker bypasses the iPhone hardware Silent Switch AND keeps microphone input alive for Tuner/Checkup
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
             try session.setActive(true)
         } catch {
             NSLog("FretGlow AVAudioSession setup error: %@", error.localizedDescription)

@@ -28,7 +28,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
@@ -49,5 +49,7 @@
 	<string>指板光需要使用相机拍摄纸质吉他谱或作业题目，以进行 AI 自动识别与白板讲解。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>指板光需要访问相册以导入吉他谱/作业图片或保存高清打卡战报。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>指板光需要保存高清练琴打卡战报与乐谱图片到您的相册。</string>
 </dict>
 </plist>

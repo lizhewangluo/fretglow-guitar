@@ -18,19 +18,26 @@ export interface PitchReading {
   timestamp: number;
 }
 
+let scratchDiff = new Float32Array(2048);
+let scratchCmndf = new Float32Array(2048);
+
 export function detectPitchYIN(
   buffer: Float32Array,
   sampleRate: number,
   a4 = 440,
   minFreq = 65,
-  maxFreq = 1100
+  maxFreq = 1100,
+  precomputedRms?: number
 ): PitchReading | null {
   const size = buffer.length;
-  let sumSq = 0;
-  for (let i = 0; i < size; i++) {
-    sumSq += buffer[i] * buffer[i];
+  let rms = precomputedRms;
+  if (rms === undefined) {
+    let sumSq = 0;
+    for (let i = 0; i < size; i++) {
+      sumSq += buffer[i] * buffer[i];
+    }
+    rms = Math.sqrt(sumSq / size);
   }
-  const rms = Math.sqrt(sumSq / size);
   if (rms < 0.008) return null;
 
   const half = Math.floor(size / 2);
@@ -38,7 +45,14 @@ export function detectPitchYIN(
   const maxTau = Math.min(half - 1, Math.floor(sampleRate / minFreq));
   if (maxTau <= minTau) return null;
 
-  const diff = new Float32Array(maxTau + 1);
+  if (scratchDiff.length <= maxTau) {
+    scratchDiff = new Float32Array(maxTau + 1);
+    scratchCmndf = new Float32Array(maxTau + 1);
+  }
+  const diff = scratchDiff;
+  const cmndf = scratchCmndf;
+
+  // Step 1: Difference function over [minTau..maxTau]
   for (let tau = minTau; tau <= maxTau; tau++) {
     let sum = 0;
     for (let i = 0; i < half; i++) {
@@ -48,13 +62,12 @@ export function detectPitchYIN(
     diff[tau] = sum;
   }
 
-  // Cumulative mean normalized difference function (CMNDF)
-  const cmndf = new Float32Array(maxTau + 1);
-  cmndf[0] = 1;
+  // Step 2: Cumulative mean normalized difference function (CMNDF) normalized over actual evaluated count
   let runningSum = 0;
-  for (let tau = 1; tau <= maxTau; tau++) {
+  for (let tau = minTau; tau <= maxTau; tau++) {
     runningSum += diff[tau];
-    cmndf[tau] = runningSum > 0 ? (diff[tau] * tau) / runningSum : 1;
+    const count = tau - minTau + 1;
+    cmndf[tau] = runningSum > 0 ? (diff[tau] * count) / runningSum : 1;
   }
 
   const threshold = 0.16;
@@ -164,7 +177,7 @@ export class MicPitchListener {
       let sumSq = 0;
       for (let i = 0; i < this.buffer.length; i++) sumSq += this.buffer[i] * this.buffer[i];
       const rms = Math.sqrt(sumSq / this.buffer.length);
-      const reading = detectPitchYIN(this.buffer, this.ctx.sampleRate, a4);
+      const reading = detectPitchYIN(this.buffer, this.ctx.sampleRate, a4, 65, 1100, rms);
       onReading(reading, rms);
       this.rafId = requestAnimationFrame(tick);
     };

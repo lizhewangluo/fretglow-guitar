@@ -97,7 +97,12 @@ export const ChordsPage: React.FC = () => {
         ))}
       </div>
 
-      {/* Chords Grid */}
+      {/* Chords Grid / Empty State */}
+      {filtered.length === 0 ? (
+        <div className="ios-group p-8 text-center space-y-2 text-[13.5px] text-[var(--text-muted)]">
+          <div>{t('没有找到匹配的和弦，试试搜索 C、G、Am、Fmaj7 或切换分类。', 'No matching chords found. Try C, G, Am, or Fmaj7.')}</div>
+        </div>
+      ) : (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
         {filtered.map((ch) => (
           <div
@@ -119,6 +124,7 @@ export const ChordsPage: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
 
       {/* AI-Enriched Chord Detail Modal (Matches Guitar123 Chord Modal) */}
       {selected && (

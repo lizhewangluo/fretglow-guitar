@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Send, Sparkles, Mic, User, Bot } from 'lucide-react';
+import { Send, Sparkles, User, Bot } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { getApiBase } from '../services/apiBase';
 import { IosSheetGrabber, IosSquircleIcon } from './IosPrimitives';
@@ -242,7 +242,7 @@ export const AICoachDrawer: React.FC = () => {
                 {t('光音 · AI 吉他陪练', 'FretGlow AI Coach')}
               </div>
               <div className="text-[11px] text-[var(--text-muted)] truncate">
-                {t(`当前页面：${coachHint.page}`, `Context: ${coachHint.page}`)}
+                {t('佳茵乐器 · 实时吉他答疑与练琴规划', 'Jiayin Music · Interactive Guitar Coach')}
               </div>
             </div>
           </div>
@@ -251,14 +251,14 @@ export const AICoachDrawer: React.FC = () => {
             onClick={closeCoach}
             className="text-[15px] font-semibold text-[var(--accent)] px-2 py-1 active:opacity-50 shrink-0"
           >
-            {t('完成', 'Done')}
+            {t('关闭', 'Close')}
           </button>
         </div>
 
         {/* Quick jump to AI Dynamic Board Lesson Studio */}
         <div className="px-4 py-2 bg-[var(--accent-soft)]/70 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11.5px]">
           <span className="font-semibold text-[var(--text-primary)] truncate">
-            🎬 拍照生成语音板书动画（吉他识谱 + 数理化作业）
+            🎬 AI 分步板书讲题（吉他难点 + 孩子数理化作业）
           </span>
           <Link
             to="/studio"
@@ -345,17 +345,9 @@ export const AICoachDrawer: React.FC = () => {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={t('输入你的练琴问题，例如：F 和弦按不响…', 'Ask any guitar question...')}
+            placeholder={t('问练琴问题，例如：F 和弦按不响…', 'Ask any guitar question...')}
             className="flex-1 px-3.5 py-2.5 rounded-2xl bg-[var(--bg-soft)] text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
           />
-          <button
-            type="button"
-            onClick={() => setInput(t('按 C 和弦 1 弦老是哑音怎么办？', 'My 1st string buzzes on C chord'))}
-            className="p-2.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)]"
-            title={t('快捷语音输入示范', 'Voice prompt shortcut')}
-          >
-            <Mic className="w-4 h-4" />
-          </button>
           <button
             type="submit"
             className="p-2.5 rounded-full bg-[var(--accent)] text-white shadow-sm hover:opacity-95"

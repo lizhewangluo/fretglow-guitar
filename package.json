@@ -1,7 +1,7 @@
 {
   "name": "fretglow-guitar",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
@@ -15,6 +15,7 @@
     "deploy:cf": "npm run build:deploy && wrangler pages deploy dist --project-name fretglow-guitar --branch main"
   },
   "dependencies": {
+    "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.2.0",
     "@capacitor/ios": "^7.6.11",
     "@capacitor/status-bar": "^7.0.6",

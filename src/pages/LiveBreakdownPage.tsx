@@ -72,6 +72,9 @@ export const LiveBreakdownPage: React.FC = () => {
     }
   }, [playing, muted, idx, beat, chordObj, cur, song.capo]);
 
+  const liveIdxRef = useRef(0);
+  const liveBeatRef = useRef(0);
+
   const togglePlay = () => {
     if (playing) {
       stop();
@@ -80,19 +83,19 @@ export const LiveBreakdownPage: React.FC = () => {
     guitarSynth.unlock();
     setPlaying(true);
     const beatMs = Math.round((60 / Math.max(60, song.bpm * 0.85)) * 1000);
-    let localIdx = idx;
-    let localBeat = 0;
+    liveIdxRef.current = idx;
+    liveBeatRef.current = 0;
     setBeat(0);
 
     timerRef.current = window.setInterval(() => {
-      const barBeats = flatMeasures[localIdx]?.beats ?? 4;
-      localBeat++;
-      if (localBeat >= barBeats) {
-        localBeat = 0;
-        localIdx = (localIdx + 1) % flatMeasures.length;
-        setIdx(localIdx);
+      const barBeats = flatMeasures[liveIdxRef.current]?.beats ?? 4;
+      liveBeatRef.current += 1;
+      if (liveBeatRef.current >= barBeats) {
+        liveBeatRef.current = 0;
+        liveIdxRef.current = (liveIdxRef.current + 1) % flatMeasures.length;
+        setIdx(liveIdxRef.current);
       }
-      setBeat(localBeat);
+      setBeat(liveBeatRef.current);
     }, beatMs);
   };
 
@@ -217,9 +220,11 @@ export const LiveBreakdownPage: React.FC = () => {
             <button
               key={m.bar}
               onClick={() => {
+                liveIdxRef.current = mIdx;
+                liveBeatRef.current = 0;
                 setIdx(mIdx);
                 setBeat(0);
-                if (!muted) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo: song.capo });
+                if (!playing && !muted) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo: song.capo });
               }}
               className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
                 mIdx === idx

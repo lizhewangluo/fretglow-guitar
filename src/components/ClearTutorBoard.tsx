@@ -1213,7 +1213,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
       <section className="ios-group p-4 space-y-3">
         <div className="text-[12.5px] font-bold text-[#007AFF] flex items-center gap-1.5">
           <Target className="w-4 h-4" />
-          <span>一、先把题看懂（划出已知条件）</span>
+          <span>{lesson.mode === 'guitar' ? '一、先看清核心要点与指法目标' : '一、先把题看懂（划出已知条件）'}</span>
         </div>
 
         <p className="text-[15px] leading-relaxed font-semibold text-[var(--text-primary)] bg-[var(--bg-muted)] rounded-[14px] px-3.5 py-3">
@@ -1235,7 +1235,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
         )}
 
         <div className="rounded-[12px] bg-[#34C759]/10 border border-[#34C759]/25 px-3.5 py-2 text-[13.5px] font-bold text-[#15803D] dark:text-[#34D399]">
-          🎯 这道题要我们求：{guide.targetGoal}
+          🎯 {lesson.mode === 'guitar' ? '本节练习目标：' : '这道题要我们求：'}{guide.targetGoal}
         </div>
       </section>
 
@@ -1258,7 +1258,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="text-[12.5px] font-bold text-[#007AFF] flex items-center gap-1.5">
             <ListChecks className="w-4 h-4" />
-            <span>三、像黑板板书一样一步步算（共 {guide.steps.length} 步）</span>
+            <span>{lesson.mode === 'guitar' ? `三、分步拆解手型与动作（共 ${guide.steps.length} 步）` : `三、像黑板板书一样一步步算（共 ${guide.steps.length} 步）`}</span>
           </div>
           <button
             type="button"
@@ -1269,7 +1269,7 @@ export const ClearTutorBoard: React.FC<ClearTutorBoardProps> = ({
             }}
             className="px-3 py-1 rounded-full bg-[var(--bg-muted)] text-[var(--text-secondary)] text-[11.5px] font-semibold active:opacity-70"
           >
-            {stepByStep ? '📖 全部展开看' : '👆 改成一步步带娃讲'}
+            {stepByStep ? '📖 全部展开看' : lesson.mode === 'guitar' ? '👆 改成逐步演示' : '👆 改成一步步带娃讲'}
           </button>
         </div>
 

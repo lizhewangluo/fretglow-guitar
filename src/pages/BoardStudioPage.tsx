@@ -105,6 +105,7 @@ export const BoardStudioPage: React.FC = () => {
   const [storeQrUrl, setStoreQrUrl] = useState<string>('');
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -442,21 +443,39 @@ export const BoardStudioPage: React.FC = () => {
 
         <div className="flex items-center justify-between gap-2">
           <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => void handlePickPhoto(e)}
+            className="hidden"
+          />
+          <input
             ref={fileInputRef}
             type="file"
             accept="image/*"
             onChange={(e) => void handlePickPhoto(e)}
             className="hidden"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            title="拍照或选作业照片"
-            className="h-10 px-3.5 rounded-[12px] bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-75"
-          >
-            <Camera className="w-4 h-4" />
-            <span>{photoPreview ? '重选作业照片' : '拍照 / 选图'}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              title="直接调用手机后置相机拍照"
+              className="h-10 px-3 rounded-[12px] bg-[#007AFF]/12 text-[#007AFF] text-[13px] font-bold inline-flex items-center gap-1.5 active:opacity-75"
+            >
+              <Camera className="w-4 h-4" />
+              <span>拍照</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="从相册选择照片"
+              className="h-10 px-3 rounded-[12px] bg-[var(--bg-soft)] text-[var(--text-secondary)] text-[13px] font-bold inline-flex items-center gap-1 active:opacity-75"
+            >
+              <span>{photoPreview ? '重选图' : '相册'}</span>
+            </button>
+          </div>
 
           <button
             type="submit"
