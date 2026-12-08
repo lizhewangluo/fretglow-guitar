@@ -56,8 +56,11 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/fretglow-release.p12
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > app/fretglow-release.p12
             export ANDROID_KEYSTORE_PATH="$PWD/app/fretglow-release.p12"
+            export ANDROID_KEYSTORE_PASSWORD="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+            export ANDROID_KEY_ALIAS="$(printf '%s' "$ANDROID_KEY_ALIAS" | tr -d '\r\n')"
+            export ANDROID_KEY_PASSWORD="$(printf '%s' "$ANDROID_KEY_PASSWORD" | tr -d '\r\n')"
             ./gradlew assembleRelease
             cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/fretglow-output.apk
             rm -f app/fretglow-release.p12
