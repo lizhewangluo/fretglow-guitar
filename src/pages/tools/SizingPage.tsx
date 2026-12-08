@@ -30,8 +30,9 @@ export const SizingPage: React.FC = () => {
     const seq = ['C', 'G/B', 'Am', 'Fmaj7'];
     seq.forEach((chName, idx) => {
       const ch = findChordByName(chName);
-      guitarSynth.arpeggioChord(ch.frets, { stepSec: 0.14, voice: v, volume: 0.62 });
-      if (idx > 0) {
+      if (idx === 0) {
+        guitarSynth.arpeggioChord(ch.frets, { stepSec: 0.14, voice: v, volume: 0.62 });
+      } else {
         window.setTimeout(() => {
           guitarSynth.arpeggioChord(ch.frets, { stepSec: 0.14, voice: v, volume: 0.62 });
           if (idx === seq.length - 1) window.setTimeout(() => setPlayingType(null), 900);

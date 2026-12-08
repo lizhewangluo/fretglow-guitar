@@ -1,5 +1,6 @@
 import { runStructuredJsonCompletion, type AiEnv } from '../../server/aiClient';
 import { jsonResponse, optionsResponse, type CloudDbEnv } from '../../server/d1Types';
+import { getSessionUser } from '../../server/authHelpers';
 import type {
   BoardLesson,
   BoardMode,
@@ -549,8 +550,14 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
 };
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
+  if (context.env.DB) {
+    const session = await getSessionUser(context.env.DB, context.request);
+    if (!session) {
+      return jsonResponse({ ok: false, error: '请先登录账号后再生成 AI 白板讲题' }, 401, context.request);
+    }
+  }
   if (!checkLimit(context.request, 12)) {
-    return jsonResponse({ ok: false, error: '提问太频繁啦，请稍等一分钟再试' }, 429);
+    return jsonResponse({ ok: false, error: '提问太频繁啦，请稍等一分钟再试' }, 429, context.request);
   }
 
   try {
@@ -739,11 +746,12 @@ ${prevStepsText || '（无）'}
       model: aiRes.model,
       shareUrl: `https://app.031988.xyz/lesson/${id}`,
       lesson,
-    });
+    }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'board_lesson_post_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: 'AI 讲题暂时繁忙，请稍后重试' }, 500);
+    return jsonResponse({ ok: false, error: 'AI 讲题暂时繁忙，请稍后重试' }, 500, context.request);
   }
 };
 
-export const onRequestOptions = async (): Promise<Response> => optionsResponse();
+export const onRequestOptions = async (context: { request: Request }): Promise<Response> =>
+  optionsResponse(context.request);

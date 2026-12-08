@@ -1,4 +1,29 @@
 import { getApiBase } from './apiBase';
+import { getStoredAuthToken } from './unifiedAuth';
+
+const TEACHER_TOKEN_KEY = 'fretglow_teacher_session_v2';
+
+export function getStoredTeacherToken(): string {
+  try {
+    return (sessionStorage.getItem(TEACHER_TOKEN_KEY) || localStorage.getItem(TEACHER_TOKEN_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredTeacherToken(token: string): void {
+  try {
+    if (token) {
+      sessionStorage.setItem(TEACHER_TOKEN_KEY, token);
+      localStorage.setItem(TEACHER_TOKEN_KEY, token);
+    } else {
+      sessionStorage.removeItem(TEACHER_TOKEN_KEY);
+      localStorage.removeItem(TEACHER_TOKEN_KEY);
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
 export interface StoreSettings {
   id: string;
@@ -9,6 +34,9 @@ export interface StoreSettings {
   phone: string;
   qr_target_url: string;
   qr_image_data_url: string;
+  pay_qr_wechat_data_url?: string;
+  pay_qr_alipay_data_url?: string;
+  pay_notice_zh?: string;
   notice_zh: string;
   updated_at?: string;
 }
@@ -75,9 +103,20 @@ async function fetchJsonWithTimeout<T>(
 ): Promise<JsonFetchResult<T>> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+  const headers = new Headers(init.headers || {});
+  const authTok = getStoredAuthToken();
+  if (authTok && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${authTok}`);
+  }
+  const teacherTok = getStoredTeacherToken();
+  if (teacherTok && !headers.has('X-Teacher-Token')) {
+    headers.set('X-Teacher-Token', teacherTok);
+  }
   try {
     const res = await fetch(`${getApiBase()}${path}`, {
       ...init,
+      headers,
+      credentials: 'include',
       signal: controller?.signal,
     });
     const text = await res.text();

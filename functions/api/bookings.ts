@@ -1,9 +1,9 @@
 import {
-  isTeacherAuthorized,
   jsonResponse,
   optionsResponse,
   type CloudDbEnv,
 } from '../../server/d1Types';
+import { isTeacherAuthorizedAsync } from '../../server/teacherAuth';
 
 interface BookingRow {
   id: string;
@@ -68,44 +68,45 @@ export const onRequestPost = async (context: { request: Request; env: CloudDbEnv
 };
 
 export const onRequestGet = async (context: { request: Request; env: CloudDbEnv }): Promise<Response> => {
-  if (!isTeacherAuthorized(context.request, context.env)) {
-    return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401);
+  if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+    return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
   }
   if (!context.env.DB) {
-    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503);
+    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503, context.request);
   }
 
   try {
     const res = await context.env.DB.prepare(
       'SELECT * FROM store_bookings ORDER BY created_at DESC LIMIT 60'
     ).all<BookingRow>();
-    return jsonResponse({ ok: true, items: res.results || [] });
+    return jsonResponse({ ok: true, items: res.results || [] }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'booking_get_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: '读取预约列表失败' }, 500);
+    return jsonResponse({ ok: false, error: '读取预约列表失败' }, 500, context.request);
   }
 };
 
 export const onRequestPatch = async (context: { request: Request; env: CloudDbEnv }): Promise<Response> => {
-  if (!isTeacherAuthorized(context.request, context.env)) {
-    return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401);
+  if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+    return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
   }
   if (!context.env.DB) {
-    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503);
+    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503, context.request);
   }
 
   try {
     const body = (await context.request.json()) as { id?: string; status?: string };
     const id = (body.id || '').trim();
     const status = body.status === 'done' ? 'done' : body.status === 'contacted' ? 'contacted' : 'pending';
-    if (!id) return jsonResponse({ ok: false, error: '缺少预约 ID' }, 400);
+    if (!id) return jsonResponse({ ok: false, error: '缺少预约 ID' }, 400, context.request);
 
     await context.env.DB.prepare('UPDATE store_bookings SET status = ? WHERE id = ?').bind(status, id).run();
-    return jsonResponse({ ok: true, id, status });
+    return jsonResponse({ ok: true, id, status }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'booking_patch_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: '更新预约状态失败' }, 500);
+    return jsonResponse({ ok: false, error: '更新预约状态失败' }, 500, context.request);
   }
 };
 
-export const onRequestOptions = async (): Promise<Response> => optionsResponse();
+export const onRequestOptions = async (context: { request: Request }): Promise<Response> =>
+  optionsResponse(context.request);

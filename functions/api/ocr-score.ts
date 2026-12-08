@@ -1,17 +1,12 @@
 import { runVisionJsonCompletion, type AiEnv } from '../../server/aiClient';
+import { jsonResponse, optionsResponse, type CloudDbEnv } from '../../server/d1Types';
+import { getSessionUser } from '../../server/authHelpers';
 
 interface OcrRequestBody {
   imageBase64?: string;
   mimeType?: string;
   hintTitle?: string;
 }
-
-const CORS_HEADERS = {
-  'Content-Type': 'application/json; charset=utf-8',
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
 
 const ipHits = new Map<string, { count: number; resetAt: number }>();
 
@@ -28,28 +23,29 @@ function checkSoftRateLimit(request: Request, maxPerMin = 12): boolean {
   return true;
 }
 
-export const onRequestPost = async (context: { request: Request; env: AiEnv }): Promise<Response> => {
+export const onRequestPost = async (context: { request: Request; env: AiEnv & CloudDbEnv }): Promise<Response> => {
   const started = Date.now();
 
+  if (context.env.DB) {
+    const session = await getSessionUser(context.env.DB, context.request);
+    if (!session) {
+      return jsonResponse({ ok: false, error: '请先登录账号后再使用 AI 拍谱' }, 401, context.request);
+    }
+  }
+
   if (!checkSoftRateLimit(context.request, 12)) {
-    return new Response(JSON.stringify({ ok: false, error: '识谱请求太频繁，请稍等 1 分钟后再试' }), {
-      status: 429,
-      headers: CORS_HEADERS,
-    });
+    return jsonResponse({ ok: false, error: '识谱请求太频繁，请稍等 1 分钟后再试' }, 429, context.request);
   }
 
   try {
     const body = (await context.request.json()) as OcrRequestBody;
     if (!body.imageBase64) {
-      return new Response(JSON.stringify({ ok: false, error: '缺少图片数据' }), { status: 400, headers: CORS_HEADERS });
+      return jsonResponse({ ok: false, error: '缺少图片数据' }, 400, context.request);
     }
 
     const cleanBase64 = body.imageBase64.replace(/^data:[^;]+;base64,/, '');
     if (cleanBase64.length > 8_000_000) {
-      return new Response(JSON.stringify({ ok: false, error: '图片体积过大，请重新拍摄或裁切后上传' }), {
-        status: 413,
-        headers: CORS_HEADERS,
-      });
+      return jsonResponse({ ok: false, error: '图片体积过大，请重新拍摄或裁切后上传' }, 413, context.request);
     }
 
     const mimeType = body.mimeType || 'image/jpeg';
@@ -85,13 +81,23 @@ Return strict JSON only.`;
     if (!result.ok) {
       console.error(JSON.stringify({ event: 'ocr_fail', error: result.error, ms: Date.now() - started }));
       const status = result.error === 'NO_PROVIDER_CONFIGURED' ? 503 : 502;
-      return new Response(
-        JSON.stringify({ ok: false, fallback: true, error: `云端识谱服务暂时繁忙 (${result.error})` }),
-        { status, headers: CORS_HEADERS }
+      return jsonResponse(
+        { ok: false, fallback: true, error: '云端识谱服务暂时繁忙，请稍后再试或手动粘贴和弦' },
+        status,
+        context.request
       );
     }
 
-    const parsed = JSON.parse(result.rawJson || '{}');
+    let parsed: { chords?: unknown[]; [key: string]: unknown } = {};
+    try {
+      parsed = JSON.parse(result.rawJson || '{}') as { chords?: unknown[]; [key: string]: unknown };
+    } catch {
+      const m = (result.rawJson || '').match(/\{[\s\S]*\}/);
+      if (!m) {
+        return jsonResponse({ ok: false, error: '识谱结果解析失败，请拍清晰一点重试' }, 502, context.request);
+      }
+      parsed = JSON.parse(m[0]) as { chords?: unknown[]; [key: string]: unknown };
+    }
     console.log(
       JSON.stringify({
         event: 'ocr_success',
@@ -102,18 +108,16 @@ Return strict JSON only.`;
       })
     );
 
-    return new Response(
-      JSON.stringify({ ok: true, result: parsed, provider: result.provider, model: result.model }),
-      { status: 200, headers: CORS_HEADERS }
+    return jsonResponse(
+      { ok: true, result: parsed, provider: result.provider, model: result.model },
+      200,
+      context.request
     );
   } catch (err) {
     console.error(JSON.stringify({ event: 'ocr_exception', error: String(err), ms: Date.now() - started }));
-    return new Response(JSON.stringify({ ok: false, error: '识谱解析异常，请检查图片清晰度后重试' }), {
-      status: 500,
-      headers: CORS_HEADERS,
-    });
+    return jsonResponse({ ok: false, error: '识谱解析异常，请检查图片清晰度后重试' }, 500, context.request);
   }
 };
 
-export const onRequestOptions = async (): Promise<Response> =>
-  new Response(null, { status: 204, headers: CORS_HEADERS });
+export const onRequestOptions = async (context: { request: Request }): Promise<Response> =>
+  optionsResponse(context.request);

@@ -1,9 +1,9 @@
 import {
-  isTeacherAuthorized,
   jsonResponse,
   optionsResponse,
   type CloudDbEnv,
 } from '../../server/d1Types';
+import { isTeacherAuthorizedAsync } from '../../server/teacherAuth';
 
 interface HomeworkRow {
   id: string;
@@ -26,7 +26,7 @@ export const onRequestGet = async (context: { request: Request; env: CloudDbEnv 
     }
     const url = new URL(context.request.url);
     const rawCode = (url.searchParams.get('classCode') || 'JIAYIN2026').trim().toUpperCase();
-    const wantAll = rawCode === 'ALL' && isTeacherAuthorized(context.request, context.env);
+    const wantAll = rawCode === 'ALL' && (await isTeacherAuthorizedAsync(context.request, context.env));
 
     const res = wantAll
       ? await context.env.DB.prepare(
@@ -60,19 +60,19 @@ export const onRequestGet = async (context: { request: Request; env: CloudDbEnv 
       };
     });
 
-    return jsonResponse({ ok: true, classCode: rawCode, items, source: 'd1' });
+    return jsonResponse({ ok: true, classCode: rawCode, items, source: 'd1' }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'homework_get_err', error: String(err) }));
-    return jsonResponse({ ok: false, items: [], error: '读取作业失败' }, 500);
+    return jsonResponse({ ok: false, items: [], error: '读取作业失败' }, 500, context.request);
   }
 };
 
 export const onRequestPost = async (context: { request: Request; env: CloudDbEnv }): Promise<Response> => {
-  if (!isTeacherAuthorized(context.request, context.env)) {
-    return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401);
+  if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+    return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
   }
   if (!context.env.DB) {
-    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503);
+    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503, context.request);
   }
 
   try {
@@ -113,32 +113,33 @@ export const onRequestPost = async (context: { request: Request; env: CloudDbEnv
     return jsonResponse({
       ok: true,
       item: { id, classCode, title, songId, songKey, targetBpm, noteZh, dueDate, chords, createdAt },
-    });
+    }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'homework_post_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: '发布作业失败' }, 500);
+    return jsonResponse({ ok: false, error: '发布作业失败' }, 500, context.request);
   }
 };
 
 export const onRequestDelete = async (context: { request: Request; env: CloudDbEnv }): Promise<Response> => {
-  if (!isTeacherAuthorized(context.request, context.env)) {
-    return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401);
+  if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+    return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
   }
   if (!context.env.DB) {
-    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503);
+    return jsonResponse({ ok: false, error: 'D1 数据库未绑定' }, 503, context.request);
   }
 
   try {
     const url = new URL(context.request.url);
     const id = (url.searchParams.get('id') || '').trim();
-    if (!id) return jsonResponse({ ok: false, error: '缺少作业 ID' }, 400);
+    if (!id) return jsonResponse({ ok: false, error: '缺少作业 ID' }, 400, context.request);
 
     await context.env.DB.prepare('UPDATE homework_assignments SET active = 0 WHERE id = ?').bind(id).run();
-    return jsonResponse({ ok: true, deletedId: id });
+    return jsonResponse({ ok: true, deletedId: id }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'homework_del_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: '删除作业失败' }, 500);
+    return jsonResponse({ ok: false, error: '删除作业失败' }, 500, context.request);
   }
 };
 
-export const onRequestOptions = async (): Promise<Response> => optionsResponse();
+export const onRequestOptions = async (context: { request: Request }): Promise<Response> =>
+  optionsResponse(context.request);

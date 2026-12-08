@@ -7,7 +7,6 @@ import {
   Lock,
   Mail,
   MessageCircle,
-  Shield,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -210,7 +209,7 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
               指板光 · FretGlow
             </h1>
             <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-              佳茵乐器教研出品 · 登录后免费使用全部曲谱、工具与 AI 名师白板
+              佳茵乐器 · 吉他学琴 + 孩子伴学（AI 白板 / 词海擂台）一站式平台
             </p>
           </div>
         </div>
@@ -220,12 +219,11 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
           <div className="rounded-[12px] bg-[var(--accent-soft)]/70 px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[var(--text-secondary)] leading-relaxed">
             <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
             <span>
-              <strong>请先验证邮箱登录</strong>（推荐 QQ 邮箱，微信内秒收 6 位码）。一次登录，<strong>《指板光》App 与《词海擂台》双端自动互通</strong>！
+              <strong>请先验证邮箱登录</strong>（推荐 QQ 邮箱，微信秒收 6 位码）。一次登录，<strong>全站曲谱工具、课程福利与家长伴学自动互通</strong>。
             </span>
           </div>
 
           <IosSegmentedControl
-            size="sm"
             value={tab}
             onChange={(next) => {
               setTab(next);
@@ -247,7 +245,7 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
                 inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="输 QQ 号点下方 @qq.com，或输入完整邮箱"
+                placeholder="输入 QQ 号点下方补全，或填邮箱"
                 className="w-full h-11 pl-10 pr-3.5 ios-search-field text-[15px]"
               />
             </div>
@@ -257,7 +255,7 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
                   key={item.suffix}
                   type="button"
                   onClick={() => applyEmailSuffix(item.suffix)}
-                  className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition active:scale-95 ${
+                  className={`h-9 px-3 rounded-full text-[12px] font-semibold transition active:scale-95 ${
                     item.suffix === '@qq.com'
                       ? 'bg-[#007AFF]/12 text-[#007AFF]'
                       : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
@@ -297,7 +295,7 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="设置密码（至少 6 位，以后免收码直接登）"
+                  placeholder="设置密码（至少 6 位，下次直登）"
                   className="w-full h-11 pl-10 pr-3.5 ios-search-field text-[15px]"
                 />
               </div>
@@ -445,14 +443,10 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
           )}
         </section>
 
-        {/* Exempt Public / Teacher Shortcuts */}
-        <div className="flex items-center justify-center gap-5 text-[12.5px] font-medium text-[var(--text-muted)]">
-          <Link to="/download" className="inline-flex items-center gap-1 text-[#007AFF] active:opacity-60">
-            <Download className="w-3.5 h-3.5" /> 下载手机 App
-          </Link>
-          <span>·</span>
-          <Link to="/teacher" className="inline-flex items-center gap-1 text-[var(--text-secondary)] active:opacity-60">
-            <Shield className="w-3.5 h-3.5" /> 老师教研后台
+        {/* Exempt Public App Download Link (Teacher Console is strictly standalone & hidden from student gate) */}
+        <div className="flex items-center justify-center text-[13px] font-medium text-[var(--text-muted)]">
+          <Link to="/download" className="h-10 px-4 inline-flex items-center gap-1.5 text-[#007AFF] active:opacity-60">
+            <Download className="w-4 h-4" /> 下载手机 App 客户端
           </Link>
         </div>
       </div>

@@ -58,7 +58,7 @@ function normalizeOpenAiBase(raw?: string): string {
 export function getProviderOrder(env: AiEnv): ('gemini' | 'openai')[] {
   const mode = (env.AI_PROVIDER || 'gemini-first').trim().toLowerCase();
   const hasGemini = Boolean(env.GEMINI_API_KEY);
-  const hasOpenAi = Boolean(env.OPENAI_API_KEY && env.OPENAI_BASE_URL);
+  const hasOpenAi = Boolean(env.OPENAI_API_KEY);
 
   if (mode === 'gemini') return hasGemini ? ['gemini'] : [];
   if (mode === 'openai') return hasOpenAi ? ['openai'] : [];
@@ -87,6 +87,8 @@ export async function runTextCompletion(
     if (provider === 'gemini' && env.GEMINI_API_KEY) {
       const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 25_000);
         const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
           method: 'POST',
           headers: {
@@ -98,7 +100,8 @@ export async function runTextCompletion(
             system_instruction: params.systemInstruction,
             input: params.prompt,
           }),
-        });
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
         if (res.ok) {
           const data = (await res.json()) as InteractionResponse;
           const text = extractInteractionText(data);
@@ -110,10 +113,12 @@ export async function runTextCompletion(
       } catch (err) {
         lastErr = `GEMINI_ERR_${String(err).slice(0, 80)}`;
       }
-    } else if (provider === 'openai' && env.OPENAI_API_KEY && env.OPENAI_BASE_URL) {
+    } else if (provider === 'openai' && env.OPENAI_API_KEY) {
       const base = normalizeOpenAiBase(env.OPENAI_BASE_URL);
       const model = env.OPENAI_MODEL || 'gpt-5.6-luna';
       try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 25_000);
         const res = await fetch(`${base}/chat/completions`, {
           method: 'POST',
           headers: {
@@ -127,7 +132,8 @@ export async function runTextCompletion(
               { role: 'user', content: params.prompt },
             ],
           }),
-        });
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
         if (res.ok) {
           const data = (await res.json()) as {
             choices?: { message?: { content?: string } }[];

@@ -136,9 +136,10 @@ export const onRequestPost = async (context: {
         return jsonResponse({ ok: false, error: '请输入佳茵班级口令' }, 400, context.request);
       }
       const policy = await loadGrowthPolicy(context.env.DB);
+      const isFriendCode = policy.friendPasscodes.includes(code);
       const valid =
         code === 'JIAYIN2026' ||
-        policy.friendPasscodes.includes(code) ||
+        isFriendCode ||
         Boolean(
           await context.env.DB.prepare('SELECT id FROM homework_assignments WHERE class_code = ? LIMIT 1')
             .bind(code)
@@ -148,12 +149,18 @@ export const onRequestPost = async (context: {
         return jsonResponse({ ok: false, error: '班级口令不存在，请联系佳茵老师核对' }, 400, context.request);
       }
       const nowIso = new Date().toISOString();
+      // Security fix: public homework class code (JIAYIN2026) binds homework class ONLY — does NOT freely grant paid Pro VIP.
+      // Secret teacher friend passcodes still grant friend status.
       await context.env.DB.prepare(
         `UPDATE unified_users
-         SET student_class_code = ?, is_pro = 1, is_friend = 1, friend_status = 'approved', unlocked_all_pk = 1, updated_at = ?
+         SET student_class_code = ?,
+             is_friend = CASE WHEN ? = 1 THEN 1 ELSE is_friend END,
+             friend_status = CASE WHEN ? = 1 THEN 'approved' ELSE friend_status END,
+             unlocked_all_pk = CASE WHEN ? = 1 THEN 1 ELSE unlocked_all_pk END,
+             updated_at = ?
          WHERE user_id = ?`
       )
-        .bind(code, nowIso, session.user.user_id)
+        .bind(code, isFriendCode ? 1 : 0, isFriendCode ? 1 : 0, isFriendCode ? 1 : 0, nowIso, session.user.user_id)
         .run();
       const fresh = await context.env.DB.prepare('SELECT * FROM unified_users WHERE user_id = ?')
         .bind(session.user.user_id)

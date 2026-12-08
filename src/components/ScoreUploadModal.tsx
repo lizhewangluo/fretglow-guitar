@@ -77,14 +77,25 @@ export const ScoreUploadModal: React.FC = () => {
       // Compress large iPhone/Android photos down to <=1400px JPEG before sending to Gemini 3.8 Flash Vision OCR
       const { dataUrl, mimeType } = await compressPhotoForOcr(file);
       const apiBase = getApiBase();
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? window.setTimeout(() => controller.abort(), 28_000) : null;
+      const authTok = (() => {
+        try { return (localStorage.getItem('jiayin_unified_token_v1') || '').trim(); } catch { return ''; }
+      })();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authTok) headers.Authorization = `Bearer ${authTok}`;
       const res = await fetch(`${apiBase}/api/ocr-score`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
+        credentials: 'include',
         body: JSON.stringify({
           imageBase64: dataUrl,
           mimeType,
           hintTitle: inferredTitle,
         }),
+        signal: controller?.signal,
+      }).finally(() => {
+        if (timer !== null) window.clearTimeout(timer);
       });
       if (res.ok) {
         const payload = (await res.json()) as {
@@ -97,17 +108,14 @@ export const ScoreUploadModal: React.FC = () => {
           if (payload.result.key) setSongKey(payload.result.key);
           if (payload.result.bpm) setBpm(payload.result.bpm);
           setRawText(payload.result.chords.join('  '));
-          setFileStatus(t(`✅ AI 视觉识谱完成！已识别 ${payload.result.chords.length} 小节`, `✅ Gemini Vision OCR extracted ${payload.result.chords.length} bars!`));
+          setFileStatus(t(`✅ AI 视觉识谱完成！已识别 ${payload.result.chords.length} 小节`, `✅ Vision OCR extracted ${payload.result.chords.length} bars!`));
           setParsing(false);
           return;
         }
       }
-      // Graceful offline / local-preview fallback
-      setFileStatus(t('当前为离线/本地预览模式，已填充示例进行，部署至 Cloudflare Pages 并配置 GEMINI_API_KEY 后自动启用真 AI 视觉识谱', 'Offline preview mode — deploy to Cloudflare Pages with GEMINI_API_KEY to activate live Vision OCR'));
-      setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
+      setFileStatus(t('暂未识别出清晰和弦，请拉近拍清晰一点重试，或在下方直接输入/粘贴和弦', 'Could not extract chords clearly — retake photo or edit chords manually below'));
     } catch {
-      setFileStatus(t('本地预览未连接云端识谱接口，可在下方直接修改或粘贴和弦', 'Cloud OCR endpoint offline — edit chords manually below'));
-      setRawText('C  G/B  Am  Em  Fmaj7  C  Dm7  G7');
+      setFileStatus(t('云端识谱请求超时或网络较慢，请重试或直接在下方粘贴和弦', 'Cloud OCR timed out — retry or paste chords below'));
     } finally {
       setParsing(false);
     }

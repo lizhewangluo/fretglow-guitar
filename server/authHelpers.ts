@@ -20,7 +20,14 @@ export interface UnifiedUserRow {
   friend_applied_at: string;
   invite_code: string;
   referred_by_code: string;
+  referred_by_user_id?: string;
   invited_count: number;
+  points_balance?: number;
+  total_points_earned?: number;
+  commission_balance_cents?: number;
+  total_commission_cents?: number;
+  withdrawn_commission_cents?: number;
+  payout_account?: string;
   ambassador_level: number;
   free_unlimited_until: string;
   revive_day: string;
@@ -89,7 +96,14 @@ export interface PublicUnifiedUser {
   friendAppliedWechat: string;
   inviteCode: string;
   referredByCode: string;
+  referredByUserId: string;
   invitedCount: number;
+  pointsBalance: number;
+  totalPointsEarned: number;
+  commissionBalanceCents: number;
+  totalCommissionCents: number;
+  withdrawnCommissionCents: number;
+  payoutAccount: string;
   ambassadorLevel: number;
   freeUnlimitedUntil: string;
   unlockedAllPk: boolean;
@@ -341,7 +355,14 @@ export function serializePublicUser(row: UnifiedUserRow, policy: GrowthPolicy): 
     friendAppliedWechat: row.friend_applied_wechat || '',
     inviteCode: row.invite_code,
     referredByCode: row.referred_by_code || '',
+    referredByUserId: row.referred_by_user_id || '',
     invitedCount: Math.max(0, Number(row.invited_count) || 0),
+    pointsBalance: Math.max(0, Number(row.points_balance) || 0),
+    totalPointsEarned: Math.max(0, Number(row.total_points_earned) || 0),
+    commissionBalanceCents: Math.max(0, Number(row.commission_balance_cents) || 0),
+    totalCommissionCents: Math.max(0, Number(row.total_commission_cents) || 0),
+    withdrawnCommissionCents: Math.max(0, Number(row.withdrawn_commission_cents) || 0),
+    payoutAccount: row.payout_account || '',
     ambassadorLevel: Math.max(0, Number(row.ambassador_level) || 0),
     freeUnlimitedUntil: row.free_unlimited_until || '',
     unlockedAllPk: Number(row.unlocked_all_pk) === 1 || Number(row.is_friend) === 1,
@@ -474,16 +495,17 @@ export async function applyReferralCredit(
     )
     .run();
 
-  // Grant invitee 1 newbie free revive trial ticket + bind referred_by_code
+  // Grant invitee 1 newbie free revive trial ticket + permanently lock 1-level referrer_user_id & referred_by_code
   await db
     .prepare(
       `UPDATE unified_users
        SET referred_by_code = ?,
+           referred_by_user_id = CASE WHEN COALESCE(referred_by_user_id, '') = '' THEN ? ELSE referred_by_user_id END,
            newbie_revive_left = CASE WHEN newbie_revive_left < 1 THEN 1 ELSE newbie_revive_left END,
            updated_at = ?
        WHERE user_id = ?`
     )
-    .bind(refCode, nowIso, inviteeUserId)
+    .bind(refCode, referrer.user_id, nowIso, inviteeUserId)
     .run();
 
   return true;

@@ -15,7 +15,6 @@ import {
   User,
   Volume2,
   Cloud,
-  Shield,
   Download,
   Swords,
   Copy,
@@ -23,6 +22,9 @@ import {
   KeyRound,
   Sparkles,
   RefreshCw,
+  ShoppingBag,
+  Wallet,
+  BookOpen,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
@@ -62,7 +64,6 @@ export const AuthPage: React.FC = () => {
     applyFriendByWechat,
     openWordPkWithSso,
     logout,
-    toggleDemoPro,
     setPosterOpen,
     setStoreModalOpen,
     storeSettings,
@@ -437,17 +438,35 @@ export const AuthPage: React.FC = () => {
             chevron
           />
 
-          {/* Cross-App Discovery: Word PK Arena */}
+          {/* Zero-Fee Guitar Course Shop */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="linear-gradient(135deg, #FF9500 0%, #FF3B30 100%)">
-                <Swords className="w-4 h-4" />
+              <IosSquircleIcon bg="#FA2D48">
+                <ShoppingBag className="w-4 h-4" />
               </IosSquircleIcon>
             }
-            title={t('家有小学生？免费玩《词海擂台》', 'Word PK Arena (Grades 1–6)')}
-            subtitle={t('拍课本 3 秒背英语单词 + 数学速算 PK，支持客厅投屏', 'Photo vocab OCR & math battles')}
-            value={user.loggedIn ? t('免登直达', 'SSO') : t('免费', 'Free')}
-            onClick={openWordPkWithSso}
+            title="佳茵精品课程 · 0 扣率直付报名"
+            subtitle="1 对 1 体验课、系统入门班、买琴套餐与全站 VIP"
+            value="直营 0 费率"
+            onClick={() => navigate('/courses')}
+            chevron
+          />
+
+          {/* 1-Level Referral Commission & Points Wallet */}
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="#34C759">
+                <Wallet className="w-4 h-4" />
+              </IosSquircleIcon>
+            }
+            title="推荐好友买课 · 赚抽成与积分"
+            subtitle="一级直推永久锁客，可微信 0 手续费提现或抵扣学费"
+            value={
+              user.commissionBalanceCents || user.pointsBalance
+                ? `¥${((user.commissionBalanceCents || 0) / 100).toFixed(0)} · ${user.pointsBalance || 0}分`
+                : '查看收益'
+            }
+            onClick={() => navigate('/courses?tab=rewards')}
             chevron
           />
 
@@ -459,22 +478,39 @@ export const AuthPage: React.FC = () => {
               </IosSquircleIcon>
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
-            subtitle={t('安卓 APK、iPhone 桌面版与 IPA 安装包', 'Android APK, iOS PWA & IPA')}
+            subtitle={t('安卓 APK、iPhone 桌面版与安装包', 'Android APK & iOS Web App')}
             value="v2.3"
             onClick={() => navigate('/download')}
             chevron
+            isLast
           />
+        </section>
+      </div>
 
-          {/* Teacher Admin Console */}
+      {/* Parent Companion Zone (Cleanly separated K-12 STEM + Word PK Arena) */}
+      <div>
+        <div className="ios-section-header">家长伴学专区 · 孩子作业与背单词</div>
+        <section className="ios-group overflow-hidden">
           <IosListRow
             icon={
               <IosSquircleIcon bg="#5856D6">
-                <Shield className="w-4 h-4" />
+                <BookOpen className="w-4 h-4" />
               </IosSquircleIcon>
             }
-            title={t('佳茵老师教研后台', 'Teacher Admin Console')}
-            subtitle={t('下发每周作业、查看预约名单与门店二维码', 'Homework, bookings & store QR')}
-            onClick={() => navigate('/teacher')}
+            title="AI 名师白板讲题（孩子数理化作业）"
+            subtitle="拍作业/几何/物理电路图，自动生成分步板书精讲"
+            onClick={() => navigate('/studio?mode=stem')}
+            chevron
+          />
+          <IosListRow
+            icon={
+              <IosSquircleIcon bg="#FF9500">
+                <Swords className="w-4 h-4" />
+              </IosSquircleIcon>
+            }
+            title="《词海擂台》小学/中学背词闯关"
+            subtitle="已与当前佳茵账号互通，点击免登录直接开战"
+            onClick={openWordPkWithSso}
             chevron
             isLast
           />
@@ -659,15 +695,6 @@ export const AuthPage: React.FC = () => {
                     {syncingCloud ? t('同步中…', 'Syncing') : t('立即同步', 'Sync Now')}
                   </button>
                 }
-              />
-              <IosListRow
-                icon={
-                  <IosSquircleIcon bg="#FF9500">
-                    <Crown className="w-4 h-4" />
-                  </IosSquircleIcon>
-                }
-                title={t('Pro 会员权益预览', 'Preview Pro Entitlement')}
-                right={<IosSwitch checked={user.isPro} onChange={toggleDemoPro} ariaLabel="Pro 权益" />}
               />
               <IosListRow
                 title={t('退出当前账号（双端同步退出）', 'Sign Out')}

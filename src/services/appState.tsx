@@ -50,6 +50,9 @@ export interface UserProfile {
   friendAppliedWechat?: string;
   inviteCode?: string;
   invitedCount?: number;
+  pointsBalance?: number;
+  commissionBalanceCents?: number;
+  totalCommissionCents?: number;
   ambassadorLevel?: number;
   freeUnlimitedUntil?: string;
   reviveStatus?: ReviveStatus;
@@ -210,6 +213,9 @@ function mapCloudUserToProfile(cu: PublicUnifiedUser): UserProfile {
     friendAppliedWechat: cu.friendAppliedWechat || undefined,
     inviteCode: cu.inviteCode,
     invitedCount: cu.invitedCount,
+    pointsBalance: cu.pointsBalance ?? 0,
+    commissionBalanceCents: cu.commissionBalanceCents ?? 0,
+    totalCommissionCents: cu.totalCommissionCents ?? 0,
     ambassadorLevel: cu.ambassadorLevel,
     freeUnlimitedUntil: cu.freeUnlimitedUntil || undefined,
     reviveStatus: cu.reviveStatus,
@@ -636,6 +642,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = useCallback(() => {
     void logoutUnified();
     setUser(DEFAULT_USER);
+    setStats(DEFAULT_STATS);
     setLastCloudSyncAt(null);
   }, []);
 

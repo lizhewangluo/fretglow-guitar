@@ -45,7 +45,14 @@ export interface PublicUnifiedUser {
   friendAppliedWechat: string;
   inviteCode: string;
   referredByCode: string;
+  referredByUserId?: string;
   invitedCount: number;
+  pointsBalance?: number;
+  totalPointsEarned?: number;
+  commissionBalanceCents?: number;
+  totalCommissionCents?: number;
+  withdrawnCommissionCents?: number;
+  payoutAccount?: string;
   ambassadorLevel: number;
   freeUnlimitedUntil: string;
   unlockedAllPk: boolean;
@@ -153,6 +160,10 @@ export function buildWordPkSsoUrl(inviteCode?: string): string {
 }
 
 export function buildPersonalReferralUrl(inviteCode: string): string {
+  return `https://app.031988.xyz/?ref=${encodeURIComponent(inviteCode)}`;
+}
+
+export function buildWordPkReferralUrl(inviteCode: string): string {
   return `${WORD_PK_WEB_BASE}/?ref=${encodeURIComponent(inviteCode)}`;
 }
 
@@ -165,6 +176,14 @@ async function authFetch<T>(
   const headers = new Headers(init.headers || {});
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
+  }
+  try {
+    const teacherTok = (sessionStorage.getItem('fretglow_teacher_session_v2') || localStorage.getItem('fretglow_teacher_session_v2') || '').trim();
+    if (teacherTok && !headers.has('X-Teacher-Token')) {
+      headers.set('X-Teacher-Token', teacherTok);
+    }
+  } catch {
+    /* ignore */
   }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -235,7 +254,7 @@ export async function fetchAuthMe(): Promise<{
     if (res.data.token) setStoredAuthToken(res.data.token);
     return { authenticated: true, user: res.data.user, token: res.data.token, networkError: false };
   }
-  return { authenticated: false, user: null, networkError: res.status === 0 };
+  return { authenticated: false, user: null, networkError: res.status === 0 || res.status >= 500 };
 }
 
 export async function sendEmailAuthCode(

@@ -1,9 +1,9 @@
 import {
-  isTeacherAuthorized,
   jsonResponse,
   optionsResponse,
   type CloudDbEnv,
 } from '../../server/d1Types';
+import { isTeacherAuthorizedAsync } from '../../server/teacherAuth';
 import {
   beijingDateStr,
   computeReviveStatus,
@@ -27,8 +27,8 @@ export const onRequestGet = async (context: {
     const policy = await loadGrowthPolicy(db);
 
     if (url.searchParams.get('admin') === '1') {
-      if (!isTeacherAuthorized(context.request, context.env)) {
-        return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401, context.request);
+      if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+        return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
       }
       const rowsRes = await db
         .prepare(
@@ -106,8 +106,8 @@ export const onRequestPost = async (context: {
 
     // --- Teacher Admin Actions ---
     if (action === 'admin_set_friend') {
-      if (!isTeacherAuthorized(context.request, context.env)) {
-        return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401, context.request);
+      if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+        return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
       }
       const targetId = (body.userId || '').trim();
       if (!targetId) {
@@ -136,8 +136,8 @@ export const onRequestPost = async (context: {
     }
 
     if (action === 'admin_update_policy') {
-      if (!isTeacherAuthorized(context.request, context.env)) {
-        return jsonResponse({ ok: false, error: '老师管理口令不正确' }, 401, context.request);
+      if (!(await isTeacherAuthorizedAsync(context.request, context.env))) {
+        return jsonResponse({ ok: false, error: '请先登录老师后台' }, 401, context.request);
       }
       const codes = Array.isArray(body.friendPasscodes)
         ? body.friendPasscodes.map((c) => String(c).trim().toUpperCase()).filter(Boolean).slice(0, 30)

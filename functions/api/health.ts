@@ -10,16 +10,6 @@ export const onRequestGet = async (context: { env: AiEnv & CloudDbEnv }): Promis
       providerMode: context.env.AI_PROVIDER || 'gemini-first',
       activeChain: order,
       d1Configured: Boolean(context.env.DB),
-      teacherPinCustom: Boolean(context.env.TEACHER_ADMIN_PIN),
-      gemini: {
-        configured: Boolean(context.env.GEMINI_API_KEY),
-        model: context.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-      },
-      openaiCompatible: {
-        configured: Boolean(context.env.OPENAI_API_KEY && context.env.OPENAI_BASE_URL),
-        baseUrl: context.env.OPENAI_BASE_URL || null,
-        model: context.env.OPENAI_MODEL || null,
-      },
       aiConfigured: order.length > 0,
       ts: new Date().toISOString(),
     }),

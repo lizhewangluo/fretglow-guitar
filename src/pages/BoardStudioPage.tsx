@@ -49,7 +49,14 @@ export const BoardStudioPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, storeSettings, setStoreModalOpen } = useApp();
 
-  const [mode, setMode] = useState<BoardMode>('stem');
+  const [mode, setMode] = useState<BoardMode>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('mode');
+      return p === 'stem' ? 'stem' : 'guitar';
+    } catch {
+      return 'guitar';
+    }
+  });
   const [promptText, setPromptText] = useState('');
 
   const [rawPhotoPreview, setRawPhotoPreview] = useState<string | null>(null);
@@ -73,7 +80,17 @@ export const BoardStudioPage: React.FC = () => {
   const [batchRunning, setBatchRunning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [activeLesson, setActiveLesson] = useState<BoardLesson>(INTERACTIVE_SHOWCASE_THEATERS[0]);
+  const [activeLesson, setActiveLesson] = useState<BoardLesson>(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get('mode');
+      if (p === 'stem') return INTERACTIVE_SHOWCASE_THEATERS[0];
+    } catch {
+      /* ignore */
+    }
+    return (
+      INTERACTIVE_SHOWCASE_THEATERS.find((l) => l.mode === 'guitar') || INTERACTIVE_SHOWCASE_THEATERS[0]
+    );
+  });
   const [lastAiRequest, setLastAiRequest] = useState<{
     mode: BoardMode;
     promptText?: string;

@@ -5,8 +5,10 @@
 :root {
   /* Authentic Apple iOS Light System Palette */
   --bg-page: #f2f2f7;
+  --bg-canvas: #f2f2f7;
   --bg-card: #ffffff;
   --bg-soft: rgba(118, 118, 128, 0.12);
+  --bg-muted: rgba(118, 118, 128, 0.12);
   --bg-glass: rgba(249, 249, 251, 0.86);
   --bg-tab-glass: rgba(249, 249, 251, 0.90);
   --border-subtle: rgba(60, 60, 67, 0.12);
@@ -36,8 +38,10 @@
 html.dark {
   /* Authentic Apple iOS OLED Dark System Palette */
   --bg-page: #000000;
+  --bg-canvas: #000000;
   --bg-card: #1c1c1e;
   --bg-soft: rgba(118, 118, 128, 0.24);
+  --bg-muted: rgba(118, 118, 128, 0.24);
   --bg-glass: rgba(22, 22, 24, 0.84);
   --bg-tab-glass: rgba(22, 22, 24, 0.90);
   --border-subtle: rgba(84, 84, 88, 0.45);

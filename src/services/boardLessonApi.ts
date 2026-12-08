@@ -1,4 +1,5 @@
 import { getApiBase } from './apiBase';
+import { getStoredAuthToken } from './unifiedAuth';
 import type {
   BoardLesson,
   BoardLessonSummary,
@@ -6,6 +7,13 @@ import type {
   BoardStyle,
   FollowUpPayload,
 } from '../types/boardLesson';
+
+function buildAuthJsonHeaders(): Record<string, string> {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' };
+  const tok = getStoredAuthToken();
+  if (tok) h.Authorization = `Bearer ${tok}`;
+  return h;
+}
 
 export interface ExtractedProblemItem {
   index: number;
@@ -27,7 +35,8 @@ export async function extractProblemsFromPhoto(payload: {
   try {
     const res = await fetch(`${getApiBase()}/api/board-extract`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthJsonHeaders(),
+      credentials: 'include',
       body: JSON.stringify(payload),
       signal: controller?.signal,
     });
@@ -75,7 +84,8 @@ export async function generateBoardLesson(payload: {
   try {
     const res = await fetch(`${getApiBase()}/api/board-lesson`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildAuthJsonHeaders(),
+      credentials: 'include',
       body: JSON.stringify(payload),
       signal: controller?.signal,
     });

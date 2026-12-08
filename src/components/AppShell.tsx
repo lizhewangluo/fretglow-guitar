@@ -31,6 +31,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     theme,
     toggleTheme,
     t,
+    user,
     coachOpen,
     openCoach,
     closeCoach,
@@ -63,7 +64,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       return { title: t('老师教研后台', 'Teacher Console'), backLabel: t('我的', 'Account'), backTo: '/auth' };
     }
     if (path === '/download') {
-      return { title: t('下载指板光 App', 'Download App'), backLabel: t('曲谱库', 'Library'), backTo: '/' };
+      return { title: t('下载指板光 App', 'Download App'), backLabel: t('登录', 'Sign In'), backTo: '/' };
+    }
+    if (path === '/courses' || path === '/rewards') {
+      return {
+        title: path === '/rewards' ? t('推荐抽成与积分', 'Referral Rewards') : t('佳茵选课中心', 'Courses & Rewards'),
+        backLabel: t('我的', 'Account'),
+        backTo: '/auth',
+      };
     }
     if (path === '/studio' || path.startsWith('/lesson/')) {
       return { title: t('AI 白板讲题', 'AI Step Tutor'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
@@ -90,7 +98,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   const navMeta = getNavMeta();
-  const showBarGlass = !isRootTab || scrolled;
+  const isAuthenticated = Boolean(user.loggedIn && user.userId);
+  const showBottomTabs = isAuthenticated;
+  const showBarGlass = !isRootTab || scrolled || path === '/auth';
   const showCenterTitle = !isRootTab || scrolled;
 
   return (
@@ -98,7 +108,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       className="min-h-[100dvh] flex flex-col"
       style={{
         paddingTop: 'calc(44px + env(safe-area-inset-top, 0px))',
-        paddingBottom: 'calc(66px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: showBottomTabs ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 'calc(20px + env(safe-area-inset-bottom, 0px))',
       }}
     >
       {/* Authentic iOS 44pt Translucent Navigation Bar */}
@@ -196,7 +206,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </footer>
       )}
 
-      {/* Authentic Full-Width iOS Translucent Bottom UITabBar (5 Native Tabs) */}
+      {/* Authentic Full-Width iOS Translucent Bottom UITabBar (5 Native Tabs — hidden when unauthenticated on public pages) */}
+      {showBottomTabs && (
       <nav
         aria-label="主导航"
         className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass"
@@ -272,6 +283,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </NavLink>
         </div>
       </nav>
+      )}
     </div>
   );
 };

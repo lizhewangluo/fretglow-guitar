@@ -165,10 +165,21 @@ export const AICoachDrawer: React.FC = () => {
     const apiBase = getApiBase();
     const remoteUrl = (import.meta.env.VITE_AI_COACH_API_URL as string | undefined) || `${apiBase}/api/coach`;
     try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? window.setTimeout(() => controller.abort(), 20_000) : null;
+      const authTok = (() => {
+        try { return (localStorage.getItem('jiayin_unified_token_v1') || '').trim(); } catch { return ''; }
+      })();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authTok) headers.Authorization = `Bearer ${authTok}`;
       const res = await fetch(remoteUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
+        credentials: 'include',
         body: JSON.stringify({ prompt: clean, lang, context: coachHint, stats }),
+        signal: controller?.signal,
+      }).finally(() => {
+        if (timer !== null) window.clearTimeout(timer);
       });
       if (res.ok) {
         const data = (await res.json()) as { ok?: boolean; reply?: string };

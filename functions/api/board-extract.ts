@@ -1,5 +1,6 @@
 import { runStructuredJsonCompletion, type AiEnv } from '../../server/aiClient';
-import { jsonResponse, optionsResponse } from '../../server/d1Types';
+import { jsonResponse, optionsResponse, type CloudDbEnv } from '../../server/d1Types';
+import { getSessionUser } from '../../server/authHelpers';
 import type { BoardMode } from '../../src/types/boardLesson';
 
 export interface ExtractedProblem {
@@ -26,9 +27,15 @@ function checkExtractLimit(request: Request, maxPerMin = 12): boolean {
   return true;
 }
 
-export const onRequestPost = async (context: { request: Request; env: AiEnv }): Promise<Response> => {
+export const onRequestPost = async (context: { request: Request; env: AiEnv & CloudDbEnv }): Promise<Response> => {
+  if (context.env.DB) {
+    const session = await getSessionUser(context.env.DB, context.request);
+    if (!session) {
+      return jsonResponse({ ok: false, error: '请先登录账号后再使用拍照拆题' }, 401, context.request);
+    }
+  }
   if (!checkExtractLimit(context.request, 12)) {
-    return jsonResponse({ ok: false, error: '拆题过于频繁，请稍等 1 分钟再试' }, 429);
+    return jsonResponse({ ok: false, error: '拆题过于频繁，请稍等 1 分钟再试' }, 429, context.request);
   }
 
   try {
@@ -70,7 +77,7 @@ export const onRequestPost = async (context: { request: Request; env: AiEnv }): 
     });
 
     if (!aiRes.ok) {
-      return jsonResponse({ ok: false, error: `拆题引擎暂时繁忙（${aiRes.error}），请重试` }, 502);
+      return jsonResponse({ ok: false, error: '拆题引擎暂时繁忙，请稍后重试' }, 502, context.request);
     }
 
     let parsed: { questions?: Partial<ExtractedProblem>[] };
@@ -104,11 +111,12 @@ export const onRequestPost = async (context: { request: Request; env: AiEnv }): 
       provider: aiRes.provider,
       model: aiRes.model,
       questions,
-    });
+    }, 200, context.request);
   } catch (err) {
     console.error(JSON.stringify({ event: 'board_extract_err', error: String(err) }));
-    return jsonResponse({ ok: false, error: '整页拆题失败，请稍后重试' }, 500);
+    return jsonResponse({ ok: false, error: '整页拆题失败，请稍后重试' }, 500, context.request);
   }
 };
 
-export const onRequestOptions = async (): Promise<Response> => optionsResponse();
+export const onRequestOptions = async (context: { request: Request }): Promise<Response> =>
+  optionsResponse(context.request);

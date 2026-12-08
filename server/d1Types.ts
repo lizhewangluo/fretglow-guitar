@@ -28,9 +28,11 @@ export const API_CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, X-Teacher-Token, Authorization',
   'Cache-Control': 'no-store',
 };
+
+const LAN_IPV4_RE = /^192\.168\.\d{1,3}\.\d{1,3}$/;
 
 function isTrustedOrigin(origin: string): boolean {
   try {
@@ -39,11 +41,13 @@ function isTrustedOrigin(origin: string): boolean {
     return (
       h === '031988.xyz' ||
       h.endsWith('.031988.xyz') ||
-      h.endsWith('.edgeone.dev') ||
-      h.endsWith('.pages.dev') ||
+      h === 'fretglow-guitar.pages.dev' ||
+      (h.endsWith('.fretglow-guitar.pages.dev') && /^[a-z0-9-]+$/.test(h.split('.')[0])) ||
+      h === 'fretglow-guitar-j2omohnh.edgeone.dev' ||
+      h === 'word-pk-arena-j2omohnh.edgeone.dev' ||
       h === 'localhost' ||
       h === '127.0.0.1' ||
-      h.startsWith('192.168.') ||
+      LAN_IPV4_RE.test(h) ||
       u.protocol === 'capacitor:' ||
       u.protocol === 'ionic:'
     );
@@ -60,7 +64,7 @@ export function corsHeadersFor(request?: Request): Record<string, string> {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Credentials': 'true',
       'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, X-Teacher-Pin, X-Teacher-Token, Authorization',
       Vary: 'Origin',
       'Cache-Control': 'no-store',
     };
