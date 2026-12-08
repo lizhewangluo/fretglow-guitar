@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { requestGuestAuth } from '../services/guestTrial';
 import { compressPhotoForOcr } from '../services/apiBase';
 import { IosSegmentedControl } from '../components/IosPrimitives';
 import {
@@ -99,7 +100,7 @@ export const CoursesRewardsPage: React.FC = () => {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cat, wal] = await Promise.all([fetchCourseCatalog(), fetchMyReferralWallet()]);
+      const cat = await fetchCourseCatalog();
       if (cat.ok) {
         setCourses(cat.courses);
         setEntitlements(cat.entitlements);
@@ -107,18 +108,21 @@ export const CoursesRewardsPage: React.FC = () => {
         if (cat.paymentConfig) setPaymentConfig(cat.paymentConfig);
         if (cat.userReferral) setUserReferral(cat.userReferral);
       }
-      if (wal.ok && wal.wallet) {
-        setWallet(wal.wallet);
-        setDirectReferrals(wal.directReferrals);
-        setReferredOrders(wal.referredOrders);
-        setLedger(wal.ledger);
-        setPayouts(wal.payouts);
-        setPayoutAccount((prev) => prev || wal.wallet?.payoutAccount || '');
+      if (user.loggedIn) {
+        const wal = await fetchMyReferralWallet();
+        if (wal.ok && wal.wallet) {
+          setWallet(wal.wallet);
+          setDirectReferrals(wal.directReferrals);
+          setReferredOrders(wal.referredOrders);
+          setLedger(wal.ledger);
+          setPayouts(wal.payouts);
+          setPayoutAccount((prev) => prev || wal.wallet?.payoutAccount || '');
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user.loggedIn]);
 
   useEffect(() => {
     void loadAll();
@@ -145,6 +149,10 @@ export const CoursesRewardsPage: React.FC = () => {
   };
 
   const openCheckout = (course: CourseItem) => {
+    if (!user.loggedIn) {
+      requestGuestAuth('请先 10 秒免费 QQ 邮箱注册登录，即可 0 抽成直购课程并锁定专属推荐返佣资格。');
+      return;
+    }
     setCheckoutCourse(course);
     setActiveOrder(null);
     setPayChannel('manual_qr');
@@ -234,6 +242,10 @@ export const CoursesRewardsPage: React.FC = () => {
 
   const handleRequestPayout = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user.loggedIn) {
+      requestGuestAuth('请先登录您的佳茵账号，即可查看返佣钱包与发起提现申请。');
+      return;
+    }
     if (!payoutAccount.trim()) {
       showToast(false, '请填写收款微信号/手机号或核销备注');
       return;
@@ -540,6 +552,20 @@ export const CoursesRewardsPage: React.FC = () => {
       {/* ================================================================= */}
       {tab === 'rewards' && (
         <div className="space-y-4">
+          {!user.loggedIn && (
+            <section className="ios-group p-4 bg-gradient-to-r from-[#FFF7ED] to-[#FEF3C7] dark:from-[#2A1F0E] dark:to-[#231B0E] border border-amber-500/30 flex items-center justify-between gap-3">
+              <div className="text-[12.5px] text-[var(--text-primary)] leading-relaxed">
+                <strong>登录后领取您的专属推荐码</strong>，好友买课/买琴自动赚 10%~20% 现金返佣与积分。
+              </div>
+              <button
+                type="button"
+                onClick={() => requestGuestAuth('10 秒 QQ 邮箱注册登录，立即生成您的专属推荐链接与返佣钱包！')}
+                className="shrink-0 px-3.5 h-9 rounded-full bg-[#D97706] text-white text-[12.5px] font-bold active:scale-95"
+              >
+                免费登录领取
+              </button>
+            </section>
+          )}
           {/* Wallet KPI Grid */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="ios-group p-3.5">
@@ -587,19 +613,29 @@ export const CoursesRewardsPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => void copyText(myInviteUrl, '专属推荐买课链接')}
+                onClick={() => {
+                  if (!user.loggedIn) {
+                    requestGuestAuth('请先 10 秒 QQ 邮箱注册登录，即可生成并复制您的专属推荐买课链接！');
+                    return;
+                  }
+                  void copyText(myInviteUrl, '专属推荐买课链接');
+                }}
                 className="h-11 rounded-[12px] bg-[var(--accent)] text-white text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 active:opacity-80"
               >
                 <Copy className="w-4 h-4" /> 复制推广链接
               </button>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  if (!user.loggedIn) {
+                    requestGuestAuth('请先 10 秒 QQ 邮箱注册登录，即可生成带您专属推荐码的朋友圈文案！');
+                    return;
+                  }
                   void copyText(
                     `我在佳茵乐器用《指板光》练吉他特别好用，还送冯老师免费验琴！点我的链接注册报名还能领福利：${myInviteUrl}（推荐码 ${wallet?.inviteCode || user.inviteCode || ''}）`,
                     '朋友圈推荐文案'
-                  )
-                }
+                  );
+                }}
                 className="h-11 rounded-[12px] bg-[#007AFF]/12 text-[#007AFF] text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 active:opacity-80"
               >
                 <Share2 className="w-4 h-4" /> 复制朋友圈文案

@@ -204,32 +204,32 @@ export const onRequestGet = async (context: {
       );
     }
 
-    // --- Authenticated Student Views ---
-    const session = await getSessionUser(db, context.request);
-    if (!session) {
-      return jsonResponse({ ok: false, error: '请先登录账号' }, 401, context.request);
-    }
-
+    // --- Student / Public Catalog Views ---
     const action = (url.searchParams.get('action') || 'catalog').trim();
+    const session = await getSessionUser(db, context.request);
 
     if (action === 'catalog') {
       const [coursesRes, entRes, ordersRes, storeRow] = await Promise.all([
         db
           .prepare("SELECT * FROM courses WHERE status = 'active' ORDER BY sort_order ASC, updated_at DESC")
           .all<CourseRow>(),
-        db
-          .prepare('SELECT course_id, order_no, granted_at FROM user_course_entitlements WHERE user_id = ?')
-          .bind(session.user.user_id)
-          .all<{ course_id: string; order_no: string; granted_at: string }>(),
-        db
-          .prepare(
-            `SELECT order_no, course_id, course_title, amount_cents, platform_fee_cents, payment_channel,
-                    status, referrer_invite_code, commission_cents, reward_points, buyer_note, teacher_note,
-                    paid_at, created_at, updated_at
-             FROM course_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
-          )
-          .bind(session.user.user_id)
-          .all<Partial<CourseOrderRow>>(),
+        session
+          ? db
+              .prepare('SELECT course_id, order_no, granted_at FROM user_course_entitlements WHERE user_id = ?')
+              .bind(session.user.user_id)
+              .all<{ course_id: string; order_no: string; granted_at: string }>()
+          : Promise.resolve({ results: [] as Array<{ course_id: string; order_no: string; granted_at: string }> }),
+        session
+          ? db
+              .prepare(
+                `SELECT order_no, course_id, course_title, amount_cents, platform_fee_cents, payment_channel,
+                        status, referrer_invite_code, commission_cents, reward_points, buyer_note, teacher_note,
+                        paid_at, created_at, updated_at
+                 FROM course_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 30`
+              )
+              .bind(session.user.user_id)
+              .all<Partial<CourseOrderRow>>()
+          : Promise.resolve({ results: [] as Array<Partial<CourseOrderRow>> }),
         db
           .prepare(
             `SELECT store_name, wechat_id, phone, qr_image_data_url,
@@ -260,21 +260,27 @@ export const onRequestGet = async (context: {
             wechatId: storeRow?.wechat_id || 'Flining1990',
             phone: storeRow?.phone || '15227661566',
             contactQrUrl: storeRow?.qr_image_data_url || '/wechat-qr.webp',
-            payQrWechatUrl: storeRow?.pay_qr_wechat_data_url || '',
-            payQrAlipayUrl: storeRow?.pay_qr_alipay_data_url || '',
+            payQrWechatUrl: session ? storeRow?.pay_qr_wechat_data_url || '' : '',
+            payQrAlipayUrl: session ? storeRow?.pay_qr_alipay_data_url || '' : '',
             payNoticeZh:
               storeRow?.pay_notice_zh ||
               '0 平台扣率直付给冯老师（微信/支付宝扫码或到店付款），提交付款后老师核对即开课。',
           },
-          userReferral: {
-            inviteCode: session.user.invite_code,
-            referredByCode: session.user.referred_by_code || '',
-            hasReferrer: Boolean(session.user.referred_by_user_id),
-          },
+          userReferral: session
+            ? {
+                inviteCode: session.user.invite_code,
+                referredByCode: session.user.referred_by_code || '',
+                hasReferrer: Boolean(session.user.referred_by_user_id),
+              }
+            : null,
         },
         200,
         context.request
       );
+    }
+
+    if (!session) {
+      return jsonResponse({ ok: false, error: '请先登录账号' }, 401, context.request);
     }
 
     if (action === 'my_wallet') {

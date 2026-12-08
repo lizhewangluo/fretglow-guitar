@@ -21,6 +21,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { requestGuestAuth } from '../services/guestTrial';
 import { prepareHomeworkPhotoPair, PUBLIC_WEB_BASE } from '../services/apiBase';
 import {
   extractProblemsFromPhoto,
@@ -183,6 +184,10 @@ export const BoardStudioPage: React.FC = () => {
   };
 
   const handleExtractWorksheet = async () => {
+    if (!user.loggedIn) {
+      requestGuestAuth('已为您免费开放 7 节互动黑板样板课！10 秒 QQ 邮箱注册后，即可拍照拆解孩子专属作业题。');
+      return;
+    }
     if (!photoPreview || extracting || generating) return;
     setExtracting(true);
     setErrorMsg(null);
@@ -210,6 +215,10 @@ export const BoardStudioPage: React.FC = () => {
     simpler?: boolean;
     followUp?: FollowUpPayload;
   }) => {
+    if (!user.loggedIn) {
+      requestGuestAuth('已为您免费开放 7 节互动黑板样板课！10 秒 QQ 邮箱注册后，即可拍照生成专属分步板书讲解。');
+      return false;
+    }
     setGenerating(true);
     setErrorMsg(null);
     setLastAiRequest({
@@ -296,6 +305,10 @@ export const BoardStudioPage: React.FC = () => {
       });
       window.setTimeout(() => boardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
       return true;
+    }
+    if (!user.loggedIn) {
+      requestGuestAuth('10 秒 QQ 邮箱免费注册后，即可批量生成整张作业试卷的分步黑板精讲。');
+      return false;
     }
     setActiveGeneratingIdx(item.index);
     setErrorMsg(null);

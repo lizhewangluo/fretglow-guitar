@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
   Download,
@@ -9,6 +9,7 @@ import {
   MessageCircle,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { IosSegmentedControl } from './IosPrimitives';
@@ -17,6 +18,11 @@ import {
   getWechatOauthStartUrl,
   sendEmailAuthCode,
 } from '../services/unifiedAuth';
+import {
+  claimGuestSongTrial,
+  getGuestTrialState,
+  GUEST_AUTH_EVENT,
+} from '../services/guestTrial';
 
 const EMAIL_SUFFIXES = [
   { suffix: '@qq.com', label: '@qq.com 推荐' },
@@ -29,6 +35,7 @@ const PUBLIC_EXEMPT_PREFIXES = ['/download', '/dl', '/teacher', '/pitch'];
 
 export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const {
     user,
     authLoading,
@@ -49,17 +56,60 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
   const [sendingCode, setSendingCode] = useState(false);
   const [wechatOauthConfigured, setWechatOauthConfigured] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [modalReason, setModalReason] = useState<string | null>(null);
+  const [routeBlockedReason, setRouteBlockedReason] = useState<string | null>(null);
+  const [trialSongId, setTrialSongId] = useState<string>(() => getGuestTrialState().songId);
 
   const isExempt = PUBLIC_EXEMPT_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
   const isVerifiedAuthenticated = Boolean(user.loggedIn && user.userId);
+  const showAuthModal = !isExempt && !isVerifiedAuthenticated && Boolean(modalReason || routeBlockedReason);
+
+  // Allow 1 free full song trial in /practice/:id or /score/:id/live; require QQ/email auth on 2nd distinct song
+  useEffect(() => {
+    if (isExempt || isVerifiedAuthenticated) {
+      setRouteBlockedReason(null);
+      setModalReason(null);
+      return;
+    }
+    const matchPractice =
+      pathname.match(/^\/practice\/([^/]+)$/) || pathname.match(/^\/score\/([^/]+)\/live$/);
+    if (!matchPractice) {
+      setRouteBlockedReason(null);
+      return;
+    }
+    const songId = decodeURIComponent(matchPractice[1]);
+    const res = claimGuestSongTrial(songId);
+    setTrialSongId(res.firstSongId);
+    if (!res.allowed) {
+      setRouteBlockedReason(
+        '您的 1 首免费试弹体验已使用完毕！10 秒 QQ 邮箱注册，永久解锁全部 108 首曲库与完整跟弹功能。'
+      );
+    } else {
+      setRouteBlockedReason(null);
+    }
+  }, [pathname, isExempt, isVerifiedAuthenticated]);
 
   useEffect(() => {
-    if (!isVerifiedAuthenticated && !isExempt) {
+    const onRequireAuth = (ev: Event) => {
+      if (isVerifiedAuthenticated) return;
+      const custom = ev as CustomEvent<{ reason?: string }>;
+      setNotice(null);
+      setModalReason(
+        custom.detail?.reason ||
+          '10 秒免费 QQ 邮箱注册后，即可解锁全部 108 首曲库、AI 拍照讲题与 0 抽成返佣。'
+      );
+    };
+    window.addEventListener(GUEST_AUTH_EVENT, onRequireAuth);
+    return () => window.removeEventListener(GUEST_AUTH_EVENT, onRequireAuth);
+  }, [isVerifiedAuthenticated]);
+
+  useEffect(() => {
+    if (showAuthModal) {
       void fetchWechatOauthStatus().then((st) => setWechatOauthConfigured(st.configured));
     }
-  }, [isExempt, isVerifiedAuthenticated]);
+  }, [showAuthModal]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -71,20 +121,6 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
 
   if (isExempt || isVerifiedAuthenticated) {
     return <>{children}</>;
-  }
-
-  if (!authInitialized) {
-    return (
-      <div className="min-h-[100dvh] bg-[var(--bg-canvas)] flex flex-col items-center justify-center px-6 text-center">
-        <img
-          src="/pwa-192.png"
-          alt="指板光 FretGlow"
-          className="w-16 h-16 rounded-[18px] shadow-md border border-[var(--border-subtle)] mb-4"
-        />
-        <div className="text-[18px] font-bold text-[var(--text-primary)]">指板光 · FretGlow</div>
-        <div className="text-[13px] text-[var(--text-muted)] mt-1.5">正在同步佳茵统一账号状态…</div>
-      </div>
-    );
   }
 
   const applyEmailSuffix = (suffix: string) => {
@@ -188,40 +224,94 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
+  const activeReason = routeBlockedReason || modalReason;
+
+  const handleCloseModal = () => {
+    setNotice(null);
+    if (routeBlockedReason) {
+      setRouteBlockedReason(null);
+      setModalReason(null);
+      navigate('/', { replace: true });
+    } else {
+      setModalReason(null);
+    }
+  };
+
   return (
-    <div
-      className="min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-center px-4 py-8"
-      style={{
-        paddingTop: 'max(28px, env(safe-area-inset-top, 28px))',
-        paddingBottom: 'max(28px, env(safe-area-inset-bottom, 28px))',
-      }}
-    >
-      <div className="w-full max-w-md mx-auto space-y-5">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <img
-            src="/pwa-192.png"
-            alt="指板光 FretGlow"
-            className="w-16 h-16 mx-auto rounded-[18px] shadow-md border border-[var(--border-subtle)]"
-          />
-          <div>
-            <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
-              指板光 · FretGlow
-            </h1>
-            <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-              佳茵乐器 · 吉他学琴 + 孩子伴学（AI 白板 / 词海擂台）一站式平台
-            </p>
+    <>
+      {authInitialized && pathname !== '/auth' && (
+        <div
+          className="sticky top-0 z-40 bg-gradient-to-r from-[#FFF7ED] via-[#FEF3C7] to-[#ECFDF5] dark:from-[#2A1F0E] dark:via-[#231B0E] dark:to-[#0F261D] border-b border-amber-500/25 px-3 py-2"
+          style={{ paddingTop: 'max(8px, env(safe-area-inset-top, 8px))' }}
+        >
+          <div className="max-w-3xl mx-auto flex items-center justify-between gap-2 text-[12px]">
+            <div className="min-w-0 flex items-center gap-1.5 text-[var(--text-primary)] font-medium truncate">
+              <Sparkles className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
+              <span className="truncate">
+                {trialSongId
+                  ? '访客体验中（1 首免费试弹已开启 · 调音与黑板样板免费看）'
+                  : '免登录先体验：支持免费试弹 1 首 + 调音 + 免费看 7 节黑板讲题'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setNotice(null);
+                setModalReason('10 秒免费 QQ 邮箱注册，永久解锁全部 108 首曲库、AI 拍照讲题与 0 抽成推荐返佣！');
+              }}
+              className="shrink-0 px-2.5 py-1 rounded-full bg-[#D97706] text-white text-[11.5px] font-bold active:scale-95 transition"
+            >
+              免费注册解锁
+            </button>
           </div>
         </div>
+      )}
 
-        {/* Unified Email Auth Card */}
-        <section className="ios-group p-4 sm:p-5 space-y-4">
-          <div className="rounded-[12px] bg-[var(--accent-soft)]/70 px-3.5 py-2.5 flex items-start gap-2 text-[12px] text-[var(--text-secondary)] leading-relaxed">
-            <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-            <span>
-              <strong>请先验证邮箱登录</strong>（推荐 QQ 邮箱，微信秒收 6 位码）。一次登录，<strong>全站曲谱工具、课程福利与家长伴学自动互通</strong>。
-            </span>
-          </div>
+      {children}
+
+      {showAuthModal && (
+        <div
+          className="fixed inset-0 z-[90] bg-black/55 backdrop-blur-sm overflow-y-auto flex items-center justify-center px-4 py-6"
+          style={{
+            paddingTop: 'max(24px, env(safe-area-inset-top, 24px))',
+            paddingBottom: 'max(24px, env(safe-area-inset-bottom, 24px))',
+          }}
+        >
+          <div className="w-full max-w-md mx-auto space-y-4 bg-[var(--bg-canvas)] text-[var(--text-primary)] rounded-[24px] p-4 sm:p-5 shadow-2xl border border-[var(--border-subtle)] relative">
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              aria-label="关闭登录弹窗"
+              className="absolute right-3.5 top-3.5 w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center active:scale-95"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Brand Header */}
+            <div className="text-center space-y-1.5 pt-1">
+              <img
+                src="/pwa-192.png"
+                alt="指板光 FretGlow"
+                className="w-12 h-12 mx-auto rounded-[14px] shadow-sm border border-[var(--border-subtle)]"
+              />
+              <div>
+                <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
+                  免费注册解锁全部功能
+                </h2>
+                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                  佳茵乐器 · 10 秒 QQ 邮箱验证，互通《指板光》与《词海擂台》
+                </p>
+              </div>
+            </div>
+
+            {/* Unified Email Auth Card */}
+            <section className="ios-group p-3.5 sm:p-4 space-y-3.5">
+              <div className="rounded-[12px] bg-[var(--accent-soft)]/70 px-3 py-2 flex items-start gap-2 text-[12px] text-[var(--text-secondary)] leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                <span>
+                  <strong>{activeReason}</strong>
+                </span>
+              </div>
 
           <IosSegmentedControl
             value={tab}
@@ -443,13 +533,29 @@ export const MandatoryAuthGate: React.FC<{ children: React.ReactNode }> = ({ chi
           )}
         </section>
 
-        {/* Exempt Public App Download Link (Teacher Console is strictly standalone & hidden from student gate) */}
-        <div className="flex items-center justify-center text-[13px] font-medium text-[var(--text-muted)]">
-          <Link to="/download" className="h-10 px-4 inline-flex items-center gap-1.5 text-[#007AFF] active:opacity-60">
-            <Download className="w-4 h-4" /> 下载手机 App 客户端
-          </Link>
+            {/* Dismiss / Return or Download Link */}
+            <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--text-muted)] px-1">
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                className="h-9 px-3 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] active:opacity-60"
+              >
+                {routeBlockedReason ? '← 返回曲库首页' : '暂不注册，先逛逛'}
+              </button>
+              <Link
+                to="/download"
+                onClick={() => {
+                  setModalReason(null);
+                  setRouteBlockedReason(null);
+                }}
+                className="h-9 px-3 inline-flex items-center gap-1 text-[#007AFF] active:opacity-60"
+              >
+                <Download className="w-3.5 h-3.5" /> 下载手机客户端
+              </Link>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 };

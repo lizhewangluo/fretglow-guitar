@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Send, Sparkles, User, Bot } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { requestGuestAuth } from '../services/guestTrial';
 import { getApiBase } from '../services/apiBase';
 import { IosSheetGrabber, IosSquircleIcon } from './IosPrimitives';
 import { Link } from 'react-router-dom';
@@ -154,6 +155,10 @@ export const AICoachDrawer: React.FC = () => {
         ];
 
   const sendMessage = async (textToSend?: string) => {
+    if (!user.loggedIn) {
+      requestGuestAuth('10 秒免费 QQ 邮箱注册后，即可随时向 AI 吉他教练提问并云端保存练琴记录。');
+      return;
+    }
     const clean = (textToSend ?? input).trim();
     if (!clean || thinking) return;
     setInput('');

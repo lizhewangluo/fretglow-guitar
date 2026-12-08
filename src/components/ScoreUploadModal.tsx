@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Camera, FileAudio } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { requestGuestAuth } from '../services/guestTrial';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
 import { compressPhotoForOcr, getApiBase } from '../services/apiBase';
 import { IosSegmentedControl, IosSheetGrabber } from './IosPrimitives';
@@ -15,7 +16,7 @@ function extractChordsFromText(text: string): string[] {
 
 export const ScoreUploadModal: React.FC = () => {
   const navigate = useNavigate();
-  const { t, uploadOpen, setUploadOpen, addCustomSong } = useApp();
+  const { t, user, uploadOpen, setUploadOpen, addCustomSong } = useApp();
 
   const [mode, setMode] = useState<'text' | 'file' | 'photo'>('text');
   const [title, setTitle] = useState('');
@@ -66,6 +67,11 @@ export const ScoreUploadModal: React.FC = () => {
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!user.loggedIn) {
+      requestGuestAuth('10 秒免费 QQ 邮箱注册后，即可使用 AI 拍照识谱并生成发光指板跟弹。');
+      e.target.value = '';
+      return;
+    }
     const url = URL.createObjectURL(file);
     setPhotoPreview(url);
     const inferredTitle = file.name.replace(/\.[^.]+$/, '');
