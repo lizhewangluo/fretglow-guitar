@@ -68,8 +68,8 @@ def avatar_01_gold() -> str:
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-top: -26px;
+  gap: 8px;
+  margin-top: -64px;
 }}
 .top-badge {{
   display: inline-flex;
@@ -119,18 +119,22 @@ def avatar_01_gold() -> str:
 <body>
 <div class="canvas">
   <svg class="vinyl-rings" viewBox="0 0 1080 1080" width="1080" height="1080">
-    <circle cx="540" cy="540" r="460" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/>
-    <circle cx="540" cy="540" r="410" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="2"/>
-    <circle cx="540" cy="540" r="360" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="2"/>
-    <!-- Subtle 6 bronze guitar strings behind typography -->
-    <line x1="120" y1="790" x2="960" y2="790" stroke="#FDE68A" stroke-width="2.5" opacity="0.28"/>
-    <line x1="120" y1="816" x2="960" y2="816" stroke="#FBBF24" stroke-width="3" opacity="0.28"/>
-    <line x1="120" y1="842" x2="960" y2="842" stroke="#F59E0B" stroke-width="3.6" opacity="0.28"/>
-    <line x1="120" y1="868" x2="960" y2="868" stroke="#D97706" stroke-width="4.2" opacity="0.26"/>
-    <!-- Glowing fret dots -->
-    <circle cx="380" cy="816" r="14" fill="#F59E0B" opacity="0.72"/>
-    <circle cx="540" cy="842" r="16" fill="#10B981" opacity="0.82"/>
-    <circle cx="700" cy="790" r="14" fill="#F59E0B" opacity="0.72"/>
+    <defs>
+      <clipPath id="innerGoldClip"><circle cx="540" cy="540" r="476"/></clipPath>
+    </defs>
+    <circle cx="540" cy="540" r="452" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="2"/>
+    <circle cx="540" cy="540" r="404" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="2"/>
+    <circle cx="540" cy="540" r="356" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="2"/>
+    <!-- Cleanly clipped bottom fretboard strings & glowing chord dots well below text pill -->
+    <g clip-path="url(#innerGoldClip)">
+      <line x1="210" y1="862" x2="870" y2="862" stroke="#FDE68A" stroke-width="2.5" opacity="0.42"/>
+      <line x1="210" y1="888" x2="870" y2="888" stroke="#FBBF24" stroke-width="3" opacity="0.42"/>
+      <line x1="210" y1="914" x2="870" y2="914" stroke="#F59E0B" stroke-width="3.6" opacity="0.42"/>
+      <line x1="210" y1="940" x2="870" y2="940" stroke="#D97706" stroke-width="4.2" opacity="0.38"/>
+      <circle cx="420" cy="888" r="14" fill="#F59E0B" stroke="#FFFBEB" stroke-width="2.5"/>
+      <circle cx="540" cy="914" r="16" fill="#10B981" stroke="#ECFDF5" stroke-width="2.5"/>
+      <circle cx="660" cy="862" r="14" fill="#F59E0B" stroke="#FFFBEB" stroke-width="2.5"/>
+    </g>
   </svg>
   <div class="safe-ring"></div>
   <div class="content">
