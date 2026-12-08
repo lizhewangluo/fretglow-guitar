@@ -1026,6 +1026,63 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* Slide 7 Monetization Flywheel Scale Bar */
+  .scale-bar {
+    margin-top: 18px;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(15, 23, 42, 0.88));
+    border: 1px solid rgba(251, 191, 36, 0.42);
+    border-radius: 22px;
+    padding: 18px 22px;
+  }
+  .scale-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .scale-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .scale-btn {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--soft);
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .scale-btn.active {
+    background: linear-gradient(135deg, #F59E0B, #EA580C);
+    border-color: transparent;
+    color: #0B0E17;
+  }
+  .scale-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .sm-box {
+    background: rgba(7, 10, 19, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 12px 14px;
+  }
+  .sm-box.total {
+    background: rgba(16, 185, 129, 0.14);
+    border-color: rgba(52, 211, 153, 0.48);
+  }
+  .sm-box small { display: block; font-size: 12px; color: var(--muted); }
+  .sm-box strong { display: block; font-size: 22px; font-weight: 900; color: #FDE68A; margin-top: 3px; }
+  .sm-box.total strong { color: #6EE7B7; }
+  .sm-box span { display: block; font-size: 11.5px; color: var(--soft); margin-top: 2px; }
+
   /* Responsive */
   @media (max-width: 1080px) {
     .tb-chapters { display: none; }
@@ -1038,7 +1095,7 @@
     .topbar { padding: 0 14px; }
     .tb-title span { display: none; }
     body.mode-deck .slide { padding: 18px 16px; }
-    .grid-2, .grid-3, .grid-4, .kpi-grid, .sop-row, .compliance-bar, .course-mini, .roi-results {
+    .grid-2, .grid-3, .grid-4, .kpi-grid, .sop-row, .compliance-bar, .course-mini, .roi-results, .scale-metrics {
       grid-template-columns: 1fr;
     }
     .closing-bar { flex-direction: column; align-items: flex-start; }
@@ -1089,8 +1146,8 @@
           </div>
           <div class="hero-cta-row">
             <button class="cta-primary" onclick="goSlide(3)">✨ 现场演示机构一键换装 →</button>
-            <button class="cta-ghost" onclick="goSlide(5)">💰 现场算一笔省钱回本账</button>
-            <button class="cta-ghost" onclick="goSlide(7)">🖼️ 查看 5 张高清宣传海报</button>
+            <button class="cta-ghost" onclick="goSlide(6)">🚀 县城破局：4 层变现模型</button>
+            <button class="cta-ghost" onclick="goSlide(8)">🖼️ 查看 5 张高清宣传海报</button>
           </div>
         </div>
         <div class="hero-visual">
@@ -1476,8 +1533,104 @@
     </div>
   </section>
 
-  <!-- SLIDE 7: ARCHITECTURE & 3-DAY SOP -->
-  <section class="slide" data-title="07 交付架构" data-notes="给懂技术的合作伙伴或大机构负责人吃定心丸：阶段一采用独立数据库+独立域名+独立30年签名包，数据完全物理隔离；3天标准化交付；并主动讲清3条合规护栏，显得极其专业靠谱。">
+  <!-- SLIDE 7: 4-LAYER MONETIZATION FLYWHEEL (BREAKING COUNTY CEILING) -->
+  <section class="slide" data-title="07 变现飞轮" data-notes="★ 专门回应最核心质疑『一个县城培训机构只有那么几个，怎么变现？』|直接说透：1) 在临城不卖给竞争同行，用来垄断本地卖琴+学费；2) 只拉本地非竞争品类（书法/美术/舞蹈/托管）卖 99 元联名学习卡互相导流；3) 真正赚大钱是面向全国 2,800 个县城做『一县一店』独家白标输出 + 全国线上精调单板琴与年卡！|点一下下面三个阶段按钮，给对方看保守到全国放量的真实测算。">
+    <div class="slide-inner">
+      <span class="eyebrow emerald">破局核心疑问 · 一个县城只有几家机构，怎么把盘子做大？</span>
+      <h2 class="slide-h2">绝不困死在单个县城：<span class="gold-text">四层立体变现飞轮</span></h2>
+      <p class="slide-lead">本地做“独家垄断 + 异业联盟”稳拿现金流，外地靠互联网面向<strong>全国 2,800+ 县城</strong>做“一县一店”零竞争复制，彻底打破地域天花板。</p>
+
+      <div class="grid-4">
+        <div class="card card-gold matrix-card">
+          <div>
+            <span class="m-tag" style="background:rgba(245,158,11,0.24);color:#FDE68A;">第 1 层 · 本地垄断基本盘</span>
+            <h3 style="font-size:18px;font-weight:900;margin:10px 0 8px;">文化课蓄鱼塘 · 卖琴赚大头</h3>
+            <ul class="m-list">
+              <li>✅ 绝不卖给临城竞争琴行，独享护城河</li>
+              <li>✅ 词海背单词+AI讲题圈全县上万家长</li>
+              <li>✅ 后端 0 成本转化 ¥999 精调琴与大课</li>
+            </ul>
+          </div>
+          <div class="m-foot">最快见钱：单店续费与卖琴量翻倍</div>
+        </div>
+
+        <div class="card card-emerald matrix-card">
+          <div>
+            <span class="m-tag" style="background:rgba(16,185,129,0.22);color:#6EE7B7;">第 2 层 · 本地异业联盟</span>
+            <h3 style="font-size:18px;font-weight:900;margin:10px 0 8px;">盘活非竞争机构 · 卖联名卡</h3>
+            <ul class="m-list">
+              <li>✅ 联手书法/美术/舞蹈/篮球/托管各 1 家</li>
+              <li>✅ 推 ¥99/年「县城学习通」送 6 家体验课</li>
+              <li>✅ 收独家品类坑位费或 15% 联合招生分佣</li>
+            </ul>
+          </div>
+          <div class="m-foot">零房租做成「县城教培美团」</div>
+        </div>
+
+        <div class="card card-indigo matrix-card">
+          <div>
+            <span class="m-tag" style="background:rgba(99,102,241,0.26);color:#C7D2FE;">第 3 层 · 全国 B 端扩张</span>
+            <h3 style="font-size:18px;font-weight:900;margin:10px 0 8px;">全国 2,800 县「一县一店」</h3>
+            <ul class="m-list">
+              <li>✅ 短视频/演示页获客外地琴行与托管班</li>
+              <li>✅ 承诺每个县只签 1 家独家，零本地竞争</li>
+              <li>✅ 3 天换牌交付，云边际毛利超 90%</li>
+            </ul>
+          </div>
+          <div class="m-foot">100 县各签 1 家 = 35~50 万/年</div>
+        </div>
+
+        <div class="card matrix-card">
+          <div>
+            <span class="m-tag" style="background:rgba(244,63,94,0.22);color:#FDA4AF;">第 4 层 · 全国 C 端电商</span>
+            <h3 style="font-size:18px;font-weight:900;margin:10px 0 8px;">精调单板琴 + ¥99 年卡</h3>
+            <ul class="m-list">
+              <li>✅ 解决新手网购怕买到“烧火棍”痛点</li>
+              <li>✅ 老师亲调低弦距包邮 + 赠 1 年 VIP</li>
+              <li>✅ 全国琴友推荐买 1 把立返 ¥80 自动裂变</li>
+            </ul>
+          </div>
+          <div class="m-foot">不受县城人口限制，长期滚雪球</div>
+        </div>
+      </div>
+
+      <div class="scale-bar">
+        <div class="scale-top">
+          <strong style="font-size:15px;color:#FEF3C7;">📈 点击切换三年务实扩张阶段（不含线下常规学费）：</strong>
+          <div class="scale-tabs" id="scaleTabs">
+            <button class="scale-btn active" data-stage="y1">🌱 第 1 年 · 启动验证期</button>
+            <button class="scale-btn" data-stage="y2">🚀 第 2 年 · 省域复制期</button>
+            <button class="scale-btn" data-stage="y3">👑 第 3 年 · 全国百县期</button>
+          </div>
+        </div>
+        <div class="scale-metrics">
+          <div class="sm-box">
+            <small>本地异业联名卡 + 坑位</small>
+            <strong id="scLocal">¥6.5 万</strong>
+            <span id="scLocalDesc">500 张 ¥99 联名卡 + 6 家品类坑位</span>
+          </div>
+          <div class="sm-box">
+            <small>外地「一县一店」B 端定制</small>
+            <strong id="scB2b">¥7.9 万</strong>
+            <span id="scB2bDesc">全国转化 20 家外地机构（均价 ¥3,980）</span>
+          </div>
+          <div class="sm-box">
+            <small>全国线上精调琴 + ¥99 VIP</small>
+            <strong id="scC2c">¥6.0 万</strong>
+            <span id="scC2cDesc">年售 100 把精调琴 + 300 份线上年卡</span>
+          </div>
+          <div class="sm-box total">
+            <small>新增增量毛利预估 / 年</small>
+            <strong id="scTotal">≈ ¥20.4 万/年</strong>
+            <span id="scTotalDesc">云端边际成本极低，叠加本店翻倍增长</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: ARCHITECTURE & 3-DAY SOP -->
+  <section class="slide" data-title="08 交付架构" data-notes="给懂技术的合作伙伴或大机构负责人吃定心丸：阶段一采用独立数据库+独立域名+独立30年签名包，数据完全物理隔离；3天标准化交付；并主动讲清3条合规护栏，显得极其专业靠谱。">
     <div class="slide-inner">
       <span class="eyebrow indigo">两阶段规模化架构 · 3 天极速交付 · 合规安全</span>
       <h2 class="slide-h2">怎么把单个样板 <span class="gold-text">低成本批量复制给几十家机构？</span></h2>
@@ -1524,8 +1677,8 @@
     </div>
   </section>
 
-  <!-- SLIDE 8: 5 COMMERCIAL POSTERS & COPY -->
-  <section class="slide" data-title="08 宣传图册" data-notes="展示我们不仅交付软件，还配套交付整套可一键换装的 5 张商用宣传海报和现成朋友圈/家长群/招商群文案！点击任意海报可以全屏放大展示给听众看细节。">
+  <!-- SLIDE 9: 5 COMMERCIAL POSTERS & COPY -->
+  <section class="slide" data-title="09 宣传图册" data-notes="展示我们不仅交付软件，还配套交付整套可一键换装的 5 张商用宣传海报和现成朋友圈/家长群/招商群文案！点击任意海报可以全屏放大展示给听众看细节。">
     <div class="slide-inner">
       <span class="eyebrow">配套交付赠品 · 10 秒换装一键出图</span>
       <h2 class="slide-h2">5 张全场景高清宣传图册 <span class="gold-text">（点击图片全屏放大 · 一键复制文案）</span></h2>
@@ -1534,8 +1687,8 @@
     </div>
   </section>
 
-  <!-- SLIDE 9: PRICING & CLOSING -->
-  <section class="slide" data-title="09 合作报价" data-notes="最后一页收口促单：清晰对比三档合作方式，主力推荐中间的「独立品牌全端版」，并把画面定格在这页让台下老板直接举起手机扫码体验实盘版和加您微信！">
+  <!-- SLIDE 10: PRICING & CLOSING -->
+  <section class="slide" data-title="10 合作报价" data-notes="最后一页收口促单：清晰对比三档合作方式，主力推荐中间的「独立品牌全端版」，并把画面定格在这页让台下老板直接举起手机扫码体验实盘版和加您微信！">
     <div class="slide-inner">
       <span class="eyebrow">开放全国教培机构合作 · 实盘验证即刻上手</span>
       <h2 class="slide-h2">3 档灵活合作方案 <span class="gold-text">（欢迎现场扫码体验与洽谈）</span></h2>
@@ -1627,7 +1780,7 @@
   </div>
   <div class="nav-controls">
     <button class="btn-chip" id="btnPrev">← 上一页</button>
-    <div class="page-num" id="pageNum">01 / 09</div>
+    <div class="page-num" id="pageNum">01 / 10</div>
     <button class="btn-chip btn-gold" id="btnNext">下一页 →</button>
   </div>
 </footer>
@@ -1986,6 +2139,43 @@
     document.body.removeChild(ta);
     cb();
   }
+
+  // Slide 7 Growth Stage Switcher
+  const STAGES = {
+    y1: {
+      local: '¥6.5 万', localDesc: '500 张 ¥99 联名卡 + 6 家品类坑位',
+      b2b: '¥7.9 万', b2bDesc: '全国转化 20 家外地机构（均价 ¥3,980）',
+      c2c: '¥6.0 万', c2cDesc: '年售 100 把精调琴 + 300 份线上年卡',
+      total: '≈ ¥20.4 万/年', totalDesc: '云端边际成本极低，叠加本店翻倍增长'
+    },
+    y2: {
+      local: '¥12.0 万', localDesc: '1,000 张联名卡 + 8 家联盟长期招生分佣',
+      b2b: '¥23.8 万', b2bDesc: '跨省签约 60 家县城独家机构 + 老客续费',
+      c2c: '¥15.5 万', c2cDesc: '年售 260 把精调琴 + 800 份线上年卡',
+      total: '≈ ¥51.3 万/年', totalDesc: '进入多租户 SaaS 阶段，边际利润进一步放大'
+    },
+    y3: {
+      local: '¥15.0 万', localDesc: '临城家长全周期复购与本地异业生态',
+      b2b: '¥58.0 万', b2bDesc: '全国 150 县「一县一店」年费 + 连锁买断',
+      c2c: '¥32.0 万', c2cDesc: '全国琴友口碑裂变卖琴 + 2,000 份年卡',
+      total: '≈ ¥105 万+/年', totalDesc: '全国 2,800 县中仅覆盖 5% 即破百万规模'
+    }
+  };
+  document.querySelectorAll('#scaleTabs .scale-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#scaleTabs .scale-btn').forEach((x) => x.classList.remove('active'));
+      btn.classList.add('active');
+      const d = STAGES[btn.dataset.stage];
+      document.getElementById('scLocal').textContent = d.local;
+      document.getElementById('scLocalDesc').textContent = d.localDesc;
+      document.getElementById('scB2b').textContent = d.b2b;
+      document.getElementById('scB2bDesc').textContent = d.b2bDesc;
+      document.getElementById('scC2c').textContent = d.c2c;
+      document.getElementById('scC2cDesc').textContent = d.c2cDesc;
+      document.getElementById('scTotal').textContent = d.total;
+      document.getElementById('scTotalDesc').textContent = d.totalDesc;
+    };
+  });
 
   // Deep link #slide-N
   const m = location.hash.match(/^#slide-(\d+)$/);
