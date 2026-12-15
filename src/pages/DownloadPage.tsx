@@ -27,7 +27,7 @@ interface DownloadManifest {
 
 const DEFAULT_MANIFEST: DownloadManifest = {
   version: 'v2.5',
-  updatedAt: '2026-12-15 22:11',
+  updatedAt: '2026-12-15 22:50',
   apk: {
     path: '/downloads/FretGlow-Android.apk',
     fileName: '指板光_FretGlow_v2.5.apk',
@@ -35,8 +35,8 @@ const DEFAULT_MANIFEST: DownloadManifest = {
   },
   ipa: {
     path: '/downloads/FretGlow-iOS.ipa',
-    fileName: '指板光_FretGlow_v2.5_iOS.ipa',
-    sizeBytes: 2863259,
+    fileName: '指板光_FretGlow_v2.5.1_iOS.ipa',
+    sizeBytes: 2870751,
   },
 };
 

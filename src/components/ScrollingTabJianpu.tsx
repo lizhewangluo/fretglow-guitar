@@ -102,10 +102,13 @@ interface ScrollingTabJianpuProps {
   onSelectEvent: (idx: number) => void;
 }
 
-const LEFT_PAD = 42;
+const LEFT_PAD = 46;
 const RIGHT_PAD = 64;
 const PX_PER_BEAT = 64;
+const NOTE_OFFSET_X = 18; // shared horizontal center axis inside each column for Jianpu + 唱名 + TAB + Playhead
+const TAB_TOP = 88;
 const STRING_Y = [10, 26, 42, 58, 74, 90]; // 1e (top) -> 6E (bottom)
+const STAFF_HEIGHT = 194;
 
 export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   events,
@@ -140,7 +143,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
         ev,
         startBeat,
         x,
-        centerX: x + Math.min(20, w * 0.35),
+        centerX: x + NOTE_OFFSET_X,
         w,
         solfege: getLeadSolfege(ev),
       };
@@ -194,7 +197,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
     const tick = (now: number) => {
       const elapsedBeats = (now - startPerf) * beatsPerMs;
       const curBeat = (originBeat + elapsedBeats) % layout.totalBeats;
-      const curX = LEFT_PAD + curBeat * PX_PER_BEAT + 10;
+      const curX = LEFT_PAD + curBeat * PX_PER_BEAT + NOTE_OFFSET_X;
       lineEl.style.transform = `translate3d(${curX}px, 0, 0)`;
 
       if (scroller) {
@@ -277,30 +280,43 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
         >
           <div
             className="relative"
-            style={{ width: `${layout.totalWidth}px`, height: '188px' }}
+            style={{ width: `${layout.totalWidth}px`, height: `${STAFF_HEIGHT}px` }}
           >
-            {/* Sticky Left Clef Labels: 简谱 / 唱名 / T A B (1–6弦) */}
-            <div className="sticky left-0 top-0 bottom-0 w-[34px] z-20 bg-[var(--bg-card)]/95 border-r border-[var(--border-subtle)] flex flex-col justify-between py-2 text-center pointer-events-none">
-              <div className="space-y-1.5 pt-0.5">
-                <div className="text-[9.5px] font-extrabold text-[var(--accent)] leading-none">简谱</div>
-                <div className="text-[9.5px] font-bold text-[var(--text-muted)] leading-none pt-2">唱名</div>
-              </div>
-              <div className="flex flex-col justify-between h-[96px] pb-0.5">
-                {['1弦', '2弦', '3弦', '4弦', '5弦', '6弦'].map((lbl) => (
-                  <span key={lbl} className="text-[9px] font-bold text-[var(--text-muted)] leading-none">
-                    {lbl}
-                  </span>
-                ))}
-              </div>
+            {/* Sticky Left Clef Labels — Pixel-Locked to Exact SVG Row Coordinates */}
+            <div
+              className="sticky left-0 top-0 w-[38px] z-20 bg-[var(--bg-card)]/95 border-r border-[var(--border-subtle)] pointer-events-none"
+              style={{ height: `${STAFF_HEIGHT}px` }}
+            >
+              <span
+                className="absolute inset-x-0 text-center text-[10px] font-extrabold text-[var(--accent)] leading-none"
+                style={{ top: '18px' }}
+              >
+                简谱
+              </span>
+              <span
+                className="absolute inset-x-0 text-center text-[10px] font-bold text-[var(--text-muted)] leading-none"
+                style={{ top: '53px' }}
+              >
+                唱名
+              </span>
+              {['1弦', '2弦', '3弦', '4弦', '5弦', '6弦'].map((lbl, idx) => (
+                <span
+                  key={lbl}
+                  className="absolute inset-x-0 text-center text-[9.5px] font-bold text-[var(--text-secondary)] leading-none -translate-y-1/2"
+                  style={{ top: `${TAB_TOP + STRING_Y[idx]}px` }}
+                >
+                  {lbl}
+                </span>
+              ))}
             </div>
 
             {/* Smooth 60fps Vertical Glowing Red Playhead Line ("跟着线走") */}
             <div
               ref={playheadRef}
               className="absolute top-0 bottom-0 left-0 z-10 pointer-events-none will-change-transform"
-              style={{ transform: `translate3d(${LEFT_PAD + 10}px, 0, 0)` }}
+              style={{ transform: `translate3d(${LEFT_PAD + NOTE_OFFSET_X}px, 0, 0)` }}
             >
-              <div className="w-[2.5px] h-full bg-[#FA2D48] shadow-[0_0_10px_rgba(250,45,72,0.85)] relative">
+              <div className="w-[2.5px] -ml-[1.25px] h-full bg-[#FA2D48] shadow-[0_0_10px_rgba(250,45,72,0.85)] relative">
                 <span className="absolute -top-0.5 -left-[4.5px] w-[11px] h-[11px] rounded-full bg-[#FA2D48] border-2 border-white dark:border-slate-900 shadow-sm" />
               </div>
             </div>
@@ -309,14 +325,14 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
             <svg
               className="absolute inset-0 pointer-events-none"
               width={layout.totalWidth}
-              height={188}
+              height={STAFF_HEIGHT}
             >
               {/* Soft divider between Jianpu header and 6-line TAB */}
               <line
-                x1={34}
-                y1={76}
+                x1={38}
+                y1={79}
                 x2={layout.totalWidth}
-                y2={76}
+                y2={79}
                 stroke="var(--ios-separator)"
                 strokeDasharray="3 3"
               />
@@ -325,10 +341,10 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
               {STRING_Y.map((y, idx) => (
                 <line
                   key={`line-${idx}`}
-                  x1={34}
-                  y1={84 + y}
+                  x1={38}
+                  y1={TAB_TOP + y}
                   x2={layout.totalWidth - 16}
-                  y2={84 + y}
+                  y2={TAB_TOP + y}
                   stroke="var(--text-muted)"
                   strokeOpacity={0.34 + idx * 0.06}
                   strokeWidth={1 + idx * 0.16}
@@ -342,7 +358,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     x1={bl.x}
                     y1={12}
                     x2={bl.x}
-                    y2={176}
+                    y2={TAB_TOP + STRING_Y[5] + 4}
                     stroke="var(--text-muted)"
                     strokeOpacity={0.35}
                     strokeWidth={1.2}
@@ -383,13 +399,16 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     isCur ? 'bg-[#FA2D48]/[0.08]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]'
                   }`}
                 >
-                  {/* Row 1: Authentic Jianpu Numeral (with upper/lower octave dot, underline & sustain dash) */}
-                  <div className="absolute top-[14px] left-0 pl-1.5 flex items-center gap-0.5">
+                  {/* Row 1: Authentic Jianpu Numeral (centered on shared NOTE_OFFSET_X axis) */}
+                  <div
+                    className="absolute top-[14px] flex items-center gap-0.5 -translate-x-1/2"
+                    style={{ left: `${NOTE_OFFSET_X}px` }}
+                  >
                     <div className="relative flex flex-col items-center leading-none">
                       {/* Upper octave dot for high register */}
                       {sol && sol.octaveShift >= 1 && (
                         <span
-                          className={`text-[10px] font-black leading-none -mb-1 ${
+                          className={`absolute -top-[8px] text-[10px] font-black leading-none ${
                             isCur ? 'text-[#FA2D48]' : 'text-[var(--text-primary)]'
                           }`}
                         >
@@ -416,7 +435,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                       {/* Lower octave dot for low register */}
                       {sol && sol.octaveShift === -1 && (
                         <span
-                          className={`text-[10px] font-black leading-none -mt-1.5 ${
+                          className={`text-[10px] font-black leading-none -mt-1 ${
                             isCur ? 'text-[#FA2D48]' : 'text-[var(--text-primary)]'
                           }`}
                         >
@@ -458,10 +477,13 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     )}
                   </div>
 
-                  {/* Row 2: Solfège Pronunciation (哆 / 来 / 咪 / 发 / 唆 / 拉 / 西) */}
-                  <div className="absolute top-[47px] left-0 pl-1 flex items-center gap-0.5">
+                  {/* Row 2: Solfège Pronunciation (centered on shared NOTE_OFFSET_X axis) */}
+                  <div
+                    className="absolute top-[48px] flex items-center gap-0.5 -translate-x-1/2 whitespace-nowrap"
+                    style={{ left: `${NOTE_OFFSET_X}px` }}
+                  >
                     <span
-                      className={`text-[11px] font-extrabold px-1 py-0.5 rounded leading-none transition-all ${
+                      className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded leading-none transition-all ${
                         isCur
                           ? 'bg-[#FA2D48] text-white shadow-xs'
                           : col.ev.rest
@@ -478,11 +500,11 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     )}
                   </div>
 
-                  {/* Row 3: Fret Numbers Directly on the 6 Guitar String Lines */}
+                  {/* Row 3: Fret Numbers Directly Centered on Exact 6 Guitar String Lines */}
                   {!col.ev.rest &&
                     col.ev.notes.map((n, ni) => {
                       const lineRow = 5 - n.s; // 5=1e -> row 0 (top), 0=6E -> row 5 (bottom)
-                      const topPx = 84 + (STRING_Y[lineRow] ?? 42) - 9;
+                      const lineY = TAB_TOP + (STRING_Y[lineRow] ?? 42);
                       const dotColor = n.finger
                         ? FINGER_COLORS[n.finger]?.hex || '#FA2D48'
                         : n.f === 0
@@ -493,13 +515,13 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                         <span
                           key={`tn-${ni}`}
                           style={{
-                            top: `${topPx}px`,
-                            left: '5px',
+                            top: `${lineY}px`,
+                            left: `${NOTE_OFFSET_X}px`,
                             backgroundColor: isCur ? '#FA2D48' : dotColor,
                             boxShadow: isCur ? '0 0 10px rgba(250,45,72,0.75)' : undefined,
                           }}
-                          className={`absolute min-w-[19px] h-[18px] px-1 rounded-full text-[10.5px] font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
-                            isCur ? 'scale-115 ring-2 ring-white dark:ring-slate-900 z-10' : 'opacity-90'
+                          className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[20px] h-[19px] px-1 rounded-full text-[10.5px] font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
+                            isCur ? 'scale-115 ring-2 ring-white dark:ring-slate-900 z-10' : 'opacity-95'
                           }`}
                         >
                           {fretText}
