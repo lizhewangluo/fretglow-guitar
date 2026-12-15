@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles, Award, X, ChevronLeft } from 'lucide-react';
+import { Bookmark, Award, X, ChevronLeft } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { ALL_DRILLS, DRILL_CATEGORIES, type DrillItem } from '../data/drills';
 import { DrillWorkspace } from '../components/DrillWorkspaces';
@@ -78,7 +78,7 @@ export const TrainingPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      {/* Native iOS Large Title */}
+      {/* Studio Title Header */}
       <div className="flex items-end justify-between gap-2 pt-0.5">
         <h1 className="ios-large-title">
           {modeTab === 'roadmap' ? t('从零学琴', 'Learn Guitar') : t('专项自由练', 'Free Drills')}
@@ -86,14 +86,14 @@ export const TrainingPage: React.FC = () => {
         <button
           type="button"
           onClick={() => setPosterOpen(true)}
-          className="inline-flex items-center gap-1 text-[14px] font-medium text-[var(--accent)] pb-1 active:opacity-50"
+          className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[var(--accent)] pb-1 active:opacity-55"
         >
           <Award className="w-4 h-4" />
           <span>{t('战报', 'Card')}</span>
         </button>
       </div>
 
-      {/* Primary Beginner-First Mode Switcher */}
+      {/* Mode Switcher (Spring Sliding Segmented Control, Zero Emoji) */}
       <IosSegmentedControl<TrainingTab>
         value={modeTab}
         onChange={(next) => {
@@ -106,14 +106,11 @@ export const TrainingPage: React.FC = () => {
           }
         }}
         options={[
-          { value: 'roadmap', label: t('🗺️ 从零学起（闯关课）', '🗺️ Step-by-Step') },
-          { value: 'drills', label: t('🎯 专项自由练（21项）', '🎯 21 Drills') },
+          { value: 'roadmap', label: t('系统闯关课（42 关）', 'Step-by-Step (42)') },
+          { value: 'drills', label: t('专项自由练（21 项）', 'Free Drills (21)') },
         ]}
       />
 
-      {/* ================================================================= */}
-      {/* TAB 1 (DEFAULT): ZERO-TO-FLUENT GUIDED CURRICULUM                 */}
-      {/* ================================================================= */}
       {modeTab === 'roadmap' && (
         <CurriculumView
           initialLessonId={urlLessonId}
@@ -128,16 +125,13 @@ export const TrainingPage: React.FC = () => {
         />
       )}
 
-      {/* ================================================================= */}
-      {/* TAB 2: ADVANCED 21-DRILL SANDBOX (PRESERVED INTACT)               */}
-      {/* ================================================================= */}
       {modeTab === 'drills' && (
         <div className="space-y-4">
           {returnLessonId && (
             <button
               type="button"
               onClick={handleBackToRoadmap}
-              className="inline-flex items-center gap-1 px-3.5 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-bold active:opacity-75"
+              className="inline-flex items-center gap-1 px-3.5 h-9 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-semibold active:opacity-75"
             >
               <ChevronLeft className="w-4 h-4 -ml-0.5" />
               <span>{t('回到刚才的闯关课', 'Back to Lesson')}</span>
@@ -146,10 +140,10 @@ export const TrainingPage: React.FC = () => {
 
           {/* Active Interactive Drill Card */}
           {activeDrill && (
-            <section className="ios-group p-4 sm:p-5 space-y-4 ring-1 ring-[var(--accent)]/35">
+            <section className="ios-group p-4 sm:p-5 space-y-4 border border-[var(--accent)]/30">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-[12px] font-semibold text-[var(--accent)]">
+                  <div className="text-[12px] font-semibold font-readout text-[var(--accent)]">
                     {lang === 'zh'
                       ? DRILL_CATEGORIES.find((c) => c.id === activeDrill.category)?.nameZh
                       : DRILL_CATEGORIES.find((c) => c.id === activeDrill.category)?.nameEn}
@@ -163,15 +157,15 @@ export const TrainingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={closeDrill}
-                  aria-label="关闭训练"
-                  className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center"
+                  aria-label={t('关闭训练', 'Close drill')}
+                  className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center hover:text-[var(--text-primary)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="px-3.5 py-2.5 rounded-[11px] bg-[var(--bg-soft)] text-[13px] text-[var(--text-secondary)] flex items-start gap-2">
-                <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#FF9500]" />
+                <Bookmark className="w-4 h-4 shrink-0 mt-0.5 text-[var(--color-warn)]" />
                 <span>{lang === 'zh' ? activeDrill.aiTipZh : activeDrill.aiTipEn}</span>
               </div>
 
@@ -179,16 +173,16 @@ export const TrainingPage: React.FC = () => {
             </section>
           )}
 
-          {/* Apple Fitness-Style 4-Ring Summary Card */}
+          {/* 4-Ring Activity Summary */}
           <section className="ios-group p-4 space-y-4">
             <div className="flex items-baseline justify-between">
               <div>
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   {t('本周专项训练活跃度', 'WEEKLY DRILL ACTIVITY')}
                 </div>
-                <div className="text-[22px] font-bold tracking-tight text-[var(--text-primary)] mt-0.5">
+                <div className="text-[21px] font-bold tracking-tight text-[var(--text-primary)] mt-0.5 font-readout">
                   {t(`${stats.sessionsThisWeek} 次练习`, `${stats.sessionsThisWeek} Sessions`)}
-                  <span className="ml-2 text-[14px] font-medium text-[var(--text-muted)] tabular-nums">
+                  <span className="ml-2 text-[13.5px] font-medium text-[var(--text-muted)]">
                     {totalMins.toFixed(0)} min
                   </span>
                 </div>
@@ -197,7 +191,7 @@ export const TrainingPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setOpenCat('all')}
-                  className="text-[13px] font-medium text-[var(--accent)]"
+                  className="text-[12.5px] font-semibold text-[var(--accent)]"
                 >
                   {t('全部显示', 'Show All')}
                 </button>
@@ -216,9 +210,10 @@ export const TrainingPage: React.FC = () => {
                   <button
                     key={cat.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setOpenCat((prev) => (prev === cat.id ? 'all' : cat.id))}
                     className={`flex flex-col items-center py-2.5 px-1 rounded-[12px] transition-colors ${
-                      selected ? 'bg-[var(--accent-soft)]' : 'bg-[var(--bg-soft)]/70'
+                      selected ? 'bg-[var(--accent-soft)]' : 'bg-[var(--bg-soft)]/70 hover:bg-[var(--bg-soft)]'
                     }`}
                   >
                     <div className="relative w-[52px] h-[52px] flex items-center justify-center">
@@ -228,7 +223,7 @@ export const TrainingPage: React.FC = () => {
                           cy="28"
                           r={r}
                           fill="none"
-                          strokeWidth="5.5"
+                          strokeWidth="5"
                           stroke="var(--ios-fill)"
                         />
                         <circle
@@ -237,13 +232,13 @@ export const TrainingPage: React.FC = () => {
                           r={r}
                           fill="none"
                           stroke={cat.color}
-                          strokeWidth="5.5"
+                          strokeWidth="5"
                           strokeLinecap="round"
                           strokeDasharray={circ}
                           strokeDashoffset={dash}
                         />
                       </svg>
-                      <span className="absolute text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
+                      <span className="absolute text-[11px] font-semibold font-readout text-[var(--text-primary)]">
                         {Math.round(mins)}m
                       </span>
                     </div>
@@ -256,7 +251,7 @@ export const TrainingPage: React.FC = () => {
             </div>
           </section>
 
-          {/* 4 Native iOS Inset Grouped Drill Lists */}
+          {/* Grouped Drill Lists */}
           {DRILL_CATEGORIES.filter((c) => openCat === 'all' || openCat === c.id).map((cat) => {
             const items = ALL_DRILLS.filter((d) => d.category === cat.id);
             return (
@@ -266,7 +261,7 @@ export const TrainingPage: React.FC = () => {
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
                     {lang === 'zh' ? cat.nameZh : cat.nameEn}
                   </span>
-                  <span>
+                  <span className="font-readout">
                     {items.length} {t('项', 'drills')}
                   </span>
                 </div>
@@ -284,7 +279,7 @@ export const TrainingPage: React.FC = () => {
                               {t('进行中', 'Active')}
                             </span>
                           ) : (
-                            <span className="text-[12px] text-[#FF9500]">
+                            <span className="text-[12px] text-[var(--color-warn)]">
                               {'★'.repeat(drill.stars)}
                             </span>
                           )

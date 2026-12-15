@@ -196,6 +196,10 @@ class GuitarSynthEngine {
     return this.ctx?.state === 'running';
   }
 
+  public getAudioTime(): number {
+    return this.ensureContext().currentTime;
+  }
+
   public setVoice(v: GuitarVoice): void {
     this.voice = v;
   }

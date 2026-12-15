@@ -72,6 +72,19 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const stepRef = useRef(0);
   const chordIdxRef = useRef(0);
   const activeRunRef = useRef(0);
+  const bpmRef = useRef(bpm);
+  const loopVoiceRef = useRef(loopVoice);
+  const withClickRef = useRef(withClick);
+
+  useEffect(() => {
+    bpmRef.current = bpm;
+  }, [bpm]);
+  useEffect(() => {
+    loopVoiceRef.current = loopVoice;
+  }, [loopVoice]);
+  useEffect(() => {
+    withClickRef.current = withClick;
+  }, [withClick]);
 
   const stopPlayback = () => {
     activeRunRef.current += 1;
@@ -241,12 +254,12 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     }
   };
 
-  // Unified reactive playback scheduler
+  // Unified reactive playback scheduler (live refs prevent mid-drag stutter & phase resets)
   useEffect(() => {
     if (!playing || !currentPreset) return;
     const runId = ++activeRunRef.current;
-    const clampedBpm = Math.max(44, Math.min(144, bpm));
-    const beatMs = (60 / clampedBpm) * 1000;
+
+    const getBeatMs = () => (60 / Math.max(44, Math.min(144, bpmRef.current))) * 1000;
 
     if (ex.kind === 'tab-melody') {
       const preset = currentPreset as TabMelodyPreset;
@@ -259,14 +272,33 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       const scheduleNext = () => {
         if (activeRunRef.current !== runId) return;
         const ev = events[idx];
+        const curBeatMs = getBeatMs();
+        stepRef.current = idx;
         setTabIdx(idx);
         const curBeatInt = Math.floor(beatAcc + 0.001) % beatsPerBar;
         setActiveBeat(curBeatInt);
-        if (withClick && Math.abs(beatAcc - Math.round(beatAcc)) < 0.06) {
-          guitarSynth.playMetronomeClick(curBeatInt === 0 ? 'strong' : 'normal', 'wood', 0.48);
+        if (withClickRef.current) {
+          if (Math.abs(beatAcc - Math.round(beatAcc)) < 0.06) {
+            guitarSynth.playMetronomeClick(curBeatInt === 0 ? 'strong' : 'normal', 'wood', 0.48);
+          }
+          // Keep steady metronome pulse during sustained 2-4 beat notes
+          const startCeil = Math.floor(beatAcc + 0.06) + 1;
+          const endBeat = beatAcc + ev.beats - 0.06;
+          for (let bMark = startCeil; bMark <= endBeat; bMark += 1) {
+            const delaySec = ((bMark - beatAcc) * curBeatMs) / 1000;
+            if (delaySec > 0.03) {
+              const markBeatInt = ((Math.round(bMark) % beatsPerBar) + beatsPerBar) % beatsPerBar;
+              guitarSynth.playMetronomeClick(
+                markBeatInt === 0 ? 'strong' : 'normal',
+                'wood',
+                0.44,
+                delaySec
+              );
+            }
+          }
         }
-        playTabEvent(ev, loopVoice);
-        const durMs = Math.max(95, Math.round(ev.beats * beatMs));
+        playTabEvent(ev, loopVoiceRef.current);
+        const durMs = Math.max(95, Math.round(ev.beats * curBeatMs));
         beatAcc += ev.beats;
         idx = (idx + 1) % events.length;
         timerRef.current = window.setTimeout(scheduleNext, durMs);
@@ -282,69 +314,83 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     if (ex.kind === 'picking-grid') {
       const preset = currentPreset as PickingPreset;
       const stepPerBeat = preset.subdivision === 16 ? 4 : 2;
-      const slotMs = Math.max(85, Math.round(beatMs / stepPerBeat));
 
       const trigger = (s: number, c: number) => {
         setSlotIdx(s);
         setChordIdx(c);
         const beatNum = Math.floor(s / stepPerBeat) % 4;
         setActiveBeat(beatNum);
-        if (withClick && s % stepPerBeat === 0) {
+        if (withClickRef.current && s % stepPerBeat === 0) {
           guitarSynth.playMetronomeClick(s === 0 ? 'strong' : 'normal', 'wood', 0.45);
         }
-        playPickingToken(preset.slots[s], preset.chords[c % preset.chords.length], loopVoice);
+        playPickingToken(preset.slots[s], preset.chords[c % preset.chords.length], loopVoiceRef.current);
       };
 
       stepRef.current = slotIdx % preset.slots.length;
       chordIdxRef.current = chordIdx % preset.chords.length;
-      trigger(stepRef.current, chordIdxRef.current);
-      setPlayEpoch((e) => e + 1);
 
-      timerRef.current = window.setInterval(() => {
+      const loop = () => {
         if (activeRunRef.current !== runId) return;
-        stepRef.current = (stepRef.current + 1) % preset.slots.length;
-        if (stepRef.current === 0) {
-          chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
-        }
         trigger(stepRef.current, chordIdxRef.current);
-      }, slotMs);
+        const slotMs = Math.max(82, Math.round(getBeatMs() / stepPerBeat));
+        timerRef.current = window.setTimeout(() => {
+          if (activeRunRef.current !== runId) return;
+          stepRef.current = (stepRef.current + 1) % preset.slots.length;
+          if (stepRef.current === 0) {
+            chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
+          }
+          loop();
+        }, slotMs);
+      };
 
+      loop();
+      setPlayEpoch((e) => e + 1);
       return () => {
-        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       };
     }
 
     if (ex.kind === 'strum-groove') {
       const preset = currentPreset as StrumPreset;
       const stepPerBeat = preset.subdivision === 16 ? 4 : 2;
-      const slotMs = Math.max(82, Math.round(beatMs / stepPerBeat));
 
       const trigger = (s: number, c: number) => {
         setSlotIdx(s);
         setChordIdx(c);
         const beatNum = Math.floor(s / stepPerBeat) % 4;
         setActiveBeat(beatNum);
-        if (withClick && s % stepPerBeat === 0) {
+        if (withClickRef.current && s % stepPerBeat === 0) {
           guitarSynth.playMetronomeClick(s === 0 ? 'strong' : 'normal', 'wood', 0.46);
         }
-        playStrumToken(preset.slots[s], preset.chords[c % preset.chords.length], preset, loopVoice);
+        playStrumToken(
+          preset.slots[s],
+          preset.chords[c % preset.chords.length],
+          preset,
+          loopVoiceRef.current
+        );
       };
 
       stepRef.current = slotIdx % preset.slots.length;
       chordIdxRef.current = chordIdx % preset.chords.length;
-      trigger(stepRef.current, chordIdxRef.current);
 
-      timerRef.current = window.setInterval(() => {
+      const loop = () => {
         if (activeRunRef.current !== runId) return;
-        stepRef.current = (stepRef.current + 1) % preset.slots.length;
-        if (stepRef.current === 0) {
-          chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
-        }
         trigger(stepRef.current, chordIdxRef.current);
-      }, slotMs);
+        const slotMs = Math.max(80, Math.round(getBeatMs() / stepPerBeat));
+        timerRef.current = window.setTimeout(() => {
+          if (activeRunRef.current !== runId) return;
+          stepRef.current = (stepRef.current + 1) % preset.slots.length;
+          if (stepRef.current === 0) {
+            chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
+          }
+          loop();
+        }, slotMs);
+      };
 
+      loop();
+      setPlayEpoch((e) => e + 1);
       return () => {
-        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       };
     }
 
@@ -354,11 +400,12 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       if (chords.length === 0) return;
 
       const triggerBeat = (totalBeat: number) => {
+        const curBeatMs = getBeatMs();
         const beatInBar = totalBeat % 4;
         const cIdx = Math.floor(totalBeat / 4) % chords.length;
         setActiveBeat(beatInBar);
         setChordIdx(cIdx);
-        if (withClick) {
+        if (withClickRef.current) {
           guitarSynth.playMetronomeClick(beatInBar === 0 ? 'strong' : 'normal', 'wood', 0.52);
         }
         const item = chords[cIdx];
@@ -366,16 +413,16 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         if (beatInBar === 0) {
           if (item.playMode === 'arpeggio') {
             guitarSynth.arpeggioChord(ch.frets, {
-              stepSec: Math.min(0.18, (beatMs / 1000) * 0.36),
+              stepSec: Math.min(0.18, (curBeatMs / 1000) * 0.36),
               volume: 0.64,
-              voice: loopVoice,
+              voice: loopVoiceRef.current,
             });
           } else {
             guitarSynth.strumChord(ch.frets, {
               direction: 'down',
               spreadSec: 0.022,
               volume: 0.66,
-              voice: loopVoice,
+              voice: loopVoiceRef.current,
             });
           }
         } else if (beatInBar === 2 && item.playMode !== 'arpeggio') {
@@ -383,32 +430,36 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
             direction: 'down',
             spreadSec: 0.02,
             volume: 0.44,
-            voice: loopVoice,
+            voice: loopVoiceRef.current,
           });
         } else if (beatInBar === 3 && item.playMode !== 'arpeggio') {
           guitarSynth.strumChord(ch.frets, {
             direction: 'up',
             spreadSec: 0.016,
             volume: 0.35,
-            voice: loopVoice,
+            voice: loopVoiceRef.current,
           });
         }
       };
 
       stepRef.current = chordIdx * 4;
-      triggerBeat(stepRef.current);
 
-      timerRef.current = window.setInterval(() => {
+      const loop = () => {
         if (activeRunRef.current !== runId) return;
-        stepRef.current += 1;
         triggerBeat(stepRef.current);
-      }, Math.round(beatMs));
+        timerRef.current = window.setTimeout(() => {
+          if (activeRunRef.current !== runId) return;
+          stepRef.current += 1;
+          loop();
+        }, Math.round(getBeatMs()));
+      };
 
+      loop();
       return () => {
-        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       };
     }
-  }, [playing, bpm, loopVoice, withClick, safePresetIdx, lesson.id, seekSeq]);
+  }, [playing, safePresetIdx, lesson.id, seekSeq]);
 
   const togglePlay = () => {
     if (playing) {
@@ -575,11 +626,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                                 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/75 hover:bg-emerald-500/20'
                                 : 'bg-white/5 border-white/10 text-slate-500 hover:bg-white/10'
                           }`}
-                          style={
-                            hit
-                              ? { backgroundColor: dotColor, boxShadow: `0 0 12px ${dotColor}` }
-                              : undefined
-                          }
+                          style={hit ? { backgroundColor: dotColor } : undefined}
                         >
                           {hit ? (hit.finger ? `指${hit.finger}` : f === 0 ? '空' : `${f}`) : f === 0 ? '○' : '·'}
                         </button>
@@ -704,7 +751,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                         type="button"
                         onClick={() => {
                           guitarSynth.unlock();
+                          stepRef.current = idx;
                           setSlotIdx(idx);
+                          setPlayEpoch((e) => e + 1);
                           playPickingToken(tok, curChordName, loopVoice);
                         }}
                         className={`py-2 px-1 rounded-[11px] border flex flex-col items-center justify-center transition-all active:scale-95 ${
@@ -786,7 +835,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                   playEpoch={playEpoch}
                   onSelectEvent={(idx) => {
                     guitarSynth.unlock();
+                    stepRef.current = idx;
                     setSlotIdx(idx);
+                    setPlayEpoch((e) => e + 1);
                     playPickingToken(preset.slots[idx], curChordName, loopVoice);
                   }}
                 />
@@ -898,7 +949,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                         type="button"
                         onClick={() => {
                           guitarSynth.unlock();
+                          stepRef.current = idx;
                           setSlotIdx(idx);
+                          setPlayEpoch((e) => e + 1);
                           playStrumToken(code, curChordName, preset, loopVoice);
                         }}
                         className={`py-2 px-1 rounded-[10px] border flex flex-col items-center justify-center transition-all active:scale-95 ${
@@ -1002,7 +1055,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                   titleEn="Live 6-Line Strum TAB Playhead"
                   onSelectEvent={(idx) => {
                     guitarSynth.unlock();
+                    stepRef.current = idx;
                     setSlotIdx(idx);
+                    setPlayEpoch((e) => e + 1);
                     playStrumToken(preset.slots[idx], curChordName, preset, loopVoice);
                   }}
                 />
@@ -1181,7 +1236,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       <div className="space-y-3 pt-2 border-t border-[var(--ios-separator)]">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12.5px] font-bold text-[var(--text-primary)] whitespace-nowrap">
-            {t('速度', 'Tempo')}: <span className="text-[var(--accent)] tabular-nums">{bpm} BPM</span>
+            {t('速度', 'Tempo')}: <span className="text-[var(--accent)] font-readout">{bpm} BPM</span>
           </span>
           <div className="flex items-center gap-1.5">
             {[
@@ -1239,7 +1294,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
             onClick={() => setWithClick((v) => !v)}
             className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
               withClick
-                ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#4ade80]'
+                ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
                 : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
             }`}
           >

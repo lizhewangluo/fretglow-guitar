@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Play,
   Pause,
-  Sparkles,
+  Compass,
   Upload,
   CheckCircle2,
   Circle,
@@ -28,15 +28,6 @@ import { IosSegmentedControl } from '../components/IosPrimitives';
 
 const WEEK_LABELS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 const WEEK_LABELS_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-const KEY_TILE_GRADIENTS = [
-  'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)',
-  'linear-gradient(145deg, #007AFF 0%, #5AC8FA 100%)',
-  'linear-gradient(145deg, #FF9500 0%, #FFCC00 100%)',
-  'linear-gradient(145deg, #AF52DE 0%, #FF2D55 100%)',
-  'linear-gradient(145deg, #34C759 0%, #30B0C7 100%)',
-  'linear-gradient(145deg, #5856D6 0%, #007AFF 100%)',
-];
 
 export const LibraryPage: React.FC = () => {
   const navigate = useNavigate();
@@ -224,27 +215,30 @@ export const LibraryPage: React.FC = () => {
         )}
       </div>
 
-      {/* 1-Tap Essential Quick Dock (3-Second Zero-Hunt Entry for Daily Guitar Needs) */}
+      {/* 1-Tap Essential Quick Dock (Cohesive Restrained Studio Surface) */}
       {!query.trim() && (
         <div className="grid grid-cols-4 gap-2">
           {[
-            { to: '/tools/tuner', icon: Gauge, bg: '#007AFF', label: t('调音器', 'Tuner') },
-            { to: '/tools/metronome', icon: Activity, bg: '#FF9500', label: t('节拍器', 'Beat') },
-            { to: '/tools/chords', icon: BookOpen, bg: '#FA2D48', label: t('查和弦', 'Chords') },
-            { to: '/studio', icon: Clapperboard, bg: '#5856D6', label: t('AI 讲题', 'AI Studio') },
+            { to: '/tools/tuner', icon: Gauge, accent: true, label: t('调音器', 'Tuner') },
+            { to: '/tools/metronome', icon: Activity, accent: false, label: t('节拍器', 'Beat') },
+            { to: '/tools/chords', icon: BookOpen, accent: false, label: t('查和弦', 'Chords') },
+            { to: '/studio', icon: Clapperboard, accent: false, label: t('AI 讲题', 'AI Studio') },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.to}
                 to={item.to}
-                className="ios-group py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                className="ios-group py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 hover:border-[var(--accent)]/40 active:scale-95 transition"
               >
                 <span
-                  className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shadow-xs"
-                  style={{ background: item.bg }}
+                  className={`w-10 h-10 rounded-[11px] inline-flex items-center justify-center ${
+                    item.accent
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
+                  }`}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className="w-[19px] h-[19px]" />
                 </span>
                 <span className="text-[12px] font-semibold text-[var(--text-primary)] truncate">
                   {item.label}
@@ -255,42 +249,47 @@ export const LibraryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Compact Featured Card (Hero Canon + Instant Acoustic Preview) */}
+      {/* Studio Featured Card (Clean Obsidian Surface + Single Crimson Accent) */}
       {!query.trim() && (
         <section
-          className="rounded-[20px] p-4 sm:p-5 text-white shadow-sm relative overflow-hidden space-y-3"
+          className="rounded-[20px] p-4 sm:p-5 text-white relative overflow-hidden space-y-3.5 border border-white/10"
           style={{
-            background: 'linear-gradient(135deg, #1E1B2E 0%, #5B1A33 52%, #FA2D48 100%)',
+            background: 'linear-gradient(145deg, #151518 0%, #1F1F24 100%)',
           }}
         >
+          <span
+            aria-hidden="true"
+            className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]"
+          />
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="text-[11px] font-semibold text-white/80">
-                {t('新手第一首 · 跟着亮灯就能弹', 'START HERE · FOLLOW THE LIGHTS')}
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                {t('新手第一首 · 跟着红线就能弹', 'START HERE · PLAY ALONG')}
               </div>
-              <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight">
+              <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight text-white">
                 {canon.title}
               </h2>
-              <p className="text-[12px] text-white/80 mt-0.5 truncate">
-                {canon.key} 调 · 速度 {canon.bpm}{canon.capo > 0 ? ` · 夹 ${canon.capo} 品` : ''}
+              <p className="text-[12px] text-zinc-400 font-readout mt-0.5 truncate">
+                {canon.key} 调 · {canon.bpm} BPM{canon.capo > 0 ? ` · Capo ${canon.capo}` : ''}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
-              className="shrink-0 h-8 px-3 rounded-full bg-white/15 backdrop-blur-md text-[12px] font-semibold text-white inline-flex items-center gap-1 active:bg-white/25"
+              className="shrink-0 h-8 px-3 rounded-full bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white inline-flex items-center gap-1 transition"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{t('拍谱导入', 'Import')}</span>
             </button>
           </div>
 
-          <div className="rounded-[14px] bg-black/25 backdrop-blur-md p-2.5 flex items-center gap-3">
+          <div className="rounded-[13px] bg-white/[0.06] border border-white/10 p-2.5 flex items-center gap-3">
             <button
               type="button"
               onClick={toggleHeroPreview}
               aria-label={previewPlaying ? '暂停试听' : '试听原声卡农'}
-              className="w-9 h-9 rounded-full bg-white text-[#FA2D48] inline-flex items-center justify-center shrink-0 active:scale-95 transition-transform shadow-sm"
+              className="w-9 h-9 rounded-full bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0 active:scale-95 transition"
             >
               {previewPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -300,18 +299,18 @@ export const LibraryPage: React.FC = () => {
             </button>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between text-[12px] font-medium">
-                <span className="truncate text-white/95">
+                <span className="truncate text-zinc-100">
                   {previewPlaying
                     ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
                     : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-white/70 tabular-nums ml-2 text-[11px]">
+                <span className="shrink-0 whitespace-nowrap text-zinc-400 font-readout ml-2 text-[11px]">
                   {previewStep}/{canonMeasures.length}
                 </span>
               </div>
-              <div className="mt-1.5 h-1 w-full rounded-full bg-white/20 overflow-hidden">
+              <div className="mt-1.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
                 <div
-                  className="h-full bg-white transition-all duration-300"
+                  className="h-full bg-[var(--accent)] transition-all duration-300"
                   style={{ width: `${(previewStep / canonMeasures.length) * 100}%` }}
                 />
               </div>
@@ -321,16 +320,16 @@ export const LibraryPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-2.5">
             <Link
               to="/practice/canon-c"
-              className="h-10 rounded-[11px] bg-white text-[#FA2D48] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-85"
+              className="h-10 rounded-[11px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-85 transition"
             >
               <Play className="w-4 h-4 fill-current" />
               {t('直接跟弹', 'Play Along')}
             </Link>
             <Link
               to="/score/canon-c/live"
-              className="h-10 rounded-[11px] bg-white/18 backdrop-blur-md text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:bg-white/25"
+              className="h-10 rounded-[11px] bg-white/10 hover:bg-white/15 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
             >
-              <Sparkles className="w-4 h-4" />
+              <Compass className="w-4 h-4" />
               {t('1 分钟看懂谱', 'Quick Guide')}
             </Link>
           </div>
@@ -424,10 +423,7 @@ export const LibraryPage: React.FC = () => {
           to="/training"
           className="ios-group px-4 py-3.5 flex items-center gap-3 active:bg-[var(--ios-fill)] transition-colors"
         >
-          <span
-            className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shrink-0 shadow-xs"
-            style={{ background: 'linear-gradient(135deg, #FA2D48 0%, #FF9500 100%)' }}
-          >
+          <span className="w-10 h-10 rounded-[11px] bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0">
             <GraduationCap className="w-5 h-5" />
           </span>
           <div className="flex-1 min-w-0">
@@ -483,7 +479,7 @@ export const LibraryPage: React.FC = () => {
                 : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
             }`}
           >
-            <Sparkles className="w-3 h-3" />
+            <Compass className="w-3 h-3" />
             {t('深度解析', 'Live')}
           </button>
           {genrePills.map((gp) => (
@@ -601,22 +597,32 @@ export const LibraryPage: React.FC = () => {
             <div className="ios-group overflow-hidden">
               {visibleSongs.map((song, idx) => {
                 const isCustom = song.id.startsWith('custom-');
-                const grad = KEY_TILE_GRADIENTS[idx % KEY_TILE_GRADIENTS.length];
                 const barCount = song.sections.reduce((acc, s) => acc + s.measures.length, 0);
                 const isElec = song.genreZh.includes('电吉他');
                 return (
                   <div
                     key={song.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => navigate(`/score/${song.id}`)}
-                    className="flex items-center gap-3 px-4 py-2.5 active:bg-[var(--ios-fill)] transition-colors cursor-pointer relative"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        navigate(`/score/${song.id}`);
+                      }
+                    }}
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--bg-soft)]/50 active:bg-[var(--ios-fill)] transition-colors cursor-pointer relative"
                   >
-                    {/* 44x44 Apple Music Squircle Key Artwork */}
+                    {/* Restrained Tactile Studio Key Badge (Zero Rainbow Gradients) */}
                     <div
-                      className="w-11 h-11 rounded-[10px] shrink-0 flex flex-col items-center justify-center text-white"
-                      style={{ background: grad }}
+                      className={`w-11 h-11 rounded-[10px] shrink-0 flex flex-col items-center justify-center border font-readout ${
+                        isElec
+                          ? 'bg-[var(--text-primary)] text-[var(--bg-page)] border-transparent'
+                          : 'bg-[var(--bg-soft)] text-[var(--text-primary)] border-[var(--border-subtle)]'
+                      }`}
                     >
-                      <span className="text-[15px] font-bold leading-none">{song.key}</span>
-                      <span className="text-[9px] font-medium opacity-85 mt-0.5">{song.timeSig}</span>
+                      <span className="text-[14.5px] font-bold leading-none">{song.key}</span>
+                      <span className="text-[9px] font-medium opacity-70 mt-0.5">{song.timeSig}</span>
                     </div>
 
                     <div className="flex-1 min-w-0">
@@ -625,18 +631,18 @@ export const LibraryPage: React.FC = () => {
                           {song.title}
                         </h3>
                         <span
-                          className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[5px] ${
+                          className={`shrink-0 text-[10px] font-semibold font-readout px-1.5 py-0.5 rounded-[5px] ${
                             isElec
-                              ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300'
+                              ? 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
                               : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                           }`}
                         >
                           {isElec ? t('电吉全曲', 'Electric') : t(`${barCount}小节`, `${barCount} bars`)}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
+                      <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5 font-readout">
                         {song.artist} · {song.sections.length}段 · {song.bpm} BPM
-                        {song.capo > 0 ? ` · 夹 ${song.capo} 品` : ''} · {'★'.repeat(song.difficulty)}
+                        {song.capo > 0 ? ` · Capo ${song.capo}` : ''} · {'★'.repeat(song.difficulty)}
                       </div>
                     </div>
 

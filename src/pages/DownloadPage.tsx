@@ -10,11 +10,12 @@ import {
   ExternalLink,
   AlertTriangle,
   ShieldCheck,
-  Sparkles,
   Volume2,
   QrCode,
+  Layers,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { CURATED_SONGS } from '../data/songs';
 import { PUBLIC_WEB_BASE } from '../services/apiBase';
 import { IosSquircleIcon } from '../components/IosPrimitives';
 
@@ -52,12 +53,15 @@ export const DownloadPage: React.FC = () => {
   const [manifest, setManifest] = useState<DownloadManifest>(DEFAULT_MANIFEST);
   const [qrUrl, setQrUrl] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [inAppAlert, setInAppAlert] = useState(false);
 
   const envInfo = useMemo(() => {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
     const isWeChat = /MicroMessenger/i.test(ua);
     const isQQ = /\bQQ\/|\bMQQBrowser/i.test(ua) && !isWeChat;
-    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isIOS =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     const isAndroid = /Android/i.test(ua);
     return { isWeChat, isQQ, isIOS, isAndroid };
   }, []);
@@ -79,9 +83,7 @@ export const DownloadPage: React.FC = () => {
           });
         }
       })
-      .catch(() => {
-        /* fallback to default manifest */
-      });
+      .catch(() => {});
 
     void QRCode.toDataURL(downloadPageUrl, {
       width: 240,
@@ -91,9 +93,7 @@ export const DownloadPage: React.FC = () => {
       .then((url) => {
         if (active) setQrUrl(url);
       })
-      .catch(() => {
-        /* ignore */
-      });
+      .catch(() => {});
 
     return () => {
       active = false;
@@ -121,113 +121,127 @@ export const DownloadPage: React.FC = () => {
     window.setTimeout(() => setCopiedKey(null), 2200);
   };
 
+  // Intercept direct APK/IPA taps inside WeChat / QQ where downloads are blocked
+  const handlePackageClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (envInfo.isWeChat || envInfo.isQQ) {
+      e.preventDefault();
+      setInAppAlert(true);
+      void copyText('dl', downloadPageUrl);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
   const androidCard = (
-    <section className="ios-group p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
+    <section className="ios-group p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+      <div className="space-y-3">
         <div className="flex items-center gap-3">
-          <IosSquircleIcon bg="#34C759" size="md">
+          <IosSquircleIcon bg="#15803D" size="md">
             <Smartphone className="w-4 h-4" />
           </IosSquircleIcon>
-          <div>
-            <div className="flex items-center gap-1.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
                 {t('Android 安卓客户端', 'Android App (.apk)')}
               </h2>
               {envInfo.isAndroid && (
-                <span className="px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#34C759] text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[10.5px] font-semibold">
                   当前设备推荐
                 </span>
               )}
             </div>
-            <p className="text-[12px] text-[var(--text-muted)]">
-              {manifest.version} · {formatMB(manifest.apk?.sizeBytes)} · 小米/红米/华为/OPPO/vivo 通用
+            <p className="text-[12px] text-[var(--text-muted)] font-readout mt-0.5">
+              {manifest.version} · {formatMB(manifest.apk?.sizeBytes)} · Android 9+
             </p>
           </div>
         </div>
+
+        <a
+          href={manifest.apk?.path || '/downloads/FretGlow-Android.apk'}
+          download={manifest.apk?.fileName || `指板光_FretGlow_${manifest.version}.apk`}
+          onClick={handlePackageClick}
+          className="w-full h-11 rounded-[11px] bg-[var(--color-ok)] text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
+        >
+          <Download className="w-4 h-4" />
+          {t('下载安卓 APK 安装包', 'Download Android APK')}
+        </a>
       </div>
 
-      <a
-        href={manifest.apk?.path || '/downloads/FretGlow-Android.apk'}
-        download={manifest.apk?.fileName || '指板光_FretGlow_v2.3.apk'}
-        className="w-full h-11 rounded-[12px] bg-[#34C759] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 active:opacity-80"
-      >
-        <Download className="w-4 h-4" />
-        {t('立即下载安卓 APK 安装包', 'Download Android APK')}
-      </a>
-
       <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-        安装提示：下载后在手机「文件管理 → Download」点击安装；如系统提示“未知/外部来源应用”，勾选允许本次安装即可（纯绿色无广告，兼容 Android 9+）。
+        安装提示：下载后在手机「文件管理 → Download」点击安装；如系统提示外部来源应用，允许本次安装即可（纯绿色无广告，小米/华为/OPPO/vivo 通用）。
       </p>
     </section>
   );
 
   const iosCard = (
-    <section className="ios-group p-4 space-y-3.5">
-      <div className="flex items-center gap-3">
-        <IosSquircleIcon bg="#007AFF" size="md">
-          <Share2 className="w-4 h-4" />
-        </IosSquircleIcon>
-        <div>
-          <div className="flex items-center gap-1.5">
-            <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
-              {t('iPhone / iPad 安装', 'iPhone / iPad')}
-            </h2>
-            {envInfo.isIOS && (
-              <span className="px-2 py-0.5 rounded-full bg-[#007AFF]/15 text-[#007AFF] text-[10px] font-bold">
-                当前设备推荐
-              </span>
-            )}
+    <section className="ios-group p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <IosSquircleIcon bg="#18181B" size="md">
+            <Share2 className="w-4 h-4" />
+          </IosSquircleIcon>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h2 className="text-[16px] font-bold text-[var(--text-primary)]">
+                {t('iPhone / iPad 安装', 'iPhone / iPad')}
+              </h2>
+              {envInfo.isIOS && (
+                <span className="px-2 py-0.5 rounded-full bg-[var(--color-info-soft)] text-[var(--color-info)] text-[10.5px] font-semibold">
+                  当前设备推荐
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] text-[var(--text-muted)] font-readout mt-0.5">
+              {manifest.version} · {formatMB(manifest.ipa?.sizeBytes)} · iOS 静音键穿透发声
+            </p>
           </div>
-          <p className="text-[12px] text-[var(--text-muted)]">
-            {manifest.version} · {formatMB(manifest.ipa?.sizeBytes)} · iOS 原生界面 + 静音键穿透发声
-          </p>
+        </div>
+
+        <div className="rounded-[12px] bg-[var(--bg-soft)] p-3 space-y-2">
+          <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+            方式一：Safari 添加到主屏幕（推荐 · 永不掉签）
+          </div>
+          <ol className="text-[12px] leading-relaxed text-[var(--text-secondary)] space-y-1 list-decimal list-inside">
+            <li>
+              用 iPhone 自带 <strong>Safari</strong> 打开{' '}
+              <span className="font-readout text-[var(--accent)]">app.031988.xyz</span>
+            </li>
+            <li>
+              点底部工具栏 <strong>「分享」</strong> → 选择 <strong>「添加到主屏幕」</strong>
+            </li>
+          </ol>
+          <button
+            type="button"
+            onClick={() => void copyText('safari', officialBase)}
+            className="w-full h-9 rounded-[9px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-70"
+          >
+            {copiedKey === 'safari' ? (
+              <Check className="w-3.5 h-3.5 text-[var(--color-ok)]" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copiedKey === 'safari'
+              ? '已复制网址，请去 Safari 粘贴打开'
+              : `复制官网链接（${officialBase.replace('https://', '')}）`}
+          </button>
         </div>
       </div>
 
-      {/* Way 1: Zero-signing Safari Add to Home Screen */}
-      <div className="rounded-[12px] bg-[var(--bg-muted)] p-3.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[13px] font-bold text-[var(--text-primary)]">
-            方式一：10 秒免签名桌面版（推荐 · 永不掉签）
-          </span>
-        </div>
-        <ol className="text-[12px] leading-relaxed text-[var(--text-secondary)] space-y-1 list-decimal list-inside">
-          <li>
-            用 iPhone 自带 <strong>Safari 浏览器</strong>打开 <span className="font-mono text-[var(--accent)]">app.031988.xyz</span>
-          </li>
-          <li>
-            点击底部工具栏中间的 <strong>「分享」图标</strong>（带向上箭头的方框）
-          </li>
-          <li>
-            向上滑选择 <strong>「添加到主屏幕」</strong>，桌面即出现全屏原生《指板光》App！
-          </li>
-        </ol>
-        <button
-          type="button"
-          onClick={() => void copyText('safari', officialBase)}
-          className="w-full h-9 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-70"
-        >
-          {copiedKey === 'safari' ? <Check className="w-3.5 h-3.5 text-[#34C759]" /> : <Copy className="w-3.5 h-3.5" />}
-          {copiedKey === 'safari' ? '已复制官网链接，请去 Safari 粘贴打开' : `复制官网链接（${officialBase.replace('https://', '')}）`}
-        </button>
-      </div>
-
-      {/* Way 2: Native IPA tucked into collapsible developer/sideload section */}
       <details className="rounded-[12px] bg-[var(--bg-soft)] p-3 text-[12px]">
         <summary className="font-semibold text-[var(--text-secondary)] cursor-pointer select-none">
-          高阶用户 / 自签安装通道（iOS 未签名 IPA，{formatMB(manifest.ipa?.sizeBytes)}）
+          高阶自签通道（iOS IPA · <span className="font-readout">{formatMB(manifest.ipa?.sizeBytes)}</span>）
         </summary>
         <div className="pt-2.5 space-y-2">
           <a
             href={manifest.ipa?.path || '/downloads/FretGlow-iOS.ipa'}
-            download={manifest.ipa?.fileName || '指板光_FretGlow_v2.4_iOS.ipa'}
-            className="w-full h-10 rounded-[10px] bg-[#007AFF] text-white text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+            download={manifest.ipa?.fileName || `指板光_FretGlow_${manifest.version}_iOS.ipa`}
+            onClick={handlePackageClick}
+            className="w-full h-9 rounded-[9px] bg-[var(--text-primary)] text-[var(--bg-page)] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
           >
             <Download className="w-4 h-4" />
-            下载未签名 iOS IPA 安装包
+            下载未签名 iOS IPA
           </a>
           <p className="text-[11.5px] leading-relaxed text-[var(--text-muted)]">
-            普通 iPhone 家长请优先使用上方 Safari「添加到主屏幕」免签直装；本 IPA 仅供熟悉爱思助手、Sideloadly、AltStore 或巨魔工具的进阶用户自签使用。
+            供熟悉爱思助手、Sideloadly、AltStore 或巨魔工具的进阶用户自签安装。
           </p>
         </div>
       </details>
@@ -235,134 +249,143 @@ export const DownloadPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-5 max-w-lg mx-auto pb-8">
-      {/* WeChat / QQ In-App Browser Guidance Banner */}
-      {(envInfo.isWeChat || envInfo.isQQ) && (
-        <div className="rounded-[14px] bg-[#FF9500]/15 border border-[#FF9500]/35 p-3.5 flex items-start gap-2.5">
-          <AlertTriangle className="w-5 h-5 text-[#FF9500] shrink-0 mt-0.5" />
+    <div className="space-y-4 max-w-3xl mx-auto pb-8">
+      {(envInfo.isWeChat || envInfo.isQQ || inAppAlert) && (
+        <div className="rounded-[14px] bg-[var(--color-warn-soft)] border border-[var(--color-warn)]/30 p-3.5 flex items-start gap-2.5">
+          <AlertTriangle className="w-5 h-5 text-[var(--color-warn)] shrink-0 mt-0.5" />
           <div className="text-[12.5px] leading-relaxed text-[var(--text-primary)]">
-            <div className="font-bold text-[#FF9500]">微信 / QQ 内无法直接下载安装包</div>
+            <div className="font-bold text-[var(--color-warn)]">微信 / QQ 内无法直接下载安装包</div>
             <p className="text-[var(--text-secondary)] mt-0.5">
-              请点击屏幕右上角 <strong>「⋯」</strong>，选择 <strong>「在默认浏览器中打开」</strong>（苹果选 Safari），即可一键下载安装或畅享网页版！
+              已自动复制下载链接。请点击右上角 <strong>「⋯」</strong> → <strong>「在默认浏览器中打开」</strong>（苹果选 Safari），即可直接下载安装或畅享网页版。
             </p>
           </div>
         </div>
       )}
 
       {/* Brand Hero */}
-      <section className="ios-group p-5 text-center space-y-3">
-        <div className="flex justify-center">
-          <img
-            src="/pwa-192.png"
-            alt="指板光 FretGlow"
-            className="w-16 h-16 rounded-[16px] shadow-sm border border-[var(--border-subtle)]"
-          />
-        </div>
+      <section className="ios-group p-5 sm:p-6 text-center space-y-3.5">
+        <img
+          src="/pwa-192.png"
+          alt="指板光 FretGlow"
+          className="w-16 h-16 mx-auto rounded-[16px] border border-[var(--border-subtle)]"
+        />
         <div className="space-y-1">
           <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
             {t('指板光 · FretGlow', 'FretGlow Guitar')}
           </h1>
           <p className="text-[13px] text-[var(--text-secondary)]">
-            {storeSettings.store_region || '河北省邢台市临城县 · 佳茵乐器'} · 出品
+            {storeSettings.store_region || '河北省邢台市临城县 · 佳茵乐器'} · 教研出品
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold">
-            <Sparkles className="w-3 h-3" />
-            {manifest.version} 国内免梯直连版
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11.5px] font-semibold font-readout">
+            {manifest.version} 国内直连版
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#34C759]/12 text-[#34C759] text-[11px] font-semibold">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[11.5px] font-semibold">
             <Volume2 className="w-3 h-3" />
             三琴原声物理引擎
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#007AFF]/12 text-[#007AFF] text-[11px] font-semibold">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] text-[11.5px] font-semibold">
             <ShieldCheck className="w-3 h-3" />
             公测全免 · 零广告
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="w-full h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
-        >
-          <ExternalLink className="w-4 h-4" />
-          {t('打开网页版（登录后立即练琴）', 'Open Web App')}
-        </button>
+        <div className="max-w-sm mx-auto pt-1">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="w-full h-11 rounded-[11px] bg-[var(--accent)] text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80"
+          >
+            <ExternalLink className="w-4 h-4" />
+            {t('立即打开网页版练琴', 'Open Web App')}
+          </button>
+        </div>
       </section>
 
-      {/* OS-prioritized download cards */}
-      {envInfo.isIOS ? (
-        <>
-          {iosCard}
-          {androidCard}
-        </>
-      ) : (
-        <>
-          {androidCard}
-          {iosCard}
-        </>
-      )}
-
-      {/* v2.0 Highlights */}
-      <section className="ios-group p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-[14px] font-bold text-[var(--text-primary)]">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-            <span>{manifest.version} 升级亮点</span>
-          </div>
-          <span className="text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 rounded-full">
-            全新升级
-          </span>
-        </div>
-        <ul className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] space-y-1.5">
-          <li>• <strong>吉他核心练琴</strong>：108 首精选曲谱可视化指板跟弹、高精度调音器、节拍器与三琴原声引擎</li>
-          <li>• <strong>佳茵选课与推荐奖励</strong>：支持 0 扣率直付报名课程，老学员推荐好友买课可赚现金抽成与积分</li>
-          <li>• <strong>家长一站式伴学</strong>：同一账号自动打通 AI 名师白板（吉他 + 孩子数理化讲题）与《词海擂台》背词闯关</li>
-          <li>• <strong>真 QQ/邮箱安全登录</strong>：发送 6 位真实邮箱验证码 + 加密密码登录，跨设备云端同步进度</li>
-        </ul>
-      </section>
-
-      {/* Share & Store Poster QR */}
-      <section className="ios-group p-4 space-y-3">
-        <div className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
-          <QrCode className="w-4 h-4 text-[var(--accent)]" />
-          <span>分享给琴友 / 门店扫码下载</span>
-        </div>
-        <div className="flex items-center gap-4">
-          {qrUrl ? (
-            <img
-              src={qrUrl}
-              alt="下载页二维码"
-              className="w-24 h-24 rounded-[10px] border border-[var(--border-subtle)] bg-white p-1 shrink-0"
-            />
-          ) : (
-            <div className="w-24 h-24 rounded-[10px] bg-[var(--bg-muted)] shrink-0" />
-          )}
-          <div className="space-y-2 min-w-0 flex-1">
-            <div className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
-              手机扫码即可直达本下载页，支持安卓 APK、iPhone 桌面版 / IPA 与免安装网页版。
-            </div>
-            <div className="text-[11.5px] font-mono text-[var(--text-muted)] truncate">
-              {downloadPageUrl}
-            </div>
-            <button
-              type="button"
-              onClick={() => void copyText('dl', downloadPageUrl)}
-              className="px-3.5 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold inline-flex items-center gap-1.5 active:opacity-70"
-            >
-              {copiedKey === 'dl' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedKey === 'dl' ? '已复制下载网址' : '复制下载网址'}
-            </button>
-          </div>
-        </div>
-        {manifest.updatedAt && (
-          <p className="text-[11px] text-[var(--text-muted)] text-right">
-            安装包更新于：{manifest.updatedAt}
-          </p>
+      {/* Responsive 2-Column Platform Cards (OS-prioritized) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {envInfo.isIOS ? (
+          <>
+            {iosCard}
+            {androidCard}
+          </>
+        ) : (
+          <>
+            {androidCard}
+            {iosCard}
+          </>
         )}
-      </section>
+      </div>
+
+      {/* Release Highlights + QR Share 2-Column on Desktop */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <section className="ios-group p-4 sm:p-5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[14px] font-bold text-[var(--text-primary)]">
+              <Layers className="w-4 h-4 text-[var(--accent)]" />
+              <span className="font-readout">{manifest.version} 核心能力</span>
+            </div>
+            <span className="text-[11px] font-semibold text-[var(--accent)] bg-[var(--accent-soft)] px-2 py-0.5 rounded-full">
+              全量满配
+            </span>
+          </div>
+          <ul className="text-[12.5px] leading-relaxed text-[var(--text-secondary)] space-y-1.5">
+            <li>
+              • <strong>{CURATED_SONGS.length} 首完整交互曲谱</strong>：全部 28–44 小节多段落编配 + 60fps 滚动 6 线 TAB 谱红线跟弹
+            </li>
+            <li>
+              • <strong>42 关零基础系统教程</strong>：民谣四套课 + 电吉他实战，含 135 个实弹交互预设与 9 大专业工具
+            </li>
+            <li>
+              • <strong>一站式伴学体系</strong>：同一账号互通 AI 分步白板讲题与《词海擂台》英语/速算闯关
+            </li>
+            <li>
+              • <strong>云端跨设备同步</strong>：邮箱验证码安全登录，网页、安卓、iOS 练琴轨迹实时同步
+            </li>
+          </ul>
+        </section>
+
+        <section className="ios-group p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center gap-2 text-[14px] font-bold text-[var(--text-primary)]">
+            <QrCode className="w-4 h-4 text-[var(--accent)]" />
+            <span>分享给琴友 / 门店扫码下载</span>
+          </div>
+          <div className="flex items-center gap-4">
+            {qrUrl ? (
+              <img
+                src={qrUrl}
+                alt="下载页二维码"
+                className="w-24 h-24 rounded-[10px] border border-[var(--border-subtle)] bg-white p-1 shrink-0"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-[10px] bg-[var(--bg-muted)] shrink-0" />
+            )}
+            <div className="space-y-2 min-w-0 flex-1">
+              <div className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+                手机扫码直达本下载页，支持安卓 APK、iPhone 桌面版 / IPA 与免安装网页版。
+              </div>
+              <div className="text-[11.5px] font-readout text-[var(--text-muted)] truncate">
+                {downloadPageUrl}
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyText('dl', downloadPageUrl)}
+                className="px-3.5 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold inline-flex items-center gap-1.5 active:opacity-70"
+              >
+                {copiedKey === 'dl' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedKey === 'dl' ? '已复制下载网址' : '复制下载网址'}
+              </button>
+            </div>
+          </div>
+          {manifest.updatedAt && (
+            <p className="text-[11px] text-[var(--text-muted)] text-right font-readout">
+              更新于：{manifest.updatedAt}
+            </p>
+          )}
+        </section>
+      </div>
     </div>
   );
 };

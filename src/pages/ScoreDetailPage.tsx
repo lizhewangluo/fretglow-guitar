@@ -3,14 +3,14 @@ import { useParams, Link } from 'react-router-dom';
 import {
   Play,
   Pause,
-  Sparkles,
+  Compass,
   ShieldCheck,
   Volume2,
   Minus,
   Plus,
   Share,
   Maximize2,
-  MessageSquare,
+  Headphones,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
@@ -57,6 +57,11 @@ export const ScoreDetailPage: React.FC = () => {
   const [previewEpoch, setPreviewEpoch] = useState(0);
   const previewTimerRef = useRef<number | null>(null);
   const previewEvRef = useRef(0);
+  const capoRef = useRef(capo);
+  const voiceRef = useRef(voice);
+
+  useEffect(() => { capoRef.current = capo; }, [capo]);
+  useEffect(() => { voiceRef.current = voice; }, [voice]);
 
   useEffect(() => {
     setCapo(song.capo);
@@ -102,7 +107,7 @@ export const ScoreDetailPage: React.FC = () => {
       previewEvRef.current = idx;
       setPreviewEvIdx(idx);
       if (ev.chordName) setSelectedChord(ev.chordName);
-      playTabNoteEvent(ev, capo, voice);
+      playTabNoteEvent(ev, capoRef.current, voiceRef.current);
       previewTimerRef.current = window.setTimeout(() => {
         if (cancelled) return;
         step(idx + 1 > maxEv ? minEv : idx + 1);
@@ -117,7 +122,7 @@ export const ScoreDetailPage: React.FC = () => {
         previewTimerRef.current = null;
       }
     };
-  }, [previewPlaying, tabTimeline, previewLoopRange, song.bpm, capo, voice]);
+  }, [previewPlaying, tabTimeline, previewLoopRange, song.bpm]);
 
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();
@@ -143,13 +148,11 @@ export const ScoreDetailPage: React.FC = () => {
       {/* Apple Music Album-Style Header Card */}
       <section className="ios-group p-5 space-y-4">
         <div className="flex items-center gap-4">
-          {/* Apple Music Squircle Key Artwork */}
-          <div
-            className="w-20 h-20 rounded-[18px] shrink-0 flex flex-col items-center justify-center text-white shadow-sm"
-            style={{ background: 'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)' }}
-          >
-            <span className="text-[28px] font-bold leading-none tracking-tight">{song.key}</span>
-            <span className="text-[11px] font-medium opacity-85 mt-1">{song.timeSig}</span>
+          {/* Studio Key Tile */}
+          <div className="w-20 h-20 rounded-[16px] shrink-0 flex flex-col items-center justify-center bg-[#161619] text-white border border-white/10 relative overflow-hidden font-readout">
+            <span className="absolute top-0 left-0 right-0 h-[2.5px] bg-[var(--accent)]" aria-hidden="true" />
+            <span className="text-[26px] font-bold leading-none tracking-tight">{song.key}</span>
+            <span className="text-[11px] font-medium text-zinc-400 mt-1">{song.timeSig}</span>
           </div>
 
           <div className="min-w-0 flex-1">
@@ -191,7 +194,7 @@ export const ScoreDetailPage: React.FC = () => {
             to={`/score/${song.id}/live`}
             className="h-11 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-70 transition-opacity"
           >
-            <Sparkles className="w-4 h-4" />
+            <Compass className="w-4 h-4" />
             {t('现场讲解', 'Live Guide')}
           </Link>
         </div>
@@ -223,7 +226,7 @@ export const ScoreDetailPage: React.FC = () => {
             }
             className="py-2 rounded-[10px] text-[12px] font-medium text-[var(--text-secondary)] flex flex-col items-center gap-1 active:bg-[var(--ios-fill)]"
           >
-            <MessageSquare className="w-4 h-4 text-[#AF52DE]" />
+            <Headphones className="w-4 h-4 text-[var(--text-primary)]" />
             <span>{t('问 AI 教练', 'Ask AI')}</span>
           </button>
         </div>

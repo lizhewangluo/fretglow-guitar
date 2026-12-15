@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Volume2, ChevronDown } from 'lucide-react';
+import {
+  Mic,
+  MicOff,
+  Volume2,
+  ChevronDown,
+  CheckCircle2,
+  ArrowUp,
+  ArrowDown,
+  Radio,
+} from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, midiToFreq } from '../../audio/guitarSynth';
 import { MicPitchListener, type PitchReading } from '../../audio/pitchDetector';
@@ -9,53 +18,65 @@ interface TuningPreset {
   name: string;
   descZh: string;
   descEn: string;
-  strings: { num: number; label: string; hintZh?: string; midi: number }[];
+  strings: { num: number; label: string; octave: number; hintZh?: string; midi: number }[];
 }
 
 const TUNINGS: TuningPreset[] = [
   {
     id: 'standard',
-    name: '标准调弦（通用）',
-    descZh: '95% 民谣、古典与电吉他都用这一套，拨响琴弦看指针即可',
+    name: '标准调弦（EADGBE）',
+    descZh: '95% 民谣、古典与电吉他都用这一套，拨响琴弦看刻度指针即可',
     descEn: 'Standard EADGBE tuning for acoustic, classical & electric',
     strings: [
-      { num: 6, label: 'E', hintZh: '最粗', midi: 40 },
-      { num: 5, label: 'A', midi: 45 },
-      { num: 4, label: 'D', midi: 50 },
-      { num: 3, label: 'G', midi: 55 },
-      { num: 2, label: 'B', midi: 59 },
-      { num: 1, label: 'E', hintZh: '最细', midi: 64 },
+      { num: 6, label: 'E', octave: 2, hintZh: '最粗', midi: 40 },
+      { num: 5, label: 'A', octave: 2, midi: 45 },
+      { num: 4, label: 'D', octave: 3, midi: 50 },
+      { num: 3, label: 'G', octave: 3, midi: 55 },
+      { num: 2, label: 'B', octave: 3, midi: 59 },
+      { num: 1, label: 'E', octave: 4, hintZh: '最细', midi: 64 },
     ],
   },
   {
     id: 'drop-d',
     name: '降 D 调弦（Drop D）',
-    descZh: '只把最粗的 6 弦拧松一点到 D，摇滚与指弹低音更厚重',
+    descZh: '只把最粗的 6 弦拧松一个全音到 D，摇滚与指弹低音更厚重',
     descEn: 'Drop 6th string to D for deeper low end',
     strings: [
-      { num: 6, label: 'D', hintZh: '最粗', midi: 38 },
-      { num: 5, label: 'A', midi: 45 },
-      { num: 4, label: 'D', midi: 50 },
-      { num: 3, label: 'G', midi: 55 },
-      { num: 2, label: 'B', midi: 59 },
-      { num: 1, label: 'E', hintZh: '最细', midi: 64 },
+      { num: 6, label: 'D', octave: 2, hintZh: '最粗', midi: 38 },
+      { num: 5, label: 'A', octave: 2, midi: 45 },
+      { num: 4, label: 'D', octave: 3, midi: 50 },
+      { num: 3, label: 'G', octave: 3, midi: 55 },
+      { num: 2, label: 'B', octave: 3, midi: 59 },
+      { num: 1, label: 'E', octave: 4, hintZh: '最细', midi: 64 },
     ],
   },
   {
     id: 'dadgad',
     name: '指弹特殊调弦（DADGAD）',
-    descZh: '空弦一扫就是开阔好听的指弹氛围音色',
+    descZh: '空弦一扫即是开阔清亮的指弹氛围音色',
     descEn: 'Open Celtic Dsus4 tuning for fingerstyle',
     strings: [
-      { num: 6, label: 'D', hintZh: '最粗', midi: 38 },
-      { num: 5, label: 'A', midi: 45 },
-      { num: 4, label: 'D', midi: 50 },
-      { num: 3, label: 'G', midi: 55 },
-      { num: 2, label: 'A', midi: 57 },
-      { num: 1, label: 'D', hintZh: '最细', midi: 62 },
+      { num: 6, label: 'D', octave: 2, hintZh: '最粗', midi: 38 },
+      { num: 5, label: 'A', octave: 2, midi: 45 },
+      { num: 4, label: 'D', octave: 3, midi: 50 },
+      { num: 3, label: 'G', octave: 3, midi: 55 },
+      { num: 2, label: 'A', octave: 3, midi: 57 },
+      { num: 1, label: 'D', octave: 4, hintZh: '最细', midi: 62 },
     ],
   },
 ];
+
+// 41 vernier ticks from -50c to +50c (every 2.5 cents, emphasized every 5 and 10 cents)
+const VERNIER_TICKS = Array.from({ length: 41 }, (_, i) => {
+  const cents = -50 + i * 2.5;
+  const isZero = cents === 0;
+  const isMajor = cents % 10 === 0;
+  const isMid = !isMajor && cents % 5 === 0;
+  const angleDeg = (cents / 50) * 68;
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  const edgeFade = 1 - Math.pow(Math.abs(cents) / 56, 2.2) * 0.55;
+  return { cents, isZero, isMajor, isMid, angleDeg, rad, edgeFade };
+});
 
 export const TunerPage: React.FC = () => {
   const { lang, t } = useApp();
@@ -69,32 +90,91 @@ export const TunerPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const micRef = useRef<MicPitchListener | null>(null);
+  const needleGroupRef = useRef<SVGGElement | null>(null);
+  const targetAngleRef = useRef(0);
+  const smoothAngleRef = useRef(0);
+  const velocityRef = useRef(0);
+  const lastValidTsRef = useRef(0);
+  const pendingStrIdxRef = useRef<{ idx: number; count: number }>({ idx: 0, count: 0 });
+
   const tuning = TUNINGS.find((x) => x.id === tuningId) ?? TUNINGS[0];
+  const targetString = tuning.strings[selectedStrIdx] || tuning.strings[0];
+  const targetFreq = midiToFreq(targetString.midi, a4);
 
   const autoModeRef = useRef(autoMode);
   const tuningRef = useRef(tuning);
   const a4Ref = useRef(a4);
-  useEffect(() => { autoModeRef.current = autoMode; }, [autoMode]);
-  useEffect(() => { tuningRef.current = tuning; }, [tuning]);
+  useEffect(() => {
+    autoModeRef.current = autoMode;
+  }, [autoMode]);
+  useEffect(() => {
+    tuningRef.current = tuning;
+  }, [tuning]);
   useEffect(() => {
     a4Ref.current = a4;
     guitarSynth.setA4(a4);
+    micRef.current?.setA4(a4);
   }, [a4]);
 
   useEffect(() => () => micRef.current?.stop(), []);
+
+  // Raw cent offset relative to selected target string
+  const rawTargetCents = reading
+    ? Math.round(1200 * Math.log2(reading.frequency / targetFreq))
+    : 0;
+  const clampedCents = Math.max(-50, Math.min(50, rawTargetCents));
+  const isInTune = reading !== null && Math.abs(rawTargetCents) <= 5;
+
+  useEffect(() => {
+    targetAngleRef.current = reading ? (clampedCents / 50) * 68 : 0;
+  }, [reading, clampedCents]);
+
+  // 60fps spring-damped physical needle + silence decay to idle
+  useEffect(() => {
+    let rafId = 0;
+    const step = () => {
+      const now = performance.now();
+      if (listening && lastValidTsRef.current > 0 && now - lastValidTsRef.current > 1150) {
+        lastValidTsRef.current = 0;
+        targetAngleRef.current = 0;
+        setReading(null);
+      }
+
+      const diff = targetAngleRef.current - smoothAngleRef.current;
+      velocityRef.current = (velocityRef.current + diff * 0.22) * 0.68;
+      smoothAngleRef.current += velocityRef.current;
+      if (Math.abs(diff) < 0.04 && Math.abs(velocityRef.current) < 0.04) {
+        smoothAngleRef.current = targetAngleRef.current;
+        velocityRef.current = 0;
+      }
+
+      if (needleGroupRef.current) {
+        needleGroupRef.current.setAttribute(
+          'transform',
+          `rotate(${smoothAngleRef.current.toFixed(2)} 160 152)`
+        );
+      }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [listening]);
 
   const toggleListening = async () => {
     if (listening) {
       micRef.current?.stop();
       setListening(false);
       setReading(null);
+      lastValidTsRef.current = 0;
+      targetAngleRef.current = 0;
       return;
     }
     try {
       setError(null);
       if (!micRef.current) micRef.current = new MicPitchListener();
       await micRef.current.start((r) => {
-        if (r && r.clarity > 0.55) {
+        if (r && r.clarity > 0.58) {
+          lastValidTsRef.current = performance.now();
           setReading(r);
           if (autoModeRef.current) {
             const curStrings = tuningRef.current.strings;
@@ -107,7 +187,15 @@ export const TunerPage: React.FC = () => {
                 bestIdx = idx;
               }
             });
-            setSelectedStrIdx(bestIdx);
+            // 2-frame debounce prevents single-frame octave harmonic flicker
+            if (pendingStrIdxRef.current.idx === bestIdx) {
+              pendingStrIdxRef.current.count += 1;
+              if (pendingStrIdxRef.current.count >= 2) {
+                setSelectedStrIdx(bestIdx);
+              }
+            } else {
+              pendingStrIdxRef.current = { idx: bestIdx, count: 1 };
+            }
           }
         }
       }, a4Ref.current);
@@ -115,120 +203,265 @@ export const TunerPage: React.FC = () => {
     } catch {
       setError(
         t(
-          '没拿到麦克风权限，请在手机设置里允许录音（现在仍可点下方琴弦先听标准音）',
-          'Microphone permission denied. Tap any string below to hear reference tones.'
+          '未获取麦克风权限，请在系统设置中允许录音（下方琴弦仍可直接点按听标准音）',
+          'Microphone permission denied. Tap any string below for reference pitch.'
         )
       );
     }
   };
 
-  const targetString = tuning.strings[selectedStrIdx] || tuning.strings[0];
-  const targetFreq = midiToFreq(targetString.midi, a4);
-
-  // Always measure cents relative to the target string pitch (never falsely declare a whole-step flat/sharp wrong note "in tune")
-  const rawTargetCents = reading
-    ? Math.round(1200 * Math.log2(reading.frequency / targetFreq))
-    : 0;
-  const displayCents = Math.max(-50, Math.min(50, rawTargetCents));
-  const isInTune = reading !== null && Math.abs(rawTargetCents) <= 5;
-  const needleAngle = (displayCents / 50) * 65;
+  const formattedCents = reading
+    ? `${rawTargetCents > 0 ? '+' : ''}${rawTargetCents}¢`
+    : '0¢';
 
   return (
     <div className="space-y-4 max-w-xl mx-auto">
-      {/* Main Clean Apple-Grade Gauge Card */}
-      <section className="surface-card rounded-3xl p-5 sm:p-6 text-center space-y-5">
-        {/* Semicircle SVG Needle Gauge */}
+      {/* Vernier-Caliper Precision Studio Tuner */}
+      <section className="surface-card rounded-[20px] p-5 sm:p-6 text-center space-y-5">
+        {/* Top Calibration Micro-Status Strip */}
+        <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                listening ? 'bg-[var(--accent)] animate-pulse' : 'bg-[var(--text-muted)]/40'
+              }`}
+            />
+            {listening ? t('MIC LIVE', 'MIC LIVE') : t('STANDBY', 'STANDBY')}
+          </span>
+          <span>
+            A4 = {a4} Hz · {autoMode ? t('AUTO', 'AUTO') : t('LOCK', 'LOCK')}
+          </span>
+        </div>
+
+        {/* Vernier Arc Gauge (41 graduated ticks + edge fade + 60fps spring needle) */}
         <div className="relative flex flex-col items-center">
-          <svg width="280" height="148" viewBox="0 0 280 148" className="max-w-full">
+          <svg
+            viewBox="0 0 320 170"
+            className="w-full max-w-[320px] h-auto overflow-visible select-none"
+            aria-label={t('吉他调音游标刻度表盘', 'Precision vernier tuner gauge')}
+          >
+            {/* Subtle recessed outer arc hairline */}
             <path
-              d="M 36 126 A 104 104 0 0 1 244 126"
+              d="M 48 152 A 112 112 0 0 1 272 152"
               fill="none"
-              strokeWidth="10"
-              strokeLinecap="round"
-              className="stroke-slate-200 dark:stroke-slate-700"
+              stroke="var(--border-subtle)"
+              strokeWidth="1"
             />
+
+            {/* Sweet-spot ±5c zone indicator */}
             <path
-              d="M 126 23 A 104 104 0 0 1 154 23"
+              d="M 146 39.8 A 112 112 0 0 1 174 39.8"
               fill="none"
-              stroke="#10B981"
-              strokeWidth="12"
+              stroke={isInTune ? 'var(--color-ok)' : 'var(--border-subtle)'}
+              strokeWidth="4"
               strokeLinecap="round"
             />
-            <text x="12" y="144" fontSize="11" fontWeight="700" className="fill-slate-400">
-              {t('偏低(拧紧)', 'Flat')}
+
+            {/* 41 Vernier Ticks (5-step hierarchy + outer fade) */}
+            {VERNIER_TICKS.map((tk) => {
+              const rOuter = 122;
+              const len = tk.isZero ? 18 : tk.isMajor ? 14 : tk.isMid ? 9.5 : 5.5;
+              const rInner = rOuter - len;
+              const x1 = 160 + rInner * Math.cos(tk.rad);
+              const y1 = 152 + rInner * Math.sin(tk.rad);
+              const x2 = 160 + rOuter * Math.cos(tk.rad);
+              const y2 = 152 + rOuter * Math.sin(tk.rad);
+              const isNearReading =
+                reading !== null && Math.abs(tk.cents - clampedCents) <= 2.5;
+              const stroke = tk.isZero
+                ? isInTune
+                  ? 'var(--color-ok)'
+                  : 'var(--text-primary)'
+                : isNearReading
+                  ? isInTune
+                    ? 'var(--color-ok)'
+                    : 'var(--accent)'
+                  : 'var(--text-muted)';
+              return (
+                <line
+                  key={tk.cents}
+                  x1={x1}
+                  y1={y1}
+                  x2={x2}
+                  y2={y2}
+                  stroke={stroke}
+                  strokeWidth={tk.isZero ? 2.4 : tk.isMajor ? 1.8 : tk.isMid ? 1.2 : 0.9}
+                  strokeLinecap="round"
+                  opacity={tk.isZero || isNearReading ? 1 : tk.edgeFade}
+                />
+              );
+            })}
+
+            {/* Scale Numerals (-50 / -25 / 0 / +25 / +50) */}
+            <text x="26" y="160" fontSize="10" className="fill-[var(--text-muted)] font-readout">
+              -50¢
             </text>
-            <text x="140" y="15" textAnchor="middle" fontSize="11" fontWeight="800" fill="#10B981">
-              {t('准', 'IN TUNE')}
+            <text
+              x="160"
+              y="18"
+              textAnchor="middle"
+              fontSize="10.5"
+              fontWeight="700"
+              fill={isInTune ? 'var(--color-ok)' : 'var(--text-secondary)'}
+              className="font-readout"
+            >
+              {isInTune ? t('0¢ · IN TUNE', '0¢ · IN TUNE') : '0¢'}
             </text>
-            <text x="268" y="144" textAnchor="end" fontSize="11" fontWeight="700" className="fill-slate-400">
-              {t('偏高(拧松)', 'Sharp')}
+            <text
+              x="294"
+              y="160"
+              textAnchor="end"
+              fontSize="10"
+              className="fill-[var(--text-muted)] font-readout"
+            >
+              +50¢
             </text>
-            <g transform={`rotate(${needleAngle} 140 126)`} className="transition-transform duration-100">
+
+            {/* 60fps Damped Physical Needle (mutated smoothly via ref) */}
+            <g ref={needleGroupRef} transform="rotate(0 160 152)">
               <line
-                x1="140"
-                y1="126"
-                x2="140"
-                y2="34"
-                stroke={isInTune ? '#10B981' : '#FF2D55'}
-                strokeWidth="4"
+                x1="160"
+                y1="152"
+                x2="160"
+                y2="46"
+                stroke={
+                  !reading
+                    ? 'var(--text-muted)'
+                    : isInTune
+                      ? 'var(--color-ok)'
+                      : 'var(--accent)'
+                }
+                strokeWidth={reading ? 2.6 : 1.8}
                 strokeLinecap="round"
+                opacity={reading ? 1 : 0.45}
               />
-              <circle cx="140" cy="126" r="8" fill={isInTune ? '#10B981' : '#FF2D55'} />
+              <circle
+                cx="160"
+                cy="152"
+                r="6"
+                fill="var(--bg-card)"
+                stroke={
+                  !reading
+                    ? 'var(--text-muted)'
+                    : isInTune
+                      ? 'var(--color-ok)'
+                      : 'var(--accent)'
+                }
+                strokeWidth="2.5"
+              />
             </g>
           </svg>
 
-          <div className="mt-2 space-y-2">
-            <div className={`text-4xl font-black tracking-tight ${isInTune ? 'text-emerald-500' : 'text-[var(--text-primary)]'}`}>
-              {reading ? reading.noteName : `${targetString.num}弦 · ${targetString.label}`}
+          {/* Note + Octave + Live/Target Hz + Signed Cents (All Tabular Monospace) */}
+          <div className="mt-1 space-y-2.5 w-full">
+            <div className="flex items-baseline justify-center gap-1.5">
+              <span
+                className={`text-[44px] leading-none font-bold tracking-tight font-readout ${
+                  isInTune ? 'text-[var(--color-ok)]' : 'text-[var(--text-primary)]'
+                }`}
+              >
+                {reading ? reading.noteName : targetString.label}
+              </span>
+              <span className="text-[18px] font-semibold font-readout text-[var(--text-muted)]">
+                {reading ? reading.octave : targetString.octave}
+              </span>
             </div>
 
-            {/* Huge Unmistakable Plain-Chinese Action Instruction */}
+            {/* Precision 3-Column Instrument Telemetry */}
+            <div className="grid grid-cols-3 gap-2 max-w-xs mx-auto text-center">
+              <div className="rounded-[10px] bg-[var(--bg-soft)] py-1.5 px-2">
+                <div className="text-[10px] text-[var(--text-muted)]">{t('目标弦', 'Target')}</div>
+                <div className="text-[12.5px] font-semibold font-readout text-[var(--text-primary)]">
+                  {targetString.num}弦 {targetFreq.toFixed(1)}Hz
+                </div>
+              </div>
+              <div className="rounded-[10px] bg-[var(--bg-soft)] py-1.5 px-2">
+                <div className="text-[10px] text-[var(--text-muted)]">{t('音分偏差', 'Cents')}</div>
+                <div
+                  className={`text-[12.5px] font-bold font-readout ${
+                    !reading
+                      ? 'text-[var(--text-muted)]'
+                      : isInTune
+                        ? 'text-[var(--color-ok)]'
+                        : 'text-[var(--accent)]'
+                  }`}
+                >
+                  {formattedCents}
+                </div>
+              </div>
+              <div className="rounded-[10px] bg-[var(--bg-soft)] py-1.5 px-2">
+                <div className="text-[10px] text-[var(--text-muted)]">{t('实测频率', 'Live')}</div>
+                <div className="text-[12.5px] font-semibold font-readout text-[var(--text-primary)]">
+                  {reading ? `${reading.frequency.toFixed(1)}Hz` : '--.-Hz'}
+                </div>
+              </div>
+            </div>
+
+            {/* Plain-Language Action Cue (Zero Emoji) */}
             <div
-              className={`inline-flex items-center px-3.5 py-1.5 rounded-full text-[13.5px] font-extrabold ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-semibold ${
                 isInTune
-                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
                   : reading
-                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
               }`}
             >
-              {!listening
-                ? t('点下方红色按钮，拨响琴弦就能调准', 'Tap Start below, then pluck any string')
-                : !reading
-                  ? t('正在听声，请拨响一根空弦…', 'Listening… pluck an open string')
-                  : isInTune
-                    ? t('✅ 刚合适！这根弦调准啦', '✅ Perfectly in tune!')
-                    : displayCents < 0
-                      ? t('⬆️ 音偏低 → 把对应弦钮拧紧一点', '⬆️ Flat — tighten the tuning peg')
-                      : t('⬇️ 音偏高 → 把对应弦钮拧松一点', '⬇️ Sharp — loosen the tuning peg')}
+              {!listening ? (
+                <>
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>{t('点击下方按钮开启调音，拨响空弦即可识别', 'Tap Start below, then pluck any open string')}</span>
+                </>
+              ) : !reading ? (
+                <>
+                  <Radio className="w-3.5 h-3.5 animate-pulse" />
+                  <span>{t('正在听声，请拨响一根空弦…', 'Listening… pluck an open string')}</span>
+                </>
+              ) : isInTune ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{t('音高精准，这根弦已调准', 'In tune — pitch locked')}</span>
+                </>
+              ) : rawTargetCents < 0 ? (
+                <>
+                  <ArrowUp className="w-3.5 h-3.5" />
+                  <span>{t('音偏低 · 将对应弦钮稍微拧紧', 'Flat — tighten the tuning peg slightly')}</span>
+                </>
+              ) : (
+                <>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                  <span>{t('音偏高 · 将对应弦钮稍微拧松', 'Sharp — loosen the tuning peg slightly')}</span>
+                </>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Primary Big Mic Toggle */}
+        {/* Primary Mic Toggle */}
         <button
           type="button"
           onClick={() => void toggleListening()}
-          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-full font-extrabold text-[15px] shadow-md transition-all active:scale-95 ${
+          className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 h-12 rounded-full font-semibold text-[15px] transition active:scale-95 ${
             listening
-              ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
-              : 'bg-[var(--accent)] text-white hover:opacity-95'
+              ? 'bg-[var(--text-primary)] text-[var(--bg-page)]'
+              : 'bg-[var(--accent)] text-white'
           }`}
         >
           {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
           {listening ? t('停止调音', 'Stop Tuner') : t('开始麦克风调音', 'Start Mic Tuner')}
         </button>
 
-        {error && <p className="text-xs text-rose-500 font-medium">{error}</p>}
+        {error && <p className="text-[12px] text-[var(--accent)] font-medium">{error}</p>}
 
-        {/* 6 Interactive Reference String Pegs */}
-        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
-          <div className="text-[12px] font-semibold text-[var(--text-muted)]">
-            {t('点任意琴弦，先听标准原声（6 弦最粗，1 弦最细）', 'Tap any string to hear its standard pitch')}
+        {/* 6 Interactive Reference String Pegs with Graduated String Gauge Lines */}
+        <div className="pt-3.5 border-t border-[var(--border-subtle)] space-y-2.5">
+          <div className="text-[12px] font-medium text-[var(--text-muted)]">
+            {t('点按琴弦试听标准音（6 弦最粗 → 1 弦最细）', 'Tap any string for standard reference tone')}
           </div>
           <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
             {tuning.strings.map((s, idx) => {
               const active = selectedStrIdx === idx;
+              const gaugeHeight = Math.max(1, 3.5 - idx * 0.48);
               return (
                 <button
                   key={s.num}
@@ -237,18 +470,26 @@ export const TunerPage: React.FC = () => {
                     setSelectedStrIdx(idx);
                     guitarSynth.playNote(s.midi, { volume: 0.72 });
                   }}
-                  className={`py-2.5 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-95 ${
+                  className={`py-2.5 px-1 rounded-[13px] border flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
                     active
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
-                      : 'bg-[var(--bg-soft)] text-[var(--text-primary)] border-transparent hover:border-[var(--accent)]/40'
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-primary)] border-transparent hover:border-[var(--border-subtle)]'
                   }`}
                 >
-                  <span className="text-[10px] opacity-80 font-bold">{s.num}弦</span>
-                  <span className="text-[15px] font-black leading-tight">{s.label}</span>
+                  <span className="text-[10px] opacity-75 font-readout">{s.num}弦</span>
+                  <span className="text-[15px] font-bold font-readout leading-none">
+                    {s.label}
+                    <span className="text-[10px] opacity-75">{s.octave}</span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`w-6 rounded-full ${active ? 'bg-white/80' : 'bg-[var(--text-muted)]/45'}`}
+                    style={{ height: `${gaugeHeight}px` }}
+                  />
                   {s.hintZh ? (
-                    <span className="text-[9px] opacity-75">{s.hintZh}</span>
+                    <span className="text-[9px] opacity-75 leading-none">{s.hintZh}</span>
                   ) : (
-                    <Volume2 className="w-3 h-3 opacity-65 mt-0.5" />
+                    <Volume2 className="w-3 h-3 opacity-60" />
                   )}
                 </button>
               );
@@ -257,54 +498,58 @@ export const TunerPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Clean Collapsible Advanced Options (Special Tunings / Manual Lock / A4) */}
+      {/* Collapsible Calibration & Alternate Tunings */}
       <section className="ios-group overflow-hidden">
         <button
           type="button"
           onClick={() => setShowMore((v) => !v)}
-          className="w-full px-4 py-3 flex items-center justify-between text-[13.5px] font-semibold text-[var(--text-secondary)] active:bg-[var(--ios-fill)]"
+          className="w-full px-4 py-3 flex items-center justify-between text-[13px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-soft)]/50 transition"
         >
-          <span>
-            {tuning.name} · {autoMode ? t('自动认弦', 'Auto') : t('锁死当前弦', 'Manual')}
+          <span className="font-readout">
+            {tuning.name} · {autoMode ? t('自动认弦', 'Auto') : t('手动锁弦', 'Manual')} · A={a4}Hz
           </span>
           <ChevronDown className={`w-4 h-4 transition-transform ${showMore ? 'rotate-180' : ''}`} />
         </button>
 
         {showMore && (
-          <div className="p-4 pt-2 border-t border-[var(--ios-separator)] space-y-3">
+          <div className="p-4 pt-3 border-t border-[var(--ios-separator)] space-y-3">
             <div className="flex flex-wrap gap-1.5">
               {TUNINGS.map((p) => (
                 <button
                   key={p.id}
                   type="button"
                   onClick={() => setTuningId(p.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border ${
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition ${
                     tuningId === p.id
-                      ? 'bg-[var(--text-primary)] text-[var(--bg-card)] border-transparent'
-                      : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] border-transparent'
+                      ? 'bg-[var(--text-primary)] text-[var(--bg-page)]'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
                   }`}
                 >
                   {p.name}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-[var(--text-muted)]">{lang === 'zh' ? tuning.descZh : tuning.descEn}</p>
-            <div className="flex items-center gap-2 pt-1">
+            <p className="text-[12px] text-[var(--text-muted)]">
+              {lang === 'zh' ? tuning.descZh : tuning.descEn}
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setAutoMode((v) => !v)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold ${
-                  autoMode ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition ${
+                  autoMode
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
                 }`}
               >
-                {autoMode ? t('当前：自动认弦', 'Mode: Auto') : t('当前：锁死当前弦', 'Mode: Manual')}
+                {autoMode ? t('模式：自动认弦', 'Mode: Auto') : t('模式：锁死当前弦', 'Mode: Manual')}
               </button>
               <button
                 type="button"
                 onClick={() => setA4((v) => (v === 440 ? 432 : v === 432 ? 442 : 440))}
-                className="px-3 py-1.5 rounded-full bg-[var(--bg-soft)] text-xs font-bold text-[var(--text-secondary)]"
+                className="px-3 py-1.5 rounded-full bg-[var(--bg-soft)] text-[12px] font-semibold font-readout text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
-                基准音 A={a4}Hz
+                基准音 A4 = {a4} Hz
               </button>
             </div>
           </div>

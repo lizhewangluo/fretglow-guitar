@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   CheckCircle2,
@@ -8,12 +8,12 @@ import {
   Copy,
   Gift,
   GraduationCap,
+  MapPin,
   QrCode,
   RefreshCw,
   Share2,
   ShieldCheck,
   ShoppingBag,
-  Sparkles,
   Upload,
   Users,
   Wallet,
@@ -55,10 +55,16 @@ const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
 
 export const CoursesRewardsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, refreshAuthUser } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') === 'rewards' ? 'rewards' : 'courses';
-  const [tab, setTab] = useState<'courses' | 'rewards'>(initialTab);
+  const routeWantsRewards =
+    location.pathname === '/rewards' || searchParams.get('tab') === 'rewards';
+  const [tab, setTab] = useState<'courses' | 'rewards'>(routeWantsRewards ? 'rewards' : 'courses');
+
+  useEffect(() => {
+    setTab(location.pathname === '/rewards' || searchParams.get('tab') === 'rewards' ? 'rewards' : 'courses');
+  }, [location.pathname, searchParams]);
 
   // Catalog state
   const [loading, setLoading] = useState(true);
@@ -130,6 +136,18 @@ export const CoursesRewardsPage: React.FC = () => {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    if (!checkoutCourse && !activeOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        setCheckoutCourse(null);
+        setActiveOrder(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [checkoutCourse, activeOrder, submitting]);
 
   const copyText = async (text: string, label: string) => {
     try {
@@ -325,17 +343,19 @@ export const CoursesRewardsPage: React.FC = () => {
           setSearchParams(next === 'rewards' ? { tab: 'rewards' } : {});
         }}
         options={[
-          { value: 'courses', label: '🛒 精品课程（0 扣率）' },
-          { value: 'rewards', label: '💰 推荐抽成 / 积分' },
+          { value: 'courses', label: '精品课程（0 扣率）' },
+          { value: 'rewards', label: '推荐抽成与积分' },
         ]}
       />
 
       {toast && (
         <div
-          className={`rounded-[12px] px-3.5 py-2.5 text-[13px] font-semibold flex items-center gap-2 ${
+          role="status"
+          aria-live="polite"
+          className={`fixed top-[calc(52px+env(safe-area-inset-top,0px))] left-1/2 -translate-x-1/2 z-[65] max-w-md w-[calc(100%-32px)] rounded-[12px] px-3.5 py-2.5 text-[13px] font-semibold flex items-center gap-2 shadow-lg border ${
             toast.ok
-              ? 'bg-[#34C759]/15 text-[#1f7a36] dark:text-[#4ade80]'
-              : 'bg-[#FF3B30]/15 text-[#c81e1e] dark:text-[#f87171]'
+              ? 'bg-[var(--bg-card)] text-[var(--color-ok)] border-[var(--color-ok)]/30'
+              : 'bg-[var(--bg-card)] text-[var(--accent)] border-[var(--accent)]/30'
           }`}
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -348,13 +368,13 @@ export const CoursesRewardsPage: React.FC = () => {
       {/* ================================================================= */}
       {tab === 'courses' && (
         <div className="space-y-4">
-          {/* Interactive Self-Paced 40-Lesson Curriculum Entry */}
+          {/* Interactive Self-Paced 42-Lesson Curriculum Entry */}
           <button
             type="button"
             onClick={() => navigate('/training')}
-            className="w-full text-left ios-group p-4 flex items-center gap-3.5 bg-gradient-to-r from-[#007AFF]/10 via-[#5856D6]/8 to-transparent border border-[#007AFF]/20 active:opacity-80 transition-opacity"
+            className="w-full text-left ios-group p-4 flex items-center gap-3.5 hover:border-[var(--accent)]/40 active:opacity-80 transition"
           >
-            <span className="w-11 h-11 rounded-[13px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-white inline-flex items-center justify-center shrink-0 shadow-xs">
+            <span className="w-11 h-11 rounded-[12px] bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0">
               <GraduationCap className="w-6 h-6" />
             </span>
             <div className="flex-1 min-w-0">
@@ -362,14 +382,14 @@ export const CoursesRewardsPage: React.FC = () => {
                 佳茵在线互动教程 · 42 关从零学起
               </div>
               <div className="text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
-                民谣四套课（27 关）+ 电吉他实战（15 关）· 亮灯指板/分解/扫弦/Funk 真琴跟练
+                民谣四套课（27 关）+ 电吉他实战（15 关）· 6 线 TAB 与实弹引擎
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[#007AFF] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--accent)] shrink-0" />
           </button>
 
           {/* Zero-fee & Referral Trust Banner */}
-          <div className="ios-group p-4 bg-gradient-to-br from-[#FA2D48]/8 to-[#FF9500]/8 space-y-2">
+          <div className="ios-group p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--text-primary)]">
                 <ShieldCheck className="w-4 h-4 text-[#34C759]" />
@@ -669,7 +689,7 @@ export const CoursesRewardsPage: React.FC = () => {
           {/* Payout / Points Redemption Form */}
           <section className="ios-group p-4 space-y-3">
             <div className="text-[15px] font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#FF9500]" /> 申请提现 / 积分抵扣
+              <Wallet className="w-4 h-4 text-[var(--accent)]" /> 申请提现 / 积分抵扣
             </div>
             <IosSegmentedControl
               size="sm"
@@ -682,7 +702,7 @@ export const CoursesRewardsPage: React.FC = () => {
             />
             <form onSubmit={(e) => void handleRequestPayout(e)} className="space-y-3">
               {payoutKind === 'cash' ? (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="text-[11.5px] font-semibold text-[var(--text-muted)] block mb-1">
                       提现金额（元，满 ¥10 起）
@@ -855,19 +875,26 @@ export const CoursesRewardsPage: React.FC = () => {
       {/* ================================================================= */}
       {(checkoutCourse || activeOrder) && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="course-checkout-title"
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) {
+            if (e.target === e.currentTarget && !submitting) {
               setCheckoutCourse(null);
               setActiveOrder(null);
             }
           }}
         >
-          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-[22px] sm:rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 space-y-4 safe-bottom">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-[22px] sm:rounded-[20px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-5 space-y-4 safe-bottom">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-[17px] font-bold text-[var(--text-primary)]">
-                  {activeOrder ? '第 2 步：0 扣率扫码付款' : '第 1 步：确认报名信息'}
+                <h3 id="course-checkout-title" className="text-[17px] font-bold text-[var(--text-primary)]">
+                  {activeOrder
+                    ? activeOrder.payment_channel === 'offline_store'
+                      ? '第 2 步：到店核销凭证'
+                      : '第 2 步：0 扣率扫码付款'
+                    : '第 1 步：确认报名信息'}
                 </h3>
                 <p className="text-[12px] text-[var(--text-muted)]">
                   {activeOrder?.course_title || checkoutCourse?.title}
@@ -875,12 +902,13 @@ export const CoursesRewardsPage: React.FC = () => {
               </div>
               <button
                 type="button"
+                disabled={submitting}
                 onClick={() => {
                   setCheckoutCourse(null);
                   setActiveOrder(null);
                 }}
                 aria-label="关闭弹窗"
-                className="w-9 h-9 rounded-full bg-[var(--bg-soft)] flex items-center justify-center text-[var(--text-secondary)]"
+                className="w-9 h-9 rounded-full bg-[var(--bg-soft)] flex items-center justify-center text-[var(--text-secondary)] disabled:opacity-40"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -994,7 +1022,27 @@ export const CoursesRewardsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Teacher Zero-Fee QR Codes */}
+                  {/* Step 2 Content: Offline Store Slip OR Zero-Fee Online QR */}
+                  {activeOrder.payment_channel === 'offline_store' ? (
+                    <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-soft)]/50 p-4 space-y-2.5 text-[12.5px]">
+                      <div className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 text-[var(--accent)]" />
+                        临城门店到店付款核销
+                      </div>
+                      <p className="text-[var(--text-secondary)] leading-relaxed">
+                        订单已同步至冯老师后台。到店出示上方订单号{' '}
+                        <strong className="font-readout text-[var(--text-primary)]">{activeOrder.order_no}</strong>{' '}
+                        现场付款即可即时开通课程权限与推荐奖励。
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(paymentConfig?.wechatId || 'Flining1990', '冯老师微信号')}
+                        className="h-9 px-3 rounded-[9px] bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[12px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> 复制冯老师微信号：{paymentConfig?.wechatId || 'Flining1990'}
+                      </button>
+                    </div>
+                  ) : (
                   <div className="rounded-[14px] border border-[var(--border-subtle)] p-3.5 text-center space-y-2.5">
                     <div className="text-[13px] font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
                       <QrCode className="w-4 h-4 text-[#07C160]" />
@@ -1044,8 +1092,10 @@ export const CoursesRewardsPage: React.FC = () => {
                       <Copy className="w-3.5 h-3.5" /> 复制冯老师微信号：{paymentConfig?.wechatId || 'Flining1990'}
                     </button>
                   </div>
+                  )}
 
-                  {/* Optional Transfer Screenshot */}
+                  {/* Optional Transfer Screenshot (online QR only) */}
+                  {activeOrder.payment_channel !== 'offline_store' && (
                   <div className="space-y-1.5">
                     <label className="text-[12px] font-semibold text-[var(--text-muted)] block">
                       上传付款截图（选填，上传后老师核销更快）
@@ -1064,15 +1114,20 @@ export const CoursesRewardsPage: React.FC = () => {
                       <img src={proofPreview} alt="付款凭证预览" className="max-h-36 rounded-xl mx-auto border border-[var(--border-subtle)]" />
                     )}
                   </div>
+                  )}
 
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleSubmitProof()}
-                    className="w-full h-12 rounded-[12px] bg-[#34C759] text-white text-[15px] font-bold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-50"
+                    className="w-full h-12 rounded-[12px] bg-[var(--color-ok)] text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 disabled:opacity-50"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    {submitting ? '提交中…' : '我已完成付款，通知老师开课'}
+                    {submitting
+                      ? '提交中…'
+                      : activeOrder.payment_channel === 'offline_store'
+                        ? '已记下订单号，通知老师备课'
+                        : '我已完成付款，通知老师开课'}
                   </button>
                 </div>
               )

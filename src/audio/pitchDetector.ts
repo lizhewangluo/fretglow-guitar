@@ -135,12 +135,18 @@ export class MicPitchListener {
   private buffer: Float32Array<ArrayBuffer> | null = null;
   private rafId: number | null = null;
   private running = false;
+  private a4 = 440;
+
+  public setA4(hz: number): void {
+    this.a4 = hz;
+  }
 
   public async start(
     onReading: (reading: PitchReading | null, rawRms: number) => void,
     a4 = 440
   ): Promise<void> {
     this.stop();
+    this.a4 = a4;
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('当前环境不支持麦克风权限');
     }
@@ -177,7 +183,7 @@ export class MicPitchListener {
       let sumSq = 0;
       for (let i = 0; i < this.buffer.length; i++) sumSq += this.buffer[i] * this.buffer[i];
       const rms = Math.sqrt(sumSq / this.buffer.length);
-      const reading = detectPitchYIN(this.buffer, this.ctx.sampleRate, a4, 65, 1100, rms);
+      const reading = detectPitchYIN(this.buffer, this.ctx.sampleRate, this.a4, 65, 1100, rms);
       onReading(reading, rms);
       this.rafId = requestAnimationFrame(tick);
     };

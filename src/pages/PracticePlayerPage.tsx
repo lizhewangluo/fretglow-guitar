@@ -12,7 +12,7 @@ import {
   Minus,
   Plus,
   Gauge,
-  Sparkles,
+  Bookmark,
   Activity,
   Maximize2,
   TrendingUp,
@@ -125,6 +125,23 @@ export const PracticePlayerPage: React.FC = () => {
   const playEventRef = useRef(0);
   const playBeatRef = useRef(0);
   const targetPcsRef = useRef<Set<number>>(new Set());
+  const bpmRef = useRef(bpm);
+  const capoRef = useRef(capo);
+  const voiceRef = useRef(voice);
+  const metronomeOnRef = useRef(metronomeOn);
+  const guideAudioOnRef = useRef(guideAudioOn);
+  const adaptiveRef = useRef(adaptive);
+  const micOnRef = useRef(micOn);
+  const progressiveOnRef = useRef(progressiveOn);
+
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { capoRef.current = capo; }, [capo]);
+  useEffect(() => { voiceRef.current = voice; }, [voice]);
+  useEffect(() => { metronomeOnRef.current = metronomeOn; }, [metronomeOn]);
+  useEffect(() => { guideAudioOnRef.current = guideAudioOn; }, [guideAudioOn]);
+  useEffect(() => { adaptiveRef.current = adaptive; }, [adaptive]);
+  useEffect(() => { micOnRef.current = micOn; }, [micOn]);
+  useEffect(() => { progressiveOnRef.current = progressiveOn; }, [progressiveOn]);
 
   const cur = flatMeasures[curIdx] ?? flatMeasures[0];
   const next = flatMeasures[(curIdx + 1) % flatMeasures.length];
@@ -381,7 +398,6 @@ export const PracticePlayerPage: React.FC = () => {
     if (events.length === 0) return;
 
     guitarSynth.unlock();
-    const beatMs = (60 / Math.max(40, bpm)) * 1000;
     let cancelled = false;
 
     const minEv = activeLoopRange ? activeLoopRange[0] : 0;
@@ -397,7 +413,6 @@ export const PracticePlayerPage: React.FC = () => {
     }
     setPlayEpoch((e) => e + 1);
 
-    // Precompute beat offset within each measure so metronome & beat indicator stay exact
     const measureBeatAccum: number[] = new Array(events.length).fill(0);
     let localBeat = 0;
     let prevM = -1;
@@ -419,12 +434,11 @@ export const PracticePlayerPage: React.FC = () => {
       const mIdx = ev.measureIndex ?? 0;
       const prevMeasureIdx = playIdxRef.current;
 
-      // Measure-change scoring & adaptive speed-up logic
       if (mIdx !== prevMeasureIdx && evIdx !== minEv) {
-        const matched = !micOn || barMatchedRef.current;
+        const matched = !micOnRef.current || barMatchedRef.current;
         if (matched) {
           setStreak((s) => s + 1);
-          if (adaptive && micOn && !progressiveOn) {
+          if (adaptiveRef.current && micOnRef.current && !progressiveOnRef.current) {
             setBpm((prev) => {
               const nextBpm = Math.min(song.bpm + 16, prev + 2);
               if (nextBpm !== prev) setStatusNotice(t('稳住了，自适应 +2 BPM', 'Locked in, +2 BPM'));
@@ -433,7 +447,7 @@ export const PracticePlayerPage: React.FC = () => {
           }
         } else {
           setStreak(0);
-          if (adaptive && micOn && !progressiveOn) {
+          if (adaptiveRef.current && micOnRef.current && !progressiveOnRef.current) {
             setBpm((prev) => {
               const nextBpm = Math.max(48, prev - 4);
               setStatusNotice(t('检测到停顿，自动降速 -4 BPM', 'Easing -4 BPM'));
@@ -454,16 +468,15 @@ export const PracticePlayerPage: React.FC = () => {
       setCurIdx(mIdx);
       setBeat(wholeBeat);
 
-      // Fire metronome click cleanly on integer beat boundaries
-      if (metronomeOn && Math.abs(beatInBar - Math.round(beatInBar)) < 0.05) {
+      if (metronomeOnRef.current && Math.abs(beatInBar - Math.round(beatInBar)) < 0.05) {
         guitarSynth.playMetronomeClick(Math.round(beatInBar) === 0 ? 'strong' : 'normal', 'wood', 0.62);
       }
-      // Fire realistic Karplus-Strong arpeggio / strum event!
-      if (guideAudioOn) {
-        playTabNoteEvent(ev, capo, voice);
+      if (guideAudioOnRef.current) {
+        playTabNoteEvent(ev, capoRef.current, voiceRef.current);
       }
 
-      const waitMs = Math.max(60, Math.round(ev.beats * beatMs));
+      const curBeatMs = (60 / Math.max(40, bpmRef.current)) * 1000;
+      const waitMs = Math.max(60, Math.round(ev.beats * curBeatMs));
       timerRef.current = window.setTimeout(() => {
         if (cancelled) return;
         let nextEv = evIdx + 1;
@@ -477,7 +490,7 @@ export const PracticePlayerPage: React.FC = () => {
           }
         }
 
-        if (wrappedLoop && progressiveOn) {
+        if (wrappedLoop && progressiveOnRef.current) {
           progLoopsRef.current += 1;
           setProgLoopsDone(progLoopsRef.current);
           if (progLoopsRef.current % 2 === 0 && progPctRef.current < 100) {
@@ -485,6 +498,7 @@ export const PracticePlayerPage: React.FC = () => {
             progPctRef.current = newPct;
             setProgPct(newPct);
             const newBpm = Math.round((song.bpm * newPct) / 100);
+            bpmRef.current = newBpm;
             setBpm(newBpm);
             setStatusNotice(
               newPct >= 100
@@ -507,7 +521,7 @@ export const PracticePlayerPage: React.FC = () => {
         timerRef.current = null;
       }
     };
-  }, [playing, bpm, metronomeOn, guideAudioOn, capo, voice, activeLoopRange, adaptive, micOn, progressiveOn, tabTimeline, song.id, song.bpm]);
+  }, [playing, activeLoopRange, tabTimeline, song.id, song.bpm]);
 
   const upcomingBars = useMemo(() => {
     return [0, 1, 2, 3].map((offset) => flatMeasures[(curIdx + offset) % flatMeasures.length]);
@@ -925,12 +939,12 @@ export const PracticePlayerPage: React.FC = () => {
           </button>
         </div>
 
-        {/* 1-Tap Beginner Slow-Down Presets */}
+        {/* 1-Tap Beginner Slow-Down Presets (Clean Monospace, Zero Emoji) */}
         <div className="grid grid-cols-3 gap-1.5">
           {[
-            { pct: 0.7, label: '🐢 慢练 0.7×' },
-            { pct: 0.85, label: '🚶 偏慢 0.85×' },
-            { pct: 1, label: '▶ 原速 1×' },
+            { pct: 0.7, label: t('慢练 0.7×', 'Slow 0.7×') },
+            { pct: 0.85, label: t('偏慢 0.85×', 'Steady 0.85×') },
+            { pct: 1, label: t('原速 1.0×', 'Original 1.0×') },
           ].map((sp) => {
             const targetBpm = Math.max(40, Math.round(song.bpm * sp.pct));
             const active = Math.abs(bpm - targetBpm) <= 2;
@@ -939,10 +953,10 @@ export const PracticePlayerPage: React.FC = () => {
                 key={sp.pct}
                 type="button"
                 onClick={() => setBpm(targetBpm)}
-                className={`h-8 rounded-lg text-[12px] font-semibold transition-colors ${
+                className={`h-8 rounded-[9px] text-[12px] font-semibold font-readout transition-colors ${
                   active
                     ? 'bg-[var(--accent)] text-white'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {sp.label}
@@ -1166,8 +1180,8 @@ export const PracticePlayerPage: React.FC = () => {
               onClick={() => setTipIdx((i) => (tips.length > 0 ? (i + 1) % tips.length : 0))}
               className="w-full ios-group p-3.5 text-left flex items-start gap-3 active:bg-[var(--ios-fill)] transition-colors"
             >
-              <IosSquircleIcon bg="#FF9500" size="sm">
-                <Sparkles className="w-3.5 h-3.5" />
+              <IosSquircleIcon bg="#27272A" size="sm">
+                <Bookmark className="w-3.5 h-3.5" />
               </IosSquircleIcon>
               <div className="flex-1 min-w-0">
                 <div className="text-[13px] font-semibold text-[var(--text-primary)]">

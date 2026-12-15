@@ -55,37 +55,54 @@ const SpiderCrawlDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
   const [step, setStep] = useState(0); // 0..23 across 6 strings
   const [elapsed, setElapsed] = useState(0);
   const loggedRef = useRef(false);
+  const bpmRef = useRef(bpm);
+  const baseFretRef = useRef(baseFret);
+  const stepRef = useRef(step);
+
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { baseFretRef.current = baseFret; }, [baseFret]);
+  useEffect(() => { stepRef.current = step; }, [step]);
 
   const curString = Math.floor((step % 24) / 4); // 0=6E .. 5=1e
   const curFinger = pattern[step % 4];
-  const curFret = baseFret + curFinger - 1;
 
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const ms = Math.round((60 / bpm) * 1000);
-    let localStep = step;
+    let localStep = stepRef.current;
+    let timerId: number | null = null;
+    let cancelled = false;
 
     const playStep = (s: number) => {
       const strIdx = Math.floor((s % 24) / 4);
       const fing = pattern[s % 4];
-      guitarSynth.playStringFret(strIdx, baseFret + fing - 1, { volume: 0.62 });
+      guitarSynth.playStringFret(strIdx, baseFretRef.current + fing - 1, { volume: 0.62 });
       guitarSynth.playMetronomeClick(s % 4 === 0 ? 'strong' : 'normal', 'wood', 0.35);
     };
 
-    playStep(localStep);
-    const id = window.setInterval(() => {
-      localStep = (localStep + 1) % 24;
-      setStep(localStep);
-      setElapsed((e) => e + ms / 1000);
+    const tick = () => {
+      if (cancelled) return;
       playStep(localStep);
-      if (localStep === 23 && !loggedRef.current) {
-        loggedRef.current = true;
-        logPractice('warmup', 2, 'warmup');
-      }
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [playing, bpm, baseFret]);
+      const ms = Math.round((60 / Math.max(40, bpmRef.current)) * 1000);
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        localStep = (localStep + 1) % 24;
+        stepRef.current = localStep;
+        setStep(localStep);
+        setElapsed((e) => e + ms / 1000);
+        if (localStep === 23 && !loggedRef.current) {
+          loggedRef.current = true;
+          logPractice('warmup', 2, 'warmup');
+        }
+        tick();
+      }, ms);
+    };
+    tick();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [playing, logPractice]);
 
   return (
     <div className="space-y-4">
@@ -115,7 +132,7 @@ const SpiderCrawlDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
                           ? 'scale-105 text-white shadow-lg border-white'
                           : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10'
                       }`}
-                      style={isActive ? { backgroundColor: fColor, boxShadow: `0 0 14px ${fColor}` } : undefined}
+                      style={isActive ? { backgroundColor: fColor } : undefined}
                     >
                       {isActive ? `指${offset} · ${fretNum}品` : `${fretNum}`}
                     </button>
@@ -173,20 +190,28 @@ const StrumPatternDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
   const [subStep, setSubStep] = useState(0); // 0..7 (8th notes)
   const [chordIdx, setChordIdx] = useState(0);
   const loggedRef = useRef(false);
+  const bpmRef = useRef(bpm);
+  const clickOnRef = useRef(clickOn);
+  const subStepRef = useRef(subStep);
+  const chordIdxRef = useRef(chordIdx);
+
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { clickOnRef.current = clickOn; }, [clickOn]);
 
   const curChord = findChordByName(chords[chordIdx]);
 
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const eighthMs = Math.round((60 / bpm / 2) * 1000);
-    let s = subStep;
-    let cIdx = chordIdx;
+    let s = subStepRef.current;
+    let cIdx = chordIdxRef.current;
+    let timerId: number | null = null;
+    let cancelled = false;
 
     const trigger = (stepNow: number, chordNow: number) => {
       const sym = strokes[stepNow];
       const ch = findChordByName(chords[chordNow]);
-      if (clickOn && stepNow % 2 === 0) {
+      if (clickOnRef.current && stepNow % 2 === 0) {
         guitarSynth.playMetronomeClick(stepNow === 0 ? 'strong' : 'normal', 'wood', 0.45);
       }
       if (sym === 'D' || sym === 'U') {
@@ -198,22 +223,33 @@ const StrumPatternDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
       }
     };
 
-    trigger(s, cIdx);
-    const id = window.setInterval(() => {
-      s = (s + 1) % strokes.length;
-      if (s === 0) {
-        cIdx = (cIdx + 1) % chords.length;
-        setChordIdx(cIdx);
-        if (cIdx === 0 && !loggedRef.current) {
-          loggedRef.current = true;
-          logPractice('warmup', 3, 'warmup');
-        }
-      }
-      setSubStep(s);
+    const tick = () => {
+      if (cancelled) return;
       trigger(s, cIdx);
-    }, eighthMs);
-    return () => window.clearInterval(id);
-  }, [playing, bpm, clickOn]);
+      const eighthMs = Math.round((60 / Math.max(48, bpmRef.current) / 2) * 1000);
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        s = (s + 1) % strokes.length;
+        if (s === 0) {
+          cIdx = (cIdx + 1) % chords.length;
+          chordIdxRef.current = cIdx;
+          setChordIdx(cIdx);
+          if (cIdx === 0 && !loggedRef.current) {
+            loggedRef.current = true;
+            logPractice('warmup', 3, 'warmup');
+          }
+        }
+        subStepRef.current = s;
+        setSubStep(s);
+        tick();
+      }, eighthMs);
+    };
+    tick();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [playing, logPractice]);
 
   return (
     <div className="space-y-4">
@@ -222,15 +258,21 @@ const StrumPatternDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
         <div className="flex-1 w-full space-y-3">
           <div className="flex items-center justify-between text-xs font-bold">
             <span className="text-[var(--text-secondary)]">
-              {t('和弦循环', 'Chords')}: {chords.map((c, i) => (
-                <span key={c} className={`ml-1.5 px-2 py-0.5 rounded-md ${i === chordIdx ? 'bg-[var(--accent)] text-white' : 'bg-black/5 dark:bg-white/10'}`}>
+              {t('和弦循环', 'Chords')}:{' '}
+              {chords.map((c, i) => (
+                <span
+                  key={`${c}-${i}`}
+                  className={`ml-1.5 px-2 py-0.5 rounded-md font-readout ${
+                    i === chordIdx ? 'bg-[var(--accent)] text-white' : 'bg-black/5 dark:bg-white/10'
+                  }`}
+                >
                   {c}
                 </span>
               ))}
             </span>
           </div>
-          {/* 8th-Note Strum Arrows Grid */}
-          <div className="grid grid-cols-8 gap-1.5 text-center">
+          {/* 8th-Note Strum Arrows Grid (responsive 4-col on 375px, 8-col on sm+) */}
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-center">
             {strokes.map((sym, idx) => {
               const active = playing && subStep === idx;
               const beatLabel = idx % 2 === 0 ? `${idx / 2 + 1}` : '&';
@@ -269,7 +311,7 @@ const StrumPatternDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
             onClick={() => setClickOn((v) => !v)}
             className={`px-3 py-2 rounded-full text-xs font-bold border ${clickOn ? 'bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300' : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-muted)]'}`}
           >
-            🥁 {t('节拍器', 'Metronome')}
+            {t('节拍器', 'Metronome')}
           </button>
         </div>
 
@@ -295,35 +337,53 @@ const ChordSwitchDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
 
   const cur = findChordByName(cycle[idx]);
   const next = findChordByName(cycle[(idx + 1) % cycle.length]);
+  const bpmRef = useRef(bpm);
+  const beatRef = useRef(beat);
+  const idxRef = useRef(idx);
+
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
 
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const beatMs = Math.round((60 / bpm) * 1000);
-    let b = beat;
-    let i = idx;
+    let b = beatRef.current;
+    let i = idxRef.current;
+    let timerId: number | null = null;
+    let cancelled = false;
 
     guitarSynth.playMetronomeClick('strong', 'wood', 0.55);
     guitarSynth.strumChord(findChordByName(cycle[i]).frets, { volume: 0.55 });
 
-    const id = window.setInterval(() => {
-      b = (b + 1) % 4;
-      if (b === 0) {
-        i = (i + 1) % cycle.length;
-        setIdx(i);
-        setSwitches((sw) => {
-          const nw = sw + 1;
-          if (nw === 8) logPractice('warmup', 3, 'switch');
-          return nw;
-        });
-        guitarSynth.strumChord(findChordByName(cycle[i]).frets, { volume: 0.55 });
-      }
-      setBeat(b);
-      guitarSynth.playMetronomeClick(b === 0 ? 'strong' : 'normal', 'wood', 0.5);
-    }, beatMs);
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const beatMs = Math.round((60 / Math.max(40, bpmRef.current)) * 1000);
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        b = (b + 1) % 4;
+        beatRef.current = b;
+        if (b === 0) {
+          i = (i + 1) % cycle.length;
+          idxRef.current = i;
+          setIdx(i);
+          setSwitches((sw) => {
+            const nw = sw + 1;
+            if (nw === 8) logPractice('warmup', 3, 'switch');
+            return nw;
+          });
+          guitarSynth.strumChord(findChordByName(cycle[i]).frets, { volume: 0.55 });
+        }
+        setBeat(b);
+        guitarSynth.playMetronomeClick(b === 0 ? 'strong' : 'normal', 'wood', 0.5);
+        scheduleNext();
+      }, beatMs);
+    };
+    scheduleNext();
 
-    return () => window.clearInterval(id);
-  }, [playing, bpm]);
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [playing, logPractice]);
 
   return (
     <div className="space-y-4">
@@ -391,29 +451,38 @@ const RhythmTapDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
 
   const lastBeatTimeRef = useRef<number>(performance.now());
   const barGoodRef = useRef<number>(0);
+  const bpmRef = useRef(bpm);
+  const barRef = useRef(bar);
 
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+
+  // Self-rescheduling scheduler reading live bpmRef — fixes accel/adaptive 0ms double-hit flam!
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const beatMs = (60 / bpm) * 1000;
     let b = 0;
-    let curBar = bar;
+    let curBar = barRef.current;
     let curBpb = mode === 'meter34' ? (curBar % 2 === 0 ? 4 : 3) : mode === 'poly32' ? 3 : 4;
     let localAccent = [...accentMask];
+    let timerId: number | null = null;
+    let cancelled = false;
     setBeatsPerBar(curBpb);
 
     const tick = () => {
+      if (cancelled) return;
+      const curBeatMs = (60 / Math.max(48, bpmRef.current)) * 1000;
       lastBeatTimeRef.current = performance.now();
       const isStrong = b === 0 || localAccent.includes(b);
       guitarSynth.playMetronomeClick(isStrong ? 'strong' : 'normal', mode === 'poly32' ? 'rim' : 'wood', 0.72);
       if (mode === 'syncopated') {
-        guitarSynth.playMetronomeClick('sub', 'beep', 0.42, beatMs / 2000);
+        guitarSynth.playMetronomeClick('sub', 'beep', 0.42, curBeatMs / 2000);
       }
       setBeat(b);
       b++;
       if (b >= curBpb) {
         b = 0;
         curBar++;
+        barRef.current = curBar;
         setBar(curBar);
         if (mode === 'meter34') {
           curBpb = curBar % 2 === 0 ? 4 : 3;
@@ -425,23 +494,29 @@ const RhythmTapDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
           setAccentMask(localAccent);
         }
         if (mode === 'accel' && curBar % 2 === 0) {
-          setBpm((prev) => Math.min(160, prev + 6));
+          const nextBpm = Math.min(160, bpmRef.current + 6);
+          bpmRef.current = nextBpm;
+          setBpm(nextBpm);
         }
         if (mode === 'adaptive') {
-          if (barGoodRef.current >= 2) {
-            setBpm((prev) => Math.min(155, prev + 5));
-          } else {
-            setBpm((prev) => Math.max(50, prev - 5));
-          }
+          const nextBpm =
+            barGoodRef.current >= 2
+              ? Math.min(155, bpmRef.current + 5)
+              : Math.max(50, bpmRef.current - 5);
+          bpmRef.current = nextBpm;
+          setBpm(nextBpm);
           barGoodRef.current = 0;
         }
       }
+      timerId = window.setTimeout(tick, (60 / Math.max(48, bpmRef.current)) * 1000);
     };
 
     tick();
-    const id = window.setInterval(tick, beatMs);
-    return () => window.clearInterval(id);
-  }, [playing, bpm, mode]);
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [playing, mode]);
 
   const handleTap = () => {
     if (!playing) {
@@ -522,16 +597,23 @@ const RhythmTapDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
           })}
         </div>
 
-        {/* Big Tap Pad */}
+        {/* Big Tap Pad (Pointer + Space/Enter Keyboard Support) */}
         <button
+          type="button"
           onPointerDown={handleTap}
-          className="w-full max-w-xs py-6 rounded-3xl bg-gradient-to-br from-[#FF2D55] to-[#FF6B6B] text-white font-extrabold text-lg shadow-lg active:scale-95 transition-transform select-none"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.code === 'Space') {
+              e.preventDefault();
+              handleTap();
+            }
+          }}
+          className="w-full max-w-xs py-5 rounded-[18px] bg-[var(--accent)] text-white font-bold text-[17px] shadow-sm active:scale-[0.98] transition select-none"
         >
-          {playing ? t('跟着节拍点这里！', 'TAP ON THE BEAT!') : t('点击开始并跟拍', 'START & TAP')}
+          {playing ? t('跟着节拍敲击此处（或按空格）', 'TAP ON THE BEAT (or Space)') : t('点击开始并跟拍', 'START & TAP')}
         </button>
 
         {feedback && (
-          <div className={`text-sm font-extrabold ${feedback.color}`}>
+          <div className={`text-sm font-bold font-readout ${feedback.color}`}>
             {feedback.label} ({feedback.deltaMs > 0 ? `+${feedback.deltaMs}` : feedback.deltaMs} ms)
           </div>
         )}
@@ -736,8 +818,8 @@ const EarQuizDrill: React.FC<{ drill: DrillItem }> = ({ drill }) => {
         <div className="flex items-center justify-between pt-1">
           <span className={`text-xs font-extrabold ${answered === target.id ? 'text-emerald-600' : 'text-rose-500'}`}>
             {answered === target.id
-              ? t('✅ 听辨准确！', '✅ Spot on!')
-              : t(`❌ 正确答案：${target.labelZh}`, `❌ Correct: ${target.labelEn}`)}
+              ? t('听辨准确', 'Spot on')
+              : t(`正确答案：${target.labelZh}`, `Correct: ${target.labelEn}`)}
           </span>
           <button
             onClick={nextQuestion}
@@ -757,12 +839,14 @@ const FretIntervalDrill: React.FC<{ drill: DrillItem }> = () => {
   const [round, setRound] = useState(0);
   const [score, setScore] = useState(0);
   const [picked, setPicked] = useState<{ s: number; f: number; ok: boolean } | null>(null);
+  const [solvedThisRound, setSolvedThisRound] = useState(false);
 
+  // Note: Grid renders higher strings (3G→6E) top-to-bottom, matching TAB orientation
   const targets = [
-    { semi: 5, zh: '纯四度 (正下方同品)', en: 'Perfect 4th' },
-    { semi: 7, zh: '纯五度 (下一弦右2品)', en: 'Perfect 5th' },
-    { semi: 4, zh: '大三度 (下一弦左1品)', en: 'Major 3rd' },
-    { semi: 12, zh: '纯八度 (隔一弦右2品)', en: 'Octave' },
+    { semi: 5, zh: '纯四度（上一弦同品）', en: 'Perfect 4th (1 string up, same fret)' },
+    { semi: 7, zh: '纯五度（上一弦右 2 品）', en: 'Perfect 5th (1 string up, +2 frets)' },
+    { semi: 4, zh: '大三度（上一弦左 1 品）', en: 'Major 3rd (1 string up, -1 fret)' },
+    { semi: 12, zh: '纯八度（隔一弦右 2 品）', en: 'Octave (2 strings up, +2 frets)' },
   ];
   const rootString = round % 2 === 0 ? 0 : 1; // 6E or 5A
   const rootFret = 3 + (round % 4);
@@ -775,7 +859,8 @@ const FretIntervalDrill: React.FC<{ drill: DrillItem }> = () => {
     guitarSynth.playNote(clickedMidi, { delaySec: 0.28, volume: 0.6 });
     const ok = clickedMidi - rootMidi === targetIv.semi;
     setPicked({ s: sIdx, f, ok });
-    if (ok) {
+    if (ok && !solvedThisRound) {
+      setSolvedThisRound(true);
       setScore((sc) => {
         const n = sc + 1;
         if (n === 5) logPractice('ear', 2);
@@ -830,16 +915,21 @@ const FretIntervalDrill: React.FC<{ drill: DrillItem }> = () => {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-[var(--text-secondary)]">
+        <span className="text-xs font-semibold text-[var(--text-secondary)]">
           {picked
             ? picked.ok
-              ? t('✅ 几何位置完全正确！', '✅ Exact fretboard geometry!')
-              : t('❌ 再试试看，记住正下方是纯四度、斜右2格是纯五度', '❌ Try again — check the interval shape')
+              ? t('几何位置完全正确', 'Exact fretboard geometry')
+              : t('再试试看：上一弦同品是纯四度、右 2 品是纯五度', 'Try again — check the interval shape above root')
             : t('点击任意品格听双音并判断', 'Tap any fret cell to test')}
         </span>
         <button
-          onClick={() => { setPicked(null); setRound((r) => r + 1); }}
-          className="px-4 py-2 rounded-full bg-[var(--text-primary)] text-[var(--bg-card)] text-xs font-bold"
+          type="button"
+          onClick={() => {
+            setPicked(null);
+            setSolvedThisRound(false);
+            setRound((r) => r + 1);
+          }}
+          className="px-4 py-2 rounded-full bg-[var(--text-primary)] text-[var(--bg-page)] text-xs font-semibold"
         >
           {t('换下一题', 'Next Target')}
         </button>
@@ -862,28 +952,45 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
   const scale = SCALES.find((s) => s.id === scaleId) ?? SCALES[0];
   const rootPc = nameToPc(root);
   const scalePcs = useMemo(() => new Set(scale.intervals.map((iv) => (rootPc + iv) % 12)), [rootPc, scale]);
+  const bpmRef = useRef(bpm);
+  const styleRef = useRef(style);
+  const rootPcRef = useRef(rootPc);
+  const isMajorRef = useRef(scale.intervals.includes(4));
+
+  useEffect(() => { bpmRef.current = bpm; }, [bpm]);
+  useEffect(() => { styleRef.current = style; }, [style]);
+  useEffect(() => { rootPcRef.current = rootPc; }, [rootPc]);
+  useEffect(() => { isMajorRef.current = scale.intervals.includes(4); }, [scale]);
 
   useEffect(() => {
     if (!playing) return;
     guitarSynth.unlock();
-    const beatMs = Math.round((60 / bpm) * 1000);
     let b = 0;
     let bars = 0;
-    const rootMidi = 48 + rootPc;
-    const isMajorScale = scale.intervals.includes(4);
+    let timerId: number | null = null;
+    let cancelled = false;
 
-    guitarSynth.playBackingBeat(rootMidi, 0, style, 0.55, isMajorScale);
-    const id = window.setInterval(() => {
-      b = (b + 1) % 4;
-      if (b === 0) {
-        bars++;
-        if (bars === 4) logPractice('scale', 3);
-      }
+    const tick = () => {
+      if (cancelled) return;
       setBeat(b);
-      guitarSynth.playBackingBeat(rootMidi, b, style, 0.55, isMajorScale);
-    }, beatMs);
-    return () => window.clearInterval(id);
-  }, [playing, bpm, style, rootPc, scale]);
+      guitarSynth.playBackingBeat(48 + rootPcRef.current, b, styleRef.current, 0.55, isMajorRef.current);
+      const beatMs = Math.round((60 / Math.max(60, bpmRef.current)) * 1000);
+      timerId = window.setTimeout(() => {
+        if (cancelled) return;
+        b = (b + 1) % 4;
+        if (b === 0) {
+          bars++;
+          if (bars === 4) logPractice('scale', 3);
+        }
+        tick();
+      }, beatMs);
+    };
+    tick();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [playing, logPractice]);
 
   const styles: { id: BackingStyle; zh: string; en: string }[] = [
     { id: 'pop', zh: '流行', en: 'Pop' },
@@ -929,7 +1036,7 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
           onClick={() => setShowGuide((g) => !g)}
           className="px-3 py-2 rounded-xl bg-[var(--bg-soft)] text-xs font-bold text-[var(--text-primary)]"
         >
-          📖 {t('音阶指南与度数', 'Scale Guide')}
+          {t('音阶指南与度数', 'Scale Guide')}
         </button>
       </div>
 
@@ -950,7 +1057,7 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
               );
             })}
           </div>
-          <p className="text-[var(--text-secondary)]">💡 {lang === 'zh' ? scale.tipZh : scale.tipEn}</p>
+          <p className="text-[var(--text-secondary)]">{lang === 'zh' ? scale.tipZh : scale.tipEn}</p>
         </div>
       )}
 
@@ -976,7 +1083,7 @@ const ScaleImprovDrill: React.FC<{ drill: DrillItem }> = () => {
                       onClick={() => guitarSynth.playNote(midi, { volume: 0.65 })}
                       className={`h-7 rounded-lg text-[10px] font-extrabold transition-transform active:scale-90 ${
                         isRoot
-                          ? 'bg-[#FF2D55] text-white shadow-[0_0_10px_rgba(255,45,85,0.65)]'
+                          ? 'bg-[var(--accent)] text-white'
                           : inScale
                             ? 'bg-cyan-500/85 text-slate-950 hover:bg-cyan-400'
                             : 'bg-white/5 text-slate-600 hover:bg-white/10'
@@ -1060,6 +1167,7 @@ const StaffReadingDrill: React.FC<{ drill: DrillItem }> = () => {
   const cur = STAFF_NOTES[idx];
 
   const pick = (letter: string) => {
+    if (result === 'ok') return;
     guitarSynth.playNote(cur.midi, { volume: 0.65 });
     const ok = letter === cur.name;
     setResult(ok ? 'ok' : 'err');
@@ -1088,7 +1196,14 @@ const StaffReadingDrill: React.FC<{ drill: DrillItem }> = () => {
           {[26, 42, 58, 74, 90].map((y) => (
             <line key={y} x1="24" y1={y} x2="236" y2={y} strokeWidth="1.6" className="stroke-slate-400 dark:stroke-slate-500" />
           ))}
-          <text x="34" y="88" fontSize="64" className="fill-slate-700 dark:fill-slate-200">𝄞</text>
+          {/* Crisp Vector Treble G-Clef Path (Never renders as tofu box on Windows/Android) */}
+          <g fill="none" stroke="currentColor" className="text-[var(--text-primary)]" strokeLinecap="round" strokeLinejoin="round">
+            <path
+              d="M 52 96 C 46 96 42 91 44 85 C 46 79 54 78 57 84 C 60 91 53 99 44 98 C 34 97 30 85 35 73 C 40 61 56 50 57 34 C 58 24 53 16 49 16 C 45 16 44 26 46 40 L 53 104 C 54 111 49 115 44 114 C 40 113 39 109 42 107"
+              strokeWidth="2.8"
+            />
+            <circle cx="42" cy="108" r="2.2" fill="currentColor" stroke="none" />
+          </g>
           {cur.ledger && <line x1="136" y1="106" x2="176" y2="106" strokeWidth="2" className="stroke-slate-700 dark:stroke-slate-200" />}
           <ellipse
             cx="156"

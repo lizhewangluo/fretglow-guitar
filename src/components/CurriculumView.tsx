@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  Bookmark,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -10,8 +11,8 @@ import {
   ChevronRight,
   Clock,
   GraduationCap,
+  Headphones,
   Play,
-  Sparkles,
   Target,
   Volume2,
   VolumeX,
@@ -65,7 +66,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     [trackId]
   );
 
-  // Sync when URL lesson prop changes externally
+  // Sync when URL lesson prop changes externally (including Browser Back clearing lessonId)
   useEffect(() => {
     if (initialLessonId) {
       const hit = findCurriculumLessonById(initialLessonId);
@@ -74,6 +75,8 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
         setActiveLessonId(hit.id);
         setExpandedStageId(hit.stageId);
       }
+    } else if (initialLessonId === undefined) {
+      setActiveLessonId(null);
     }
   }, [initialLessonId]);
 
@@ -87,13 +90,14 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     return trackLessons.find((l) => !masteredSet.has(l.id)) || trackLessons[0];
   }, [trackLessons, masteredSet]);
 
-  // Keep only the active stage expanded by default so beginners are never overwhelmed
+  // Expand only the active stage on mount / track switch — never re-open after user collapses it
+  const lastExpandedTrackRef = useRef<string>('');
   useEffect(() => {
-    const validStage = trackStages.some((s) => s.id === expandedStageId);
-    if (!validStage) {
+    if (lastExpandedTrackRef.current !== trackId) {
+      lastExpandedTrackRef.current = trackId;
       setExpandedStageId(nextRecommendedLesson?.stageId || trackStages[0]?.id || '');
     }
-  }, [trackId, trackStages, expandedStageId, nextRecommendedLesson]);
+  }, [trackId, trackStages, nextRecommendedLesson]);
 
   const stopSpeech = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -124,21 +128,34 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
-      const script = [
-        `第${activeLesson.lessonNumber}关，${activeLesson.shortTitleZh}。`,
-        `本课目标：${activeLesson.goalZh}`,
-        `记住口诀：${activeLesson.memoryHackZh}`,
-        ...activeLesson.steps.map((s, idx) => `第${idx + 1}步，${s.titleZh}。${s.bodyZh}`),
-        `注意避坑：${activeLesson.commonMistakeZh}`,
-      ].join(' ');
+      const isEn = lang === 'en';
+      const script = isEn
+        ? [
+            `Lesson ${activeLesson.lessonNumber}, ${activeLesson.shortTitleEn}.`,
+            `Goal: ${activeLesson.goalEn}.`,
+            `Memory cue: ${activeLesson.memoryHackEn}.`,
+            ...activeLesson.steps.map((s, idx) => `Step ${idx + 1}: ${s.titleEn}. ${s.bodyEn}`),
+            `Watch out: ${activeLesson.commonMistakeEn}`,
+          ].join(' ')
+        : [
+            `第${activeLesson.lessonNumber}关，${activeLesson.shortTitleZh}。`,
+            `本课目标：${activeLesson.goalZh}`,
+            `记住口诀：${activeLesson.memoryHackZh}`,
+            ...activeLesson.steps.map((s, idx) => `第${idx + 1}步，${s.titleZh}。${s.bodyZh}`),
+            `注意避坑：${activeLesson.commonMistakeZh}`,
+          ].join(' ');
       const u = new SpeechSynthesisUtterance(script);
-      u.lang = 'zh-CN';
+      u.lang = isEn ? 'en-US' : 'zh-CN';
       u.rate = 1.0;
       const voices = window.speechSynthesis.getVoices();
-      const zhVoice =
-        voices.find((v) => /zh[-_]?CN/i.test(v.lang) && /Xiaoxiao|Tingting|Yunxi|Meijia|Natural|Google/i.test(v.name)) ||
-        voices.find((v) => /zh/i.test(v.lang));
-      if (zhVoice) u.voice = zhVoice;
+      const matchedVoice = isEn
+        ? voices.find((v) => /en[-_]?US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang))
+        : voices.find(
+            (v) =>
+              /zh[-_]?CN/i.test(v.lang) &&
+              /Xiaoxiao|Tingting|Yunxi|Meijia|Natural|Google/i.test(v.name)
+          ) || voices.find((v) => /zh/i.test(v.lang));
+      if (matchedVoice) u.voice = matchedVoice;
       u.onend = () => setSpeaking(false);
       u.onerror = () => setSpeaking(false);
       setSpeaking(true);
@@ -148,11 +165,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     }
   };
 
-  const openLesson = (lesson: CurriculumLesson) => {
+  const openLesson = (lesson: CurriculumLesson, preserveBanner = false) => {
     setTrackId(lesson.trackId);
     setActiveLessonId(lesson.id);
     setExpandedStageId(lesson.stageId);
-    setCompletionBanner(null);
+    if (!preserveBanner) setCompletionBanner(null);
     onLessonChange?.(lesson.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -187,11 +204,11 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
     if (next) {
       setCompletionBanner(
         t(
-          `太棒了！第 ${lesson.lessonNumber} 关已通关，已为你开启第 ${next.lessonNumber} 关`,
-          `Lesson ${lesson.lessonNumber} complete! Advancing to Lesson ${next.lessonNumber}`
+          `第 ${lesson.lessonNumber} 关已通关，已为你开启第 ${next.lessonNumber} 关`,
+          `Lesson ${lesson.lessonNumber} complete — advancing to Lesson ${next.lessonNumber}`
         )
       );
-      openLesson(next);
+      openLesson(next, true);
     } else {
       setCompletionBanner(
         t('恭喜！你已完成本路线全部关卡，可以切换进阶路线或打卡战报啦！', 'Track completed! Amazing work!')
@@ -295,12 +312,12 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </div>
 
           {/* 佳茵秒记口诀 */}
-          <div className="rounded-[14px] p-3.5 bg-amber-500/12 border border-amber-500/25 space-y-1">
-            <div className="text-[12px] font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('一句话秒记口诀', 'Memory Hack')}</span>
+          <div className="rounded-[12px] p-3.5 bg-[var(--color-warn-soft)] border border-[var(--color-warn)]/20 space-y-1">
+            <div className="text-[12px] font-bold text-[var(--color-warn)] flex items-center gap-1.5">
+              <Bookmark className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('一句话秒记口诀', 'Memory Cue')}</span>
             </div>
-            <p className="text-[13.5px] font-semibold text-amber-950 dark:text-amber-100 leading-relaxed">
+            <p className="text-[13.5px] font-medium text-[var(--text-primary)] leading-relaxed">
               {lang === 'zh' ? activeLesson.memoryHackZh : activeLesson.memoryHackEn}
             </p>
           </div>
@@ -436,7 +453,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               className="h-11 px-3.5 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] text-[13px] font-bold flex items-center justify-between gap-2 active:opacity-75"
             >
               <span className="inline-flex items-center gap-1.5 truncate">
-                <Sparkles className="w-4 h-4 shrink-0" />
+                <Headphones className="w-4 h-4 shrink-0" />
                 <span className="truncate">{t('问 AI 老师这关怎么练', 'Ask AI Coach')}</span>
               </span>
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -546,10 +563,10 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 {trackMasteredCount}/{trackLessons.length} {t('关', 'done')} · {trackPct}%
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
               <div
-                className="h-full rounded-full bg-white transition-all duration-300"
-                style={{ width: `${Math.max(4, trackPct)}%` }}
+                className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                style={{ width: `${trackPct}%` }}
               />
             </div>
           </div>

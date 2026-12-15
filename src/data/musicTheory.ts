@@ -85,6 +85,8 @@ const CHORD_FORMULAS: ChordFormula[] = [
   { suffix: 'm7b5', zhName: '半减七和弦', enName: 'Half-Diminished 7th', intervals: [0, 3, 6, 10], explainZh: '自然大调第 7 级和弦（viiø7），小调 II-V-I 进行的核心起点。', explainEn: 'Diatonic viiø7 — gateway to minor II-V-I progressions.' },
   { suffix: 'aug', zhName: '增三和弦', enName: 'Augmented Triad', intervals: [0, 4, 8], explainZh: '两个大三度堆叠，飘浮梦幻且向上推升张力。', explainEn: 'Stacked major 3rds — dreamy, floating upward pull.' },
   { suffix: '9', zhName: '属九和弦', enName: 'Dominant 9th', intervals: [0, 2, 4, 7, 10], optional: [7], explainZh: '属七叠加九音，放克、灵魂乐与布鲁斯最迷人的律动色块。', explainEn: 'Dominant 7th + 9th — funky soul & blues groove.' },
+  { suffix: 'm9', zhName: '小九和弦', enName: 'Minor 9th', intervals: [0, 2, 3, 7, 10], optional: [7], explainZh: '小七和弦叠加九音，清澈通透又带都市爵士松弛感，常见于指弹与现代流行。', explainEn: 'Minor 7th + 9th — lush, airy neo-soul & modern pop color.' },
+  { suffix: 'maj9', zhName: '大九和弦', enName: 'Major 9th', intervals: [0, 2, 4, 7, 11], optional: [7], explainZh: '大七和弦叠加九音，温暖梦幻且极具现代电影配乐质感。', explainEn: 'Major 7th + 9th — cinematic, glowing lush harmony.' },
   { suffix: '7sus4', zhName: '属七挂四', enName: '7sus4', intervals: [0, 5, 7, 10], optional: [7], explainZh: '柔和版属七和弦，在解决前拉长悬念呼吸感。', explainEn: 'Softer suspended dominant waiting to resolve.' },
 ];
 
@@ -311,6 +313,8 @@ export interface CagedPosition {
   color: string;
   baseFret: number;
   frets: number[]; // absolute fret per string [6E..1e], -1 muted
+  fingers: number[];
+  barre?: number;
   rootStrings: number[];
   tipZh: string;
   tipEn: string;
@@ -321,15 +325,18 @@ const CAGED_TEMPLATES: {
   openRootPc: number;
   color: string;
   relFrets: number[]; // relative to open position
+  openFingers: number[];
+  shiftedFingers: number[];
+  hasShiftBarre: boolean;
   rootStrings: number[];
   tipZh: string;
   tipEn: string;
 }[] = [
-  { shape: 'C', openRootPc: 0, color: '#06B6D4', relFrets: [-1, 3, 2, 0, 1, 0], rootStrings: [1, 4], tipZh: '5 弦与 2 弦双根音，向右与 A 型无缝共享 5 弦根音。', tipEn: 'Roots on strings 5 & 2; links seamlessly into A-shape.' },
-  { shape: 'A', openRootPc: 9, color: '#8B5CF6', relFrets: [-1, 0, 2, 2, 2, 0], rootStrings: [1, 3], tipZh: '最常用的 5 弦根音大横按骨架，右接 G 型把位。', tipEn: 'Classic 5th-string root barre skeleton linking into G-shape.' },
-  { shape: 'G', openRootPc: 7, color: '#EC4899', relFrets: [3, 2, 0, 0, 0, 3], rootStrings: [0, 3, 5], tipZh: '6/3/1 弦三根音大跨度，实战常取高音 4 弦作指弹伴奏。', tipEn: 'Roots on strings 6, 3 & 1; top 4 strings shine in chord-melody.' },
-  { shape: 'E', openRootPc: 4, color: '#F59E0B', relFrets: [0, 2, 2, 1, 0, 0], rootStrings: [0, 2, 5], tipZh: '6 弦根音万能大横按母型（F 和弦原型），覆盖全指板。', tipEn: 'Universal 6th-string root barre shape (the F-chord blueprint).' },
-  { shape: 'D', openRootPc: 2, color: '#10B981', relFrets: [-1, -1, 0, 2, 3, 2], rootStrings: [2, 4], tipZh: '4 弦与 2 弦明亮高音三和弦，非常适合主歌清脆点缀。', tipEn: 'Bright upper-register triad on strings 4–1, great for hooks.' },
+  { shape: 'C', openRootPc: 0, color: '#0891B2', relFrets: [-1, 3, 2, 0, 1, 0], openFingers: [0, 3, 2, 0, 1, 0], shiftedFingers: [0, 4, 3, 1, 2, 1], hasShiftBarre: true, rootStrings: [1, 4], tipZh: '5 弦与 2 弦双根音，向右与 A 型无缝共享 5 弦根音。', tipEn: 'Roots on strings 5 & 2; links seamlessly into A-shape.' },
+  { shape: 'A', openRootPc: 9, color: '#6D28D9', relFrets: [-1, 0, 2, 2, 2, 0], openFingers: [0, 0, 1, 2, 3, 0], shiftedFingers: [0, 1, 3, 3, 3, 1], hasShiftBarre: true, rootStrings: [1, 3], tipZh: '最常用的 5 弦根音大横按骨架，右接 G 型把位。', tipEn: 'Classic 5th-string root barre skeleton linking into G-shape.' },
+  { shape: 'G', openRootPc: 7, color: '#DB2777', relFrets: [3, 2, 0, 0, 0, 3], openFingers: [2, 1, 0, 0, 0, 3], shiftedFingers: [3, 2, 1, 1, 1, 4], hasShiftBarre: true, rootStrings: [0, 3, 5], tipZh: '6/3/1 弦三根音大跨度，实战常取高音 4 弦作指弹伴奏。', tipEn: 'Roots on strings 6, 3 & 1; top 4 strings shine in chord-melody.' },
+  { shape: 'E', openRootPc: 4, color: '#D97706', relFrets: [0, 2, 2, 1, 0, 0], openFingers: [0, 2, 3, 1, 0, 0], shiftedFingers: [1, 3, 4, 2, 1, 1], hasShiftBarre: true, rootStrings: [0, 2, 5], tipZh: '6 弦根音万能大横按母型（F 和弦原型），覆盖全指板。', tipEn: 'Universal 6th-string root barre shape (the F-chord blueprint).' },
+  { shape: 'D', openRootPc: 2, color: '#15803D', relFrets: [-1, -1, 0, 2, 3, 2], openFingers: [0, 0, 0, 1, 3, 2], shiftedFingers: [0, 0, 1, 2, 4, 3], hasShiftBarre: false, rootStrings: [2, 4], tipZh: '4 弦与 2 弦明亮高音三和弦，非常适合主歌清脆点缀。', tipEn: 'Bright upper-register triad on strings 4–1, great for hooks.' },
 ];
 
 export function getCagedPositions(rootName: string): CagedPosition[] {
@@ -343,6 +350,8 @@ export function getCagedPositions(rootName: string): CagedPosition[] {
       color: tpl.color,
       baseFret: Math.max(0, minActive),
       frets,
+      fingers: shift === 0 ? tpl.openFingers : tpl.shiftedFingers,
+      barre: shift > 0 && tpl.hasShiftBarre ? shift : undefined,
       rootStrings: tpl.rootStrings,
       tipZh: tpl.tipZh,
       tipEn: tpl.tipEn,

@@ -20,13 +20,14 @@ import {
   Copy,
   Check,
   KeyRound,
-  Sparkles,
   RefreshCw,
   ShoppingBag,
   Wallet,
   BookOpen,
+  Info,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { CURATED_SONGS } from '../data/songs';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 import {
@@ -114,7 +115,18 @@ export const AuthPage: React.FC = () => {
     try {
       await navigator.clipboard.writeText(val);
     } catch {
-      /* ignore */
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        /* ignore */
+      }
+      document.body.removeChild(ta);
     }
     setCopiedKey(key);
     window.setTimeout(() => setCopiedKey(null), 2200);
@@ -190,8 +202,8 @@ export const AuthPage: React.FC = () => {
       setNotice({
         ok: true,
         text: res.referralApplied
-          ? '🎉 邮箱验证注册成功！已赠送受邀首局免费复活券，双端自动互通'
-          : '🎉 邮箱验证注册成功！《指板光》与《词海擂台》已自动打通',
+          ? '邮箱验证注册成功，已赠送受邀首局免费复活券，双端自动互通。'
+          : '邮箱验证注册成功，《指板光》与《词海擂台》已自动打通。',
       });
     } else {
       setNotice({ ok: false, text: res.error || '注册失败' });
@@ -235,7 +247,7 @@ export const AuthPage: React.FC = () => {
       const res = await bindStudentClass(classCodeInput.trim());
       if (res.ok) {
         setClassCodeInput('');
-        setFriendMsg({ ok: true, text: '🎓 班级口令绑定成功！每周作业、Pro 与好友特权已全部开通' });
+        setFriendMsg({ ok: true, text: '班级口令绑定成功，每周作业、Pro 与好友特权已开通。' });
       } else {
         setFriendMsg({ ok: false, text: res.error || '口令无效' });
       }
@@ -253,7 +265,7 @@ export const AuthPage: React.FC = () => {
       const res = await verifyFriendCode(friendCodeInput.trim());
       if (res.ok) {
         setFriendCodeInput('');
-        setFriendMsg({ ok: true, text: '🎉 恭喜认证「佳茵好友」！《词海擂台》复活特权与全年级词库已同步开通' });
+        setFriendMsg({ ok: true, text: '已认证「佳茵好友」，《词海擂台》复活特权与全年级词库已同步开通。' });
       } else {
         setFriendMsg({ ok: false, text: res.error || '口令不对，请加冯老师微信 Flining1990 领取' });
       }
@@ -293,12 +305,9 @@ export const AuthPage: React.FC = () => {
       {/* Apple ID-Style Profile Banner */}
       <section className="ios-group p-4 flex items-center gap-3.5">
         <div
-          className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white"
-          style={{
-            background: user.loggedIn
-              ? 'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)'
-              : 'linear-gradient(145deg, #8E8E93 0%, #636366 100%)',
-          }}
+          className={`w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white ${
+            user.loggedIn ? 'bg-[var(--accent)]' : 'bg-[#52525B]'
+          }`}
         >
           <User className="w-7 h-7" />
         </div>
@@ -308,15 +317,15 @@ export const AuthPage: React.FC = () => {
               {user.loggedIn ? user.displayName : t('未登录琴友', 'Guest Guitarist')}
             </span>
             {user.loggedIn && (user.ambassadorLevel || 0) >= 1 ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FF9500]/15 text-[#FF9500] text-[11px] font-bold">
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
                 <Crown className="w-3 h-3" /> 推广大使
               </span>
             ) : user.loggedIn && user.isFriend ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#34C759]/15 text-[#248A3D] text-[11px] font-bold">
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[11px] font-semibold">
                 <CheckCircle2 className="w-3 h-3" /> 佳茵好友
               </span>
             ) : user.isPro ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FF9500]/15 text-[#FF9500] text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
                 <Crown className="w-3 h-3" /> Pro
               </span>
             ) : null}
@@ -375,22 +384,22 @@ export const AuthPage: React.FC = () => {
             <span className="ios-hairline-bottom" style={{ left: '60px' }} />
           </div>
 
-          {/* OLED Dark Mode iOS Switch */}
+          {/* Dark Mode Switch */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#5856D6">
+              <IosSquircleIcon bg="#27272A">
                 <Moon className="w-4 h-4" />
               </IosSquircleIcon>
             }
             title={t('深色模式', 'Dark Mode')}
-            subtitle={t('OLED 极光暗夜视觉', 'True OLED Dark theme')}
+            subtitle={t('纯粹深色录音室主题', 'Pure Studio Dark theme')}
             right={<IosSwitch checked={theme === 'dark'} onChange={toggleTheme} ariaLabel="深色模式" />}
           />
 
           {/* Bilingual Language Segmented Row */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#007AFF">
+              <IosSquircleIcon bg="#27272A">
                 <Globe className="w-4 h-4" />
               </IosSquircleIcon>
             }
@@ -473,13 +482,13 @@ export const AuthPage: React.FC = () => {
           {/* App Download Center */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#007AFF">
+              <IosSquircleIcon bg="#27272A">
                 <Download className="w-4 h-4" />
               </IosSquircleIcon>
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
-            subtitle={t('安卓 APK、iPhone 桌面版与安装包', 'Android APK & iOS Web App')}
-            value="v2.4"
+            subtitle={t('安卓 APK、iPhone 桌面版与 iOS IPA', 'Android APK & iOS App')}
+            value="v2.6.1"
             onClick={() => navigate('/download')}
             chevron
             isLast
@@ -487,13 +496,13 @@ export const AuthPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Parent Companion Zone (Cleanly separated K-12 STEM + Word PK Arena) */}
+      {/* Parent Companion Zone */}
       <div>
         <div className="ios-section-header">家长伴学专区 · 孩子作业与背单词</div>
         <section className="ios-group overflow-hidden">
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#5856D6">
+              <IosSquircleIcon bg="#27272A">
                 <BookOpen className="w-4 h-4" />
               </IosSquircleIcon>
             }
@@ -526,7 +535,7 @@ export const AuthPage: React.FC = () => {
             <section className="ios-group p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#FF9500]" />
+                  <Award className="w-4 h-4 text-[var(--accent)]" />
                   <span className="text-[14px] font-bold text-[var(--text-primary)]">
                     好友复活特权 & 邀请裂变
                   </span>
@@ -543,7 +552,7 @@ export const AuthPage: React.FC = () => {
 
               <div className="rounded-[12px] bg-[var(--bg-soft)] p-3 space-y-1.5">
                 <div className="text-[13px] font-bold text-[var(--text-primary)]">
-                  {user.reviveStatus?.badgeText || (user.isFriend ? '💚 佳茵好友' : '🔒 未认证好友')}
+                  {user.reviveStatus?.badgeText || (user.isFriend ? '已认证 · 佳茵好友' : '待认证好友')}
                 </div>
                 <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
                   {user.reviveStatus?.nextHint ||
@@ -596,22 +605,22 @@ export const AuthPage: React.FC = () => {
               {!user.studentClassCode && (
                 <form
                   onSubmit={(e) => void handleBindClassCode(e)}
-                  className="rounded-[12px] bg-[#FF9500]/8 border border-[#FF9500]/25 p-3 space-y-2"
+                  className="rounded-[12px] bg-[var(--color-warn-soft)] border border-[var(--color-warn)]/25 p-3 space-y-2"
                 >
-                  <div className="text-[12.5px] font-bold text-[#B25A00] inline-flex items-center gap-1">
-                    <GraduationCap className="w-4 h-4" /> 佳茵在读学员？绑定班级口令同步每周作业
+                  <div className="text-[12.5px] font-semibold text-[var(--color-warn)] inline-flex items-center gap-1">
+                    <GraduationCap className="w-4 h-4 shrink-0" /> 佳茵在读学员？绑定班级口令同步每周作业
                   </div>
                   <div className="flex gap-2">
                     <input
                       value={classCodeInput}
                       onChange={(e) => setClassCodeInput(e.target.value)}
                       placeholder="输入班级口令（如 JIAYIN2026）"
-                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] font-mono uppercase"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-[9px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] font-readout uppercase"
                     />
                     <button
                       type="submit"
                       disabled={friendBusy}
-                      className="px-3 h-9 rounded-[10px] bg-[#FF9500] text-white text-[12px] font-bold shrink-0"
+                      className="px-3.5 h-9 rounded-[9px] bg-[var(--accent)] text-white text-[12px] font-semibold shrink-0"
                     >
                       绑定
                     </button>
@@ -620,15 +629,15 @@ export const AuthPage: React.FC = () => {
               )}
 
               {!user.isFriend && (
-                <div className="rounded-[12px] bg-[#34C759]/8 border border-[#34C759]/25 p-3 space-y-2.5">
+                <div className="rounded-[12px] bg-[var(--color-ok-soft)] border border-[var(--color-ok)]/25 p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-bold text-[#248A3D]">
-                      💚 加冯老师微信（{storeSettings.wechat_id || 'Flining1990'}）认证好友
+                    <span className="text-[12.5px] font-semibold text-[var(--color-ok)]">
+                      加冯老师微信（{storeSettings.wechat_id || 'Flining1990'}）认证好友
                     </span>
                     <button
                       type="button"
                       onClick={() => void copyText('wx', storeSettings.wechat_id || 'Flining1990')}
-                      className="px-2.5 py-1 rounded-full bg-[#34C759] text-white text-[11px] font-bold"
+                      className="px-2.5 py-1 rounded-full bg-[var(--color-ok)] text-white text-[11px] font-semibold shrink-0"
                     >
                       {copiedKey === 'wx' ? '已复制' : '复制微信号'}
                     </button>
@@ -637,13 +646,13 @@ export const AuthPage: React.FC = () => {
                     <input
                       value={friendCodeInput}
                       onChange={(e) => setFriendCodeInput(e.target.value)}
-                      placeholder="输入冯老师发的好友口令（秒认证）"
-                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] uppercase"
+                      placeholder="输入冯老师发的好友口令"
+                      className="flex-1 min-w-0 h-9 px-3 rounded-[9px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px] font-readout uppercase"
                     />
                     <button
                       type="submit"
                       disabled={friendBusy}
-                      className="px-3 h-9 rounded-[10px] bg-[#007AFF] text-white text-[12px] font-bold inline-flex items-center gap-1 shrink-0"
+                      className="px-3 h-9 rounded-[9px] bg-[var(--text-primary)] text-[var(--bg-page)] text-[12px] font-semibold inline-flex items-center gap-1 shrink-0"
                     >
                       <KeyRound className="w-3.5 h-3.5" /> 认证
                     </button>
@@ -652,23 +661,28 @@ export const AuthPage: React.FC = () => {
                     <input
                       value={applyWechatInput}
                       onChange={(e) => setApplyWechatInput(e.target.value)}
-                      placeholder={user.wechatId ? `您的微信号：${user.wechatId}` : '或填自己微信号，让老师后台一键通过'}
-                      className="flex-1 h-9 px-3 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px]"
+                      placeholder={user.wechatId ? `您的微信号：${user.wechatId}` : '填自己微信号，让老师后台一键通过'}
+                      className="flex-1 min-w-0 h-9 px-3 rounded-[9px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[13px]"
                     />
                     <button
                       type="submit"
                       disabled={friendBusy}
-                      className="px-3 h-9 rounded-[10px] bg-[#34C759] text-white text-[12px] font-bold shrink-0"
+                      className="px-3 h-9 rounded-[9px] bg-[var(--color-ok)] text-white text-[12px] font-semibold shrink-0"
                     >
                       {user.friendStatus === 'pending' ? '审核中' : '我已添加'}
                     </button>
                   </form>
-                  {friendMsg && (
-                    <p className={`text-[12px] font-medium ${friendMsg.ok ? 'text-[#248A3D]' : 'text-[#FF3B30]'}`}>
-                      {friendMsg.text}
-                    </p>
-                  )}
                 </div>
+              )}
+
+              {friendMsg && (
+                <p
+                  className={`text-[12.5px] font-semibold ${
+                    friendMsg.ok ? 'text-[var(--color-ok)]' : 'text-[var(--accent)]'
+                  }`}
+                >
+                  {friendMsg.text}
+                </p>
               )}
             </section>
 
@@ -764,7 +778,7 @@ export const AuthPage: React.FC = () => {
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       inputMode="numeric"
                       placeholder="邮箱收到的 6 位数字验证码"
-                      className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
+                      className="flex-1 min-w-0 h-11 px-3.5 ios-search-field text-[15px] font-readout tracking-widest"
                     />
                     <button
                       type="button"
@@ -824,7 +838,7 @@ export const AuthPage: React.FC = () => {
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     inputMode="numeric"
                     placeholder="输入 6 位邮箱验证码"
-                    className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
+                    className="flex-1 min-w-0 h-11 px-3.5 ios-search-field text-[15px] font-readout tracking-widest"
                   />
                   <button
                     type="button"
@@ -835,8 +849,9 @@ export const AuthPage: React.FC = () => {
                     {cooldown > 0 ? `${cooldown}s 后重发` : sendingCode ? '发送中…' : '发送验证码'}
                   </button>
                 </div>
-                <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed">
-                  💡 微信绑定过「QQ 邮箱提醒」会直接弹窗收到验证码；未收到请顺手查看垃圾箱。
+                <p className="text-[11.5px] text-[var(--text-muted)] leading-relaxed flex items-start gap-1.5">
+                  <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>微信绑定过「QQ 邮箱提醒」会直接弹窗收到验证码；未收到请顺手查看垃圾箱。</span>
                 </p>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -881,7 +896,7 @@ export const AuthPage: React.FC = () => {
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     inputMode="numeric"
                     placeholder="输入 6 位重置验证码"
-                    className="flex-1 h-11 px-3.5 ios-search-field text-[15px] font-mono tracking-widest"
+                    className="flex-1 min-w-0 h-11 px-3.5 ios-search-field text-[15px] font-readout tracking-widest"
                   />
                   <button
                     type="button"
@@ -923,7 +938,11 @@ export const AuthPage: React.FC = () => {
             )}
 
             {notice && (
-              <p className={`text-[13px] font-medium text-center ${notice.ok ? 'text-[#248A3D]' : 'text-[#FF3B30]'}`}>
+              <p
+                className={`text-[13px] font-semibold text-center ${
+                  notice.ok ? 'text-[var(--color-ok)]' : 'text-[var(--accent)]'
+                }`}
+              >
                 {notice.text}
               </p>
             )}
@@ -936,12 +955,15 @@ export const AuthPage: React.FC = () => {
         <div className="ios-section-header">{t('会员权益说明（公测全免）', 'FRETGLOW PRO · BETA FREE')}</div>
         <section className="ios-group p-4 space-y-2.5 text-[13px] text-[var(--text-secondary)]">
           {[
-            t('全部 21 项分级训练、9 大工具与 108 首精选曲库持续开放', 'All 21 drills, 9 tools & 108 curated songs'),
-            t('支持无限次 AI 拍照识谱转可跟弹曲谱与 MIDI/ChordPro 本地导入', 'AI photo-to-chart OCR + offline MIDI/ChordPro import'),
+            t(
+              `全部 ${CURATED_SONGS.length} 首完整曲谱、42 关系统教程、21 项训练与 9 大工具持续开放`,
+              `All ${CURATED_SONGS.length} songs, 42 guided lessons, 21 drills & 9 tools`
+            ),
+            t('支持 AI 拍照识谱转可跟弹曲谱与 MIDI/ChordPro 本地导入', 'AI photo-to-chart OCR + offline MIDI/ChordPro import'),
             t('佳茵乐器学员凭班级口令同步每周定制课后作业', 'Jiayin Music students sync weekly class homework via code'),
           ].map((line, i) => (
             <div key={i} className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-[#34C759] shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 text-[var(--color-ok)] shrink-0 mt-0.5" />
               <span>{line}</span>
             </div>
           ))}

@@ -4,7 +4,7 @@ import {
   Music2,
   Flame,
   SlidersHorizontal,
-  Sparkles,
+  Headphones,
   UserCircle2,
   ChevronLeft,
   Plus,
@@ -13,6 +13,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { GuestTrialBanner } from './MandatoryAuthGate';
 
 const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
   '/tools/checkup': { zh: '吉他声音体检', en: 'Guitar Checkup' },
@@ -54,7 +55,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isRootTab = path === '/' || path === '/training' || path === '/tools' || path === '/auth';
   const isPracticeImmersive = path.startsWith('/practice/') || path.endsWith('/live');
 
-  // Resolve native iOS navigation bar title & back destination
   const getNavMeta = (): { title: string; backLabel?: string; backTo?: string } => {
     if (path === '/') return { title: t('曲谱库', 'Library') };
     if (path === '/training') return { title: t('从零学琴', 'Learn Guitar') };
@@ -67,7 +67,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       return { title: t('老师教研后台', 'Teacher Console'), backLabel: t('我的', 'Account'), backTo: '/auth' };
     }
     if (path === '/download') {
-      return { title: t('下载指板光 App', 'Download App'), backLabel: t('登录', 'Sign In'), backTo: '/' };
+      return { title: t('下载指板光 App', 'Download App'), backLabel: t('首页', 'Home'), backTo: '/' };
     }
     if (path === '/courses' || path === '/rewards') {
       return {
@@ -111,10 +111,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       className="min-h-[100dvh] flex flex-col"
       style={{
         paddingTop: 'calc(44px + env(safe-area-inset-top, 0px))',
-        paddingBottom: showBottomTabs ? 'calc(66px + env(safe-area-inset-bottom, 0px))' : 'calc(20px + env(safe-area-inset-bottom, 0px))',
+        paddingBottom: showBottomTabs
+          ? 'calc(66px + env(safe-area-inset-bottom, 0px))'
+          : 'calc(20px + env(safe-area-inset-bottom, 0px))',
       }}
     >
-      {/* Authentic iOS 44pt Translucent Navigation Bar */}
+      {/* Crisp 44pt Translucent Studio Navigation Bar */}
       <header
         className={`fixed top-0 left-0 right-0 z-30 safe-top transition-colors duration-200 ${
           showBarGlass ? 'ios-nav-glass' : 'bg-transparent border-b border-transparent'
@@ -127,28 +129,29 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             paddingRight: 'max(14px, env(safe-area-inset-right, 0px))',
           }}
         >
-          {/* Left: iOS Back Chevron on sub-pages, or subtle brand label on root */}
+          {/* Left: Back Chevron on sub-pages, or restrained brand mark on root */}
           <div className="flex items-center justify-start min-w-0">
             {!isRootTab && navMeta.backTo ? (
               <button
                 type="button"
                 onClick={() => navigate(navMeta.backTo!)}
-                className="inline-flex items-center -ml-1.5 py-1 pr-2 text-[var(--accent)] text-[16px] font-normal active:opacity-50 transition-opacity whitespace-nowrap"
+                className="inline-flex items-center -ml-1.5 py-1 pr-2 text-[var(--accent)] text-[15.5px] font-medium active:opacity-55 transition-opacity whitespace-nowrap"
               >
-                <ChevronLeft className="w-6 h-6 stroke-[2.2] -mr-0.5 shrink-0" />
+                <ChevronLeft className="w-5 h-5 stroke-[2.2] -mr-0.5 shrink-0" />
                 <span className="truncate">{navMeta.backLabel}</span>
               </button>
             ) : (
-              <span className="text-[12px] font-semibold tracking-tight text-[var(--accent)] opacity-90 whitespace-nowrap">
-                {t('指板光', 'FretGlow')}
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" aria-hidden="true" />
+                <span>{t('指板光', 'FretGlow')}</span>
               </span>
             )}
           </div>
 
-          {/* Center: Native 17px Semibold Navigation Title (fades in smoothly on scroll for root tabs) */}
+          {/* Center: 16.5px Semibold Navigation Title */}
           <div className="flex items-center justify-center min-w-0">
             <span
-              className={`text-[17px] font-semibold tracking-tight text-[var(--text-primary)] truncate transition-opacity duration-200 ${
+              className={`text-[16.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate transition-opacity duration-200 ${
                 showCenterTitle ? 'opacity-100' : 'opacity-0'
               }`}
             >
@@ -156,35 +159,35 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </span>
           </div>
 
-          {/* Right: Max 2 clean iOS tinted toolbar buttons */}
+          {/* Right: Max 2 clean studio action buttons */}
           <div className="flex items-center justify-end gap-2">
             {path === '/' && (
               <button
                 type="button"
                 onClick={() => setUploadOpen(true)}
                 aria-label={t('导入或拍谱', 'Import or scan chart')}
-                className="w-8 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center justify-center active:opacity-60 transition-opacity"
+                className="w-8 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center justify-center hover:brightness-95 active:scale-95 transition"
               >
-                <Plus className="w-[18px] h-[18px] stroke-[2.4]" />
+                <Plus className="w-[17px] h-[17px] stroke-[2.3]" />
               </button>
             )}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={t('切换浅色与深色模式', 'Toggle appearance')}
-              className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center active:opacity-60 transition-opacity"
+              className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center hover:text-[var(--text-primary)] active:scale-95 transition"
             >
               {theme === 'light' ? (
-                <Moon className="w-[16px] h-[16px]" />
+                <Moon className="w-[15px] h-[15px]" />
               ) : (
-                <Sun className="w-[16px] h-[16px] text-[#FF9F0A]" />
+                <Sun className="w-[15px] h-[15px] text-[var(--color-warn)]" />
               )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content Container */}
+      {/* Main Content Container (Guest banner flows cleanly below fixed header — zero NavBar overlap) */}
       <main
         className="flex-1 w-full max-w-3xl mx-auto pt-2 pb-6"
         style={{
@@ -192,10 +195,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           paddingRight: 'max(16px, env(safe-area-inset-right, 0px))',
         }}
       >
+        <GuestTrialBanner />
         {children}
       </main>
 
-      {/* Subtle Native iOS Grouped Footer */}
+      {/* Subtle Grouped Footer */}
       {!isPracticeImmersive && (
         <footer className="max-w-3xl w-full mx-auto px-4 pt-2 pb-6 text-center text-[12px] text-[var(--text-muted)]">
           <button
@@ -209,83 +213,114 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </footer>
       )}
 
-      {/* Authentic Full-Width iOS Translucent Bottom UITabBar (5 Native Tabs — hidden when unauthenticated on public pages) */}
+      {/* Full-Width Translucent Bottom TabBar (5 Studio Tabs) */}
       {showBottomTabs && (
-      <nav
-        aria-label="主导航"
-        className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass"
-        style={{
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          paddingLeft: 'env(safe-area-inset-left, 0px)',
-          paddingRight: 'env(safe-area-inset-right, 0px)',
-        }}
-      >
-        <div className="max-w-xl mx-auto h-[50px] grid grid-cols-5 items-center">
-          <NavLink
-            to="/"
-            end
-            onClick={() => coachOpen && closeCoach()}
-            className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-[2px] h-full transition-colors ${
-                isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-              }`
-            }
-          >
-            <Music2 className="w-[22px] h-[22px] stroke-[1.9]" />
-            <span className="text-[10px] font-medium leading-none">{t('曲谱', 'Library')}</span>
-          </NavLink>
+        <nav
+          aria-label="主导航"
+          className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass"
+          style={{
+            paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+            paddingLeft: 'env(safe-area-inset-left, 0px)',
+            paddingRight: 'env(safe-area-inset-right, 0px)',
+          }}
+        >
+          <div className="max-w-xl mx-auto h-[52px] grid grid-cols-5 items-center">
+            <NavLink
+              to="/"
+              end
+              onClick={() => coachOpen && closeCoach()}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                  isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && !coachOpen && (
+                    <span className="absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  <Music2 className="w-[21px] h-[21px] stroke-[1.9]" />
+                  <span className="text-[10px] font-medium leading-none">{t('曲谱', 'Library')}</span>
+                </>
+              )}
+            </NavLink>
 
-          <NavLink
-            to="/training"
-            onClick={() => coachOpen && closeCoach()}
-            className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-[2px] h-full transition-colors ${
-                isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-              }`
-            }
-          >
-            <Flame className="w-[22px] h-[22px] stroke-[1.9]" />
-            <span className="text-[10px] font-medium leading-none">{t('练习', 'Practice')}</span>
-          </NavLink>
+            <NavLink
+              to="/training"
+              onClick={() => coachOpen && closeCoach()}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                  isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && !coachOpen && (
+                    <span className="absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  <Flame className="w-[21px] h-[21px] stroke-[1.9]" />
+                  <span className="text-[10px] font-medium leading-none">{t('练习', 'Practice')}</span>
+                </>
+              )}
+            </NavLink>
 
-          <NavLink
-            to="/tools"
-            onClick={() => coachOpen && closeCoach()}
-            className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-[2px] h-full transition-colors ${
-                isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-              }`
-            }
-          >
-            <SlidersHorizontal className="w-[22px] h-[22px] stroke-[1.9]" />
-            <span className="text-[10px] font-medium leading-none">{t('工具', 'Tools')}</span>
-          </NavLink>
+            <NavLink
+              to="/tools"
+              onClick={() => coachOpen && closeCoach()}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                  isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && !coachOpen && (
+                    <span className="absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  <SlidersHorizontal className="w-[21px] h-[21px] stroke-[1.9]" />
+                  <span className="text-[10px] font-medium leading-none">{t('工具', 'Tools')}</span>
+                </>
+              )}
+            </NavLink>
 
-          <button
-            type="button"
-            onClick={() => (coachOpen ? closeCoach() : openCoach({ page: location.pathname }))}
-            className={`flex flex-col items-center justify-center gap-[2px] h-full transition-colors ${
-              coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-            }`}
-          >
-            <Sparkles className="w-[22px] h-[22px] stroke-[1.9]" />
-            <span className="text-[10px] font-medium leading-none">{t('AI 陪练', 'AI Coach')}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => (coachOpen ? closeCoach() : openCoach({ page: location.pathname }))}
+              className={`relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {coachOpen && (
+                <span className="absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              )}
+              <Headphones className="w-[21px] h-[21px] stroke-[1.9]" />
+              <span className="text-[10px] font-medium leading-none">{t('AI 陪练', 'AI Coach')}</span>
+            </button>
 
-          <NavLink
-            to="/auth"
-            onClick={() => coachOpen && closeCoach()}
-            className={({ isActive }) =>
-              `flex flex-col items-center justify-center gap-[2px] h-full transition-colors ${
-                isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
-              }`
-            }
-          >
-            <UserCircle2 className="w-[22px] h-[22px] stroke-[1.9]" />
-            <span className="text-[10px] font-medium leading-none">{t('我的', 'Account')}</span>
-          </NavLink>
-        </div>
-      </nav>
+            <NavLink
+              to="/auth"
+              onClick={() => coachOpen && closeCoach()}
+              className={({ isActive }) =>
+                `relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                  isActive && !coachOpen ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  {isActive && !coachOpen && (
+                    <span className="absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  )}
+                  <UserCircle2 className="w-[21px] h-[21px] stroke-[1.9]" />
+                  <span className="text-[10px] font-medium leading-none">{t('我的', 'Account')}</span>
+                </>
+              )}
+            </NavLink>
+          </div>
+        </nav>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Camera, FileAudio } from 'lucide-react';
+import { Play, Camera, FileAudio } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { requestGuestAuth } from '../services/guestTrial';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
@@ -22,11 +22,29 @@ export const ScoreUploadModal: React.FC = () => {
   const [title, setTitle] = useState('');
   const [artist, setArtist] = useState('');
   const [songKey, setSongKey] = useState('C');
-  const [bpm, setBpm] = useState(84);
+  const [bpmText, setBpmText] = useState('84');
   const [rawText, setRawText] = useState('C  G/B  Am  Em\nFmaj7  C  Dm7  G7');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [fileStatus, setFileStatus] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
+
+  // Revoke object URL on replacement or unmount to prevent memory leaks
+  useEffect(() => {
+    return () => {
+      if (photoPreview && photoPreview.startsWith('blob:')) {
+        URL.revokeObjectURL(photoPreview);
+      }
+    };
+  }, [photoPreview]);
+
+  useEffect(() => {
+    if (!uploadOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !parsing) setUploadOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [uploadOpen, parsing, setUploadOpen]);
 
   if (!uploadOpen) return null;
 
@@ -44,23 +62,33 @@ export const ScoreUploadModal: React.FC = () => {
         const buf = await file.arrayBuffer();
         const res = extractChordsFromMidiBuffer(buf);
         setRawText(res.chords.join('  '));
-        setBpm(res.bpm);
+        setBpmText(String(res.bpm));
         setSongKey(res.estimatedKey);
-        setFileStatus(t(`✅ MIDI 解析成功！自动识别 ${res.chords.length} 小节 · ${res.bpm} BPM`, `✅ MIDI parsed: ${res.chords.length} bars · ${res.bpm} BPM`));
+        setFileStatus(
+          t(
+            `MIDI 解析完成：识别 ${res.chords.length} 小节 · ${res.bpm} BPM`,
+            `MIDI parsed: ${res.chords.length} bars · ${res.bpm} BPM`
+          )
+        );
       } else {
         const txt = await file.text();
         const chords = extractChordsFromText(txt);
         if (chords.length > 0) {
           setRawText(chords.join('  '));
-          setFileStatus(t(`✅ 文本/ChordPro 解析成功！提取 ${chords.length} 个和弦`, `✅ Extracted ${chords.length} chords from file`));
+          setFileStatus(
+            t(`文本解析完成：提取 ${chords.length} 个和弦`, `Extracted ${chords.length} chords`)
+          );
         } else {
-          setFileStatus(t('未在文件中发现标准和弦记号，可在下方手动微调', 'No chords detected — edit below manually'));
+          setFileStatus(
+            t('未在文件中发现标准和弦记号，可在下方手动微调', 'No chords detected — edit below manually')
+          );
         }
       }
     } catch (err) {
       setFileStatus(err instanceof Error ? err.message : t('文件解析失败', 'Failed to parse file'));
     } finally {
       setParsing(false);
+      e.target.value = '';
     }
   };
 
@@ -80,13 +108,16 @@ export const ScoreUploadModal: React.FC = () => {
     setParsing(true);
     setFileStatus(null);
     try {
-      // Compress large iPhone/Android photos down to <=1400px JPEG before sending to Gemini 3.8 Flash Vision OCR
       const { dataUrl, mimeType } = await compressPhotoForOcr(file);
       const apiBase = getApiBase();
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = controller ? window.setTimeout(() => controller.abort(), 28_000) : null;
       const authTok = (() => {
-        try { return (localStorage.getItem('jiayin_unified_token_v1') || '').trim(); } catch { return ''; }
+        try {
+          return (localStorage.getItem('jiayin_unified_token_v1') || '').trim();
+        } catch {
+          return '';
+        }
       })();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (authTok) headers.Authorization = `Bearer ${authTok}`;
@@ -112,29 +143,46 @@ export const ScoreUploadModal: React.FC = () => {
           if (payload.result.title) setTitle(payload.result.title);
           if (payload.result.artist) setArtist(payload.result.artist);
           if (payload.result.key) setSongKey(payload.result.key);
-          if (payload.result.bpm) setBpm(payload.result.bpm);
+          if (payload.result.bpm) setBpmText(String(payload.result.bpm));
           setRawText(payload.result.chords.join('  '));
-          setFileStatus(t(`✅ AI 视觉识谱完成！已识别 ${payload.result.chords.length} 小节`, `✅ Vision OCR extracted ${payload.result.chords.length} bars!`));
+          setFileStatus(
+            t(
+              `AI 识谱完成：已识别 ${payload.result.chords.length} 小节`,
+              `Vision OCR extracted ${payload.result.chords.length} bars`
+            )
+          );
           setParsing(false);
+          e.target.value = '';
           return;
         }
       }
-      setFileStatus(t('暂未识别出清晰和弦，请拉近拍清晰一点重试，或在下方直接输入/粘贴和弦', 'Could not extract chords clearly — retake photo or edit chords manually below'));
+      setFileStatus(
+        t(
+          '暂未识别出清晰和弦，请拉近重拍或在下方直接编辑和弦',
+          'Could not extract chords clearly — retake photo or edit manually below'
+        )
+      );
     } catch {
-      setFileStatus(t('云端识谱请求超时或网络较慢，请重试或直接在下方粘贴和弦', 'Cloud OCR timed out — retry or paste chords below'));
+      setFileStatus(
+        t('云端识谱请求超时或网络较慢，请重试或直接粘贴和弦', 'Cloud OCR timed out — retry or paste chords below')
+      );
     } finally {
       setParsing(false);
+      e.target.value = '';
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (parsing) return;
+    const numericBpm = Number(bpmText);
+    const safeBpm = Number.isFinite(numericBpm) ? Math.max(45, Math.min(180, Math.round(numericBpm))) : 84;
     const chords = parsedChords.length > 0 ? parsedChords : ['C', 'G', 'Am', 'Fmaj7'];
     const created = addCustomSong({
       title: title.trim() || t('我的自定义吉他谱', 'My Custom Song'),
       artist: artist.trim() || t('自建曲谱', 'Uploaded Chart'),
       key: songKey,
-      bpm,
+      bpm: safeBpm,
       timeSig: '4/4',
       chords,
     });
@@ -144,29 +192,34 @@ export const ScoreUploadModal: React.FC = () => {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="score-upload-title"
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 safe-top"
-      onClick={() => setUploadOpen(false)}
+      onClick={() => {
+        if (!parsing) setUploadOpen(false);
+      }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[22px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
+        className="w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[20px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] px-5 pb-5 pt-1 safe-bottom space-y-4 max-h-[88dvh] overflow-y-auto shadow-2xl"
       >
         <IosSheetGrabber />
         <div className="flex items-center justify-between">
           <button
             type="button"
+            disabled={parsing}
             onClick={() => setUploadOpen(false)}
-            className="text-[15px] font-normal text-[var(--accent)] active:opacity-50"
+            className="text-[14.5px] font-medium text-[var(--accent)] active:opacity-50 disabled:opacity-40"
           >
             {t('取消', 'Cancel')}
           </button>
-          <h2 className="text-[17px] font-semibold text-[var(--text-primary)]">
+          <h2 id="score-upload-title" className="text-[16.5px] font-semibold text-[var(--text-primary)]">
             {t('导入与拍谱', 'Import Chart')}
           </h2>
           <span className="w-10" />
         </div>
 
-        {/* Native iOS Segmented Control for 3 Import Modes */}
         <IosSegmentedControl
           size="sm"
           value={mode}
@@ -184,98 +237,114 @@ export const ScoreUploadModal: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('曲名（如：我的晴天）', 'Song title')}
-              className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-soft)] text-xs sm:text-sm font-semibold text-[var(--text-primary)]"
+              className="min-w-0 h-10 px-3.5 ios-search-field text-[14px]"
             />
             <input
               value={artist}
               onChange={(e) => setArtist(e.target.value)}
               placeholder={t('艺人/备注（选填）', 'Artist (optional)')}
-              className="px-3.5 py-2.5 rounded-xl bg-[var(--bg-soft)] text-xs sm:text-sm font-semibold text-[var(--text-primary)]"
+              className="min-w-0 h-10 px-3.5 ios-search-field text-[14px]"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-soft)] font-bold">
-              <span>{t('调性', 'Key')}</span>
-              <select value={songKey} onChange={(e) => setSongKey(e.target.value)} className="bg-transparent text-[var(--accent)] font-extrabold">
-                {['C', 'G', 'D', 'A', 'E', 'F', 'Am', 'Em'].map((k) => <option key={k} value={k}>{k}</option>)}
+          <div className="grid grid-cols-2 gap-2.5 text-[12.5px]">
+            <label className="flex items-center justify-between px-3 h-10 rounded-[10px] bg-[var(--bg-soft)] font-semibold">
+              <span className="text-[var(--text-secondary)]">{t('调性', 'Key')}</span>
+              <select
+                value={songKey}
+                onChange={(e) => setSongKey(e.target.value)}
+                className="bg-transparent text-[var(--accent)] font-bold font-readout focus:outline-none"
+              >
+                {['C', 'G', 'D', 'A', 'E', 'F', 'Am', 'Em'].map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
               </select>
             </label>
-            <label className="flex items-center justify-between px-3 py-2 rounded-xl bg-[var(--bg-soft)] font-bold">
-              <span>BPM</span>
+            <label className="flex items-center justify-between px-3 h-10 rounded-[10px] bg-[var(--bg-soft)] font-semibold">
+              <span className="text-[var(--text-secondary)]">BPM</span>
               <input
                 type="number"
+                inputMode="numeric"
                 min={45}
                 max={180}
-                value={bpm}
-                onChange={(e) => setBpm(Number(e.target.value) || 80)}
-                className="w-16 text-right bg-transparent text-[var(--accent)] font-extrabold"
+                value={bpmText}
+                onChange={(e) => setBpmText(e.target.value)}
+                onBlur={() => {
+                  const n = Number(bpmText);
+                  setBpmText(String(Number.isFinite(n) && n > 0 ? Math.max(45, Math.min(180, Math.round(n))) : 84));
+                }}
+                className="w-16 text-right bg-transparent text-[var(--accent)] font-bold font-readout focus:outline-none"
               />
             </label>
           </div>
 
           {mode === 'file' && (
-            <label className="block p-5 rounded-2xl border-2 border-dashed border-cyan-500/35 hover:border-cyan-500 text-center cursor-pointer space-y-2 bg-cyan-500/5">
+            <label className="block p-5 rounded-[14px] border border-dashed border-[var(--border-subtle)] hover:border-[var(--accent)] text-center cursor-pointer space-y-2 bg-[var(--bg-soft)]/50 transition">
               <input
                 type="file"
                 accept=".mid,.midi,.txt,.cho,.chopro,.crd"
                 onChange={(e) => void handleScoreFileChange(e)}
                 className="hidden"
               />
-              <FileAudio className="w-7 h-7 text-cyan-600 dark:text-cyan-400 mx-auto" />
-              <div className="text-xs font-extrabold text-[var(--text-primary)]">
-                {t('点击选择标准 .mid / .midi / ChordPro (.cho) / .txt 曲谱文件', 'Choose .mid / .midi / .cho / .txt file')}
+              <FileAudio className="w-7 h-7 text-[var(--accent)] mx-auto" />
+              <div className="text-[12.5px] font-semibold text-[var(--text-primary)]">
+                {t('点击选择标准 .mid / .midi / ChordPro (.cho) / .txt 文件', 'Choose .mid / .midi / .cho / .txt file')}
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {t('纯本地零上传解析，自动推断每小节和弦与 BPM！', '100% offline client-side MIDI & ChordPro parser!')}
+              <div className="text-[11.5px] text-[var(--text-muted)]">
+                {t('纯本地零上传解析，自动推断每小节和弦与 BPM', '100% client-side MIDI & ChordPro parser')}
               </div>
-              {fileStatus && <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 pt-1">{fileStatus}</div>}
+              {fileStatus && <div className="text-[12px] font-semibold text-[var(--color-ok)] pt-1">{fileStatus}</div>}
             </label>
           )}
 
           {mode === 'photo' && (
-            <div className="p-4 rounded-2xl border-2 border-dashed border-[var(--border-subtle)] text-center space-y-3">
+            <div className="p-4 rounded-[14px] border border-dashed border-[var(--border-subtle)] text-center space-y-3 bg-[var(--bg-soft)]/40">
               {photoPreview ? (
                 <div className="space-y-1.5">
-                  <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-xl object-contain" />
-                  {fileStatus && <div className="text-[11px] font-bold text-amber-600 dark:text-amber-300">{fileStatus}</div>}
+                  <img src={photoPreview} alt="谱图预览" className="max-h-36 mx-auto rounded-[10px] object-contain" />
+                  {fileStatus && <div className="text-[11.5px] font-semibold text-[var(--color-warn)]">{fileStatus}</div>}
                 </div>
               ) : (
                 <Camera className="w-7 h-7 text-[var(--accent)] mx-auto" />
               )}
               <div className="flex items-center justify-center gap-2">
-                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--accent)] text-white text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
-                  <Camera className="w-3.5 h-3.5" /> 拍照识谱
+                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--accent)] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
+                  <Camera className="w-3.5 h-3.5" /> {t('拍照识谱', 'Camera')}
                   <input type="file" accept="image/*" capture="environment" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
                 </label>
-                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--bg-soft)] text-[var(--text-primary)] text-[12.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
-                  从相册选图
+                <label className="h-9 px-3.5 rounded-[10px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer active:opacity-80">
+                  {t('从相册选图', 'Library')}
                   <input type="file" accept="image/*" onChange={(e) => void handlePhotoChange(e)} className="hidden" />
                 </label>
               </div>
-              <div className="text-[11px] text-[var(--text-muted)]">
-                {t('支持拍摄纸质吉他谱或导入清晰谱图，AI 自动提取和弦进行', 'Take a photo or choose a clear guitar chart for AI chord extraction')}
+              <div className="text-[11.5px] text-[var(--text-muted)]">
+                {t('拍摄纸质谱或导入谱图，AI 自动提取和弦进行', 'Capture or import a guitar chart for AI chord extraction')}
               </div>
             </div>
           )}
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-bold text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--text-secondary)]">
               <span>{t('和弦走向（空格或换行分隔，支持带歌词粘贴）', 'Chord Progression (spaces/newlines)')}</span>
-              <span className="text-emerald-600 dark:text-emerald-400">
-                {parsing ? t('解析中…', 'Parsing...') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars detected`)}
+              <span className="text-[var(--color-ok)] font-readout">
+                {parsing ? t('解析中…', 'Parsing…') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars`)}
               </span>
             </div>
             <textarea
               rows={3}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              className="w-full p-3 rounded-2xl bg-[var(--bg-soft)] font-mono text-xs sm:text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/40"
+              className="w-full p-3 ios-search-field font-readout text-[13px]"
             />
             {parsedChords.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="max-h-24 overflow-y-auto flex flex-wrap gap-1.5 pt-1">
                 {parsedChords.map((c, idx) => (
-                  <span key={`${c}-${idx}`} className="px-2 py-0.5 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-extrabold">
+                  <span
+                    key={`${c}-${idx}`}
+                    className="px-2 py-0.5 rounded-[7px] bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-bold font-readout"
+                  >
                     {c}
                   </span>
                 ))}
@@ -285,10 +354,11 @@ export const ScoreUploadModal: React.FC = () => {
 
           <button
             type="submit"
-            className="w-full py-3 rounded-full bg-[var(--accent)] text-white text-sm font-extrabold shadow-md inline-flex items-center justify-center gap-1.5 hover:opacity-95"
+            disabled={parsing}
+            className="w-full h-11 rounded-full bg-[var(--accent)] text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.99] disabled:opacity-50 transition"
           >
-            <Sparkles className="w-4 h-4" />
-            {t('生成可跟弹曲谱并立即开始', 'Create Interactive Practice Chart')}
+            <Play className="w-4 h-4 fill-current" />
+            {parsing ? t('正在解析曲谱…', 'Parsing Chart…') : t('生成可跟弹曲谱并开始', 'Create & Play Along')}
           </button>
         </form>
       </div>

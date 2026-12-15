@@ -2,7 +2,7 @@ import React from 'react';
 import { ChevronRight } from 'lucide-react';
 
 /**
- * Authentic Apple iOS 51x31 UISwitch (#34C759 green active pill)
+ * Authentic Apple iOS 51x31 UISwitch with spring-damped thumb
  */
 export const IosSwitch: React.FC<{
   checked: boolean;
@@ -22,7 +22,7 @@ export const IosSwitch: React.FC<{
 );
 
 /**
- * Authentic Apple iOS UISegmentedControl
+ * Studio UISegmentedControl with hardware-accelerated spring-damped sliding thumb
  */
 export function IosSegmentedControl<T extends string>({
   options,
@@ -35,35 +35,53 @@ export function IosSegmentedControl<T extends string>({
   onChange: (v: T) => void;
   size?: 'sm' | 'md';
 }) {
+  const count = Math.max(1, options.length);
+  const activeIdx = Math.max(
+    0,
+    options.findIndex((o) => o.value === value)
+  );
+
   return (
     <div
-      className={`ios-segment grid w-full ${size === 'sm' ? 'p-[2px] text-[12px]' : 'p-[3px] text-[13px]'}`}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      className={`ios-segment w-full ${size === 'sm' ? 'p-[2px] text-[12px]' : 'p-[3px] text-[13px]'}`}
       role="tablist"
     >
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(opt.value)}
-            className={`ios-segment-btn ${size === 'sm' ? 'py-1' : 'py-1.5'} ${
-              active ? 'ios-segment-active' : 'text-[var(--text-secondary)]'
-            }`}
-          >
-            <span className="truncate">{opt.label}</span>
-          </button>
-        );
-      })}
+      <div
+        className="relative grid w-full"
+        style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      >
+        <span
+          aria-hidden="true"
+          className="ios-segment-thumb"
+          style={{
+            width: `${100 / count}%`,
+            transform: `translateX(${activeIdx * 100}%)`,
+          }}
+        />
+        {options.map((opt) => {
+          const active = opt.value === value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(opt.value)}
+              className={`ios-segment-btn ${size === 'sm' ? 'py-1' : 'py-1.5'} ${
+                active ? 'ios-segment-active' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <span className="truncate">{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 /**
- * Authentic iOS Settings / Apple App Squircle Icon Badge (30x30 solid system color)
+ * Restrained Studio Squircle Icon Badge
  */
 export const IosSquircleIcon: React.FC<{
   bg: string;
@@ -78,7 +96,7 @@ export const IosSquircleIcon: React.FC<{
         : 'w-8 h-8 rounded-[8px]';
   return (
     <span
-      className={`${dim} shrink-0 inline-flex items-center justify-center text-white shadow-xs`}
+      className={`${dim} shrink-0 inline-flex items-center justify-center text-white shadow-sm ring-1 ring-inset ring-white/15`}
       style={{ background: bg }}
     >
       {children}
@@ -87,7 +105,7 @@ export const IosSquircleIcon: React.FC<{
 };
 
 /**
- * Authentic iOS Sheet Grabber Pill (36x5px centered handle)
+ * Native iOS Sheet Grabber Pill (36x5px centered handle)
  */
 export const IosSheetGrabber: React.FC = () => (
   <div className="flex justify-center pt-2 pb-1">
@@ -96,7 +114,7 @@ export const IosSheetGrabber: React.FC = () => (
 );
 
 /**
- * Authentic iOS Inset Grouped List Row with optional hairline divider & disclosure chevron
+ * Studio Inset Grouped List Row with crisp hairline divider & hover/press states
  */
 export const IosListRow: React.FC<{
   icon?: React.ReactNode;
@@ -115,14 +133,14 @@ export const IosListRow: React.FC<{
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors ${
-        onClick ? 'active:bg-[var(--ios-fill)] cursor-pointer' : ''
+        onClick ? 'hover:bg-[var(--bg-soft)]/55 active:bg-[var(--ios-fill)] cursor-pointer' : ''
       } relative`}
     >
       {icon && <div className="shrink-0">{icon}</div>}
       <div className="flex-1 min-w-0">
         <div
           className={`text-[15px] font-medium leading-snug truncate ${
-            danger ? 'text-[#FF3B30]' : 'text-[var(--text-primary)]'
+            danger ? 'text-[#E5253E] dark:text-[#FF453A]' : 'text-[var(--text-primary)]'
           }`}
         >
           {title}
@@ -134,7 +152,9 @@ export const IosListRow: React.FC<{
         )}
       </div>
       {value && (
-        <div className="text-[14px] text-[var(--text-muted)] shrink-0 font-normal">{value}</div>
+        <div className="text-[13.5px] text-[var(--text-muted)] shrink-0 font-normal font-readout">
+          {value}
+        </div>
       )}
       {right && <div className="shrink-0">{right}</div>}
       {chevron && <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 -mr-1" />}

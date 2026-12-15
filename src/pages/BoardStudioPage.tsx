@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   Camera,
-  Sparkles,
   Share2,
   Check,
   X,
@@ -32,32 +31,41 @@ import {
 } from '../services/boardLessonApi';
 import { INTERACTIVE_SHOWCASE_THEATERS } from '../data/interactiveTheaters';
 import { ClearTutorBoard } from '../components/ClearTutorBoard';
-import { IosSquircleIcon } from '../components/IosPrimitives';
+import { IosSegmentedControl, IosSquircleIcon } from '../components/IosPrimitives';
 import type { BoardLesson, BoardLessonSummary, BoardMode, FollowUpPayload } from '../types/boardLesson';
 
 const SHOWCASE_SHORT_LABELS: Record<string, string> = {
-  'theater-chicken-rabbit': '🐔 鸡兔同笼',
-  'theater-meeting-cars': '🚗 相遇问题',
-  'theater-geo-altitude': '📐 斜边高',
-  'theater-math-parabola': '📈 二次函数',
-  'theater-physics-circuit': '⚡ 串联电路',
-  'theater-chem-kmno4': '🧪 化学配平',
-  'theater-guitar-anchor': '🎸 C→Am 换和弦',
+  'theater-chicken-rabbit': '鸡兔同笼',
+  'theater-meeting-cars': '相遇问题',
+  'theater-geo-altitude': '斜边高',
+  'theater-math-parabola': '二次函数',
+  'theater-physics-circuit': '串联电路',
+  'theater-chem-kmno4': '化学配平',
+  'theater-guitar-anchor': 'C→Am 换和弦',
 };
 
 export const BoardStudioPage: React.FC = () => {
   const { id: routeLessonId } = useParams<{ id?: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, storeSettings, setStoreModalOpen } = useApp();
 
-  const [mode, setMode] = useState<BoardMode>(() => {
-    try {
-      const p = new URLSearchParams(window.location.search).get('mode');
-      return p === 'stem' ? 'stem' : 'guitar';
-    } catch {
-      return 'guitar';
+  const urlModeParam = searchParams.get('mode');
+  const [mode, setMode] = useState<BoardMode>(() => (urlModeParam === 'stem' ? 'stem' : 'guitar'));
+
+  useEffect(() => {
+    if (routeLessonId) return;
+    if (urlModeParam === 'stem') {
+      setMode('stem');
+      setActiveLesson(INTERACTIVE_SHOWCASE_THEATERS[0]);
+    } else if (urlModeParam === 'guitar') {
+      setMode('guitar');
+      setActiveLesson(
+        INTERACTIVE_SHOWCASE_THEATERS.find((l) => l.mode === 'guitar') ||
+          INTERACTIVE_SHOWCASE_THEATERS[0]
+      );
     }
-  });
+  }, [urlModeParam, routeLessonId]);
   const [promptText, setPromptText] = useState('');
 
   const [rawPhotoPreview, setRawPhotoPreview] = useState<string | null>(null);
@@ -181,6 +189,7 @@ export const BoardStudioPage: React.FC = () => {
       setErrorMsg('读取照片失败，请重新拍照或选择图片');
     }
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
   };
 
   const handleExtractWorksheet = async () => {
@@ -399,15 +408,15 @@ export const BoardStudioPage: React.FC = () => {
       {/* Clean Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <IosSquircleIcon bg="linear-gradient(135deg, #007AFF 0%, #5856D6 100%)" size="sm">
+          <IosSquircleIcon bg="#18181B" size="sm">
             <GraduationCap className="w-4 h-4" />
           </IosSquircleIcon>
           <div className="min-w-0">
             <h1 className="text-[19px] sm:text-[21px] font-bold tracking-tight text-[var(--text-primary)] truncate">
-              AI 名师白板讲题
+              AI 白板讲题
             </h1>
             <p className="text-[12px] leading-snug text-[var(--text-muted)]">
-              数理化全学科作业题 / 吉他技巧 · 拍照或打字 1-2-3-4 步带图讲透
+              吉他技巧 / 数理化全学科作业 · 拍照或输入题目，分步图文拆解
             </p>
           </div>
         </div>
@@ -415,25 +424,16 @@ export const BoardStudioPage: React.FC = () => {
 
       {/* Super Clear Prompt + Photo Card */}
       <form onSubmit={(e) => void handleSubmitPrompt(e)} className="ios-group p-3.5 space-y-2.5">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMode('stem')}
-            className={`px-3 h-7 rounded-full text-[12px] font-bold transition ${
-              mode === 'stem' ? 'bg-[#007AFF] text-white shadow-sm' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
-            }`}
-          >
-            📚 数理化作业精讲
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('guitar')}
-            className={`px-3 h-7 rounded-full text-[12px] font-bold transition ${
-              mode === 'guitar' ? 'bg-[#FA2D48] text-white shadow-sm' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
-            }`}
-          >
-            🎸 吉他技巧精讲
-          </button>
+        <div className="max-w-xs">
+          <IosSegmentedControl<BoardMode>
+            size="sm"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'guitar', label: '吉他技巧精讲' },
+              { value: 'stem', label: '数理化作业精讲' },
+            ]}
+          />
         </div>
 
         <textarea
@@ -441,7 +441,7 @@ export const BoardStudioPage: React.FC = () => {
           value={promptText}
           onChange={(e) => setPromptText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
               e.preventDefault();
               if (!generating) e.currentTarget.form?.requestSubmit();
             }
@@ -493,9 +493,9 @@ export const BoardStudioPage: React.FC = () => {
           <button
             type="submit"
             disabled={generating}
-            className="h-10 px-5 rounded-[12px] bg-[#007AFF] text-white text-[13.5px] font-bold inline-flex items-center gap-1.5 shrink-0 active:opacity-80 disabled:opacity-60 shadow-sm"
+            className="h-10 px-5 rounded-[11px] bg-[var(--accent)] text-white text-[13.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 active:opacity-80 disabled:opacity-60"
           >
-            {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
             <span>{generating ? '写板书中…' : '开始讲题'}</span>
           </button>
         </div>
@@ -506,8 +506,8 @@ export const BoardStudioPage: React.FC = () => {
             <div className="relative rounded-[12px] overflow-hidden border border-[var(--border-subtle)] bg-black/5">
               <img src={photoPreview} alt="待讲解题目照片" className="w-full max-h-48 object-contain" />
               <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full bg-black/65 text-white text-[10.5px] font-mono">
-                  {useEnhancedScan ? '✨ 扫描增白' : '📷 原图'} · {photoSizeKB} KB
+                <span className="px-2 py-0.5 rounded-full bg-black/70 text-white text-[10.5px] font-readout">
+                  {useEnhancedScan ? '扫描增白' : '原图'} · {photoSizeKB} KB
                 </span>
                 {enhancedPhotoPreview && rawPhotoPreview && enhancedPhotoPreview !== rawPhotoPreview && (
                   <button
