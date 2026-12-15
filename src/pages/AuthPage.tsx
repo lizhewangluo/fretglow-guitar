@@ -491,7 +491,7 @@ export const AuthPage: React.FC = () => {
             }
             title={t('下载手机客户端 / 分享下载页', 'Download Mobile App')}
             subtitle={t('安卓 APK、iPhone 桌面版与 iOS IPA', 'Android APK & iOS App')}
-            value="v2.7.0"
+            value="v2.7.1"
             onClick={() => navigate('/download')}
             chevron
             isLast
