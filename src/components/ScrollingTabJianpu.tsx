@@ -268,6 +268,29 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
     }
   }, [activeIdx, playing, activeCol]);
 
+  // Re-center active playhead immediately when rotating phone/tablet or resizing iPad Split View
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const recenter = () => {
+      if (playing) return;
+      const col = layout.cols[activeIdxRef.current] || layout.cols[0];
+      if (!col) return;
+      const target = Math.max(0, col.centerX - scroller.clientWidth * 0.35);
+      scroller.scrollLeft = target;
+    };
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(recenter);
+      ro.observe(scroller);
+    }
+    window.addEventListener('orientationchange', recenter, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('orientationchange', recenter);
+    };
+  }, [layout, playing]);
+
   const playSolfegeKey = (pc: number) => {
     guitarSynth.unlock();
     const baseOct = solfegeOctave === 'low' ? 36 : solfegeOctave === 'high' ? 60 : 48;

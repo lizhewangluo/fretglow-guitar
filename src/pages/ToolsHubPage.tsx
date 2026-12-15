@@ -194,14 +194,16 @@ export const ToolsHubPage: React.FC = () => {
         </p>
       </div>
 
-      <div>
-        <div className="ios-section-header">{t('每天练琴必用', 'EVERYDAY ESSENTIALS')}</div>
-        {renderGroup(essentialTools)}
-      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+        <div>
+          <div className="ios-section-header">{t('每天练琴必用', 'EVERYDAY ESSENTIALS')}</div>
+          {renderGroup(essentialTools)}
+        </div>
 
-      <div>
-        <div className="ios-section-header">{t('换调、选琴与入门乐理', 'CAPO, SIZING & BASICS')}</div>
-        {renderGroup(helpfulTools)}
+        <div>
+          <div className="ios-section-header">{t('换调、选琴与入门乐理', 'CAPO, SIZING & BASICS')}</div>
+          {renderGroup(helpfulTools)}
+        </div>
       </div>
 
       <div>

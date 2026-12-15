@@ -249,201 +249,201 @@ export const LibraryPage: React.FC = () => {
         </div>
       )}
 
-      {/* Studio Featured Card (Clean Obsidian Surface + Single Crimson Accent) */}
+      {/* Studio Featured Card + Daily Plan & Curriculum (Side-by-side Bento on Tablet/Desktop) */}
       {!query.trim() && (
-        <section
-          className="rounded-[20px] p-4 sm:p-5 text-white relative overflow-hidden space-y-3.5 border border-white/10"
-          style={{
-            background: 'linear-gradient(145deg, #151518 0%, #1F1F24 100%)',
-          }}
-        >
-          <span
-            aria-hidden="true"
-            className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]"
-          />
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-                {t('新手第一首 · 跟着红线就能弹', 'START HERE · PLAY ALONG')}
-              </div>
-              <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight text-white">
-                {canon.title}
-              </h2>
-              <p className="text-[12px] text-zinc-400 font-readout mt-0.5 truncate">
-                {canon.key} 调 · {canon.bpm} BPM{canon.capo > 0 ? ` · Capo ${canon.capo}` : ''}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="shrink-0 h-8 px-3 rounded-full bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white inline-flex items-center gap-1 transition"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>{t('拍谱导入', 'Import')}</span>
-            </button>
-          </div>
-
-          <div className="rounded-[13px] bg-white/[0.06] border border-white/10 p-2.5 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={toggleHeroPreview}
-              aria-label={previewPlaying ? '暂停试听' : '试听原声卡农'}
-              className="w-9 h-9 rounded-full bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0 active:scale-95 transition"
-            >
-              {previewPlaying ? (
-                <Pause className="w-4 h-4 fill-current" />
-              ) : (
-                <Play className="w-4 h-4 fill-current ml-0.5" />
-              )}
-            </button>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between text-[12px] font-medium">
-                <span className="truncate text-zinc-100">
-                  {previewPlaying
-                    ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
-                    : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
-                </span>
-                <span className="shrink-0 whitespace-nowrap text-zinc-400 font-readout ml-2 text-[11px]">
-                  {previewStep}/{canonMeasures.length}
-                </span>
-              </div>
-              <div className="mt-1.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className="h-full bg-[var(--accent)] transition-all duration-300"
-                  style={{ width: `${(previewStep / canonMeasures.length) * 100}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <Link
-              to="/practice/canon-c"
-              className="h-10 rounded-[11px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-85 transition"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              {t('直接跟弹', 'Play Along')}
-            </Link>
-            <Link
-              to="/score/canon-c/live"
-              className="h-10 rounded-[11px] bg-white/10 hover:bg-white/15 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
-            >
-              <Compass className="w-4 h-4" />
-              {t('1 分钟看懂谱', 'Quick Guide')}
-            </Link>
-          </div>
-        </section>
-      )}
-
-      {/* Compact Collapsible Daily Plan (Keeps Song List Visible Above the Fold!) */}
-      {!query.trim() && (
-        <section className="ios-group overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setPlanOpen((v) => !v)}
-            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-[var(--ios-fill)]"
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+          <section
+            className="lg:col-span-7 rounded-[20px] p-4 sm:p-5 text-white relative overflow-hidden flex flex-col justify-between gap-3.5 border border-white/10"
+            style={{
+              background: 'linear-gradient(145deg, #151518 0%, #1F1F24 100%)',
+            }}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[14px] font-bold text-[var(--text-primary)] truncate">
-                {t(`今日练琴清单（已完成 ${completedCount}/3）`, `Daily Plan (${completedCount}/3)`)}
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold shrink-0">
-                {t(`连续 ${stats.streakDays} 天`, `${stats.streakDays}d`)}
-              </span>
-            </div>
-            <ChevronDown
-              className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${planOpen ? 'rotate-180' : ''}`}
+            <span
+              aria-hidden="true"
+              className="absolute top-0 left-0 right-0 h-[2px] bg-[var(--accent)]"
             />
-          </button>
-
-          {planOpen && (
-            <div className="border-t border-[var(--ios-separator)]">
-              <div className="px-4 py-2.5 flex items-center justify-between border-b border-[var(--ios-separator)]">
-                {(lang === 'zh' ? WEEK_LABELS_ZH : WEEK_LABELS_EN).map((lbl, dIdx) => {
-                  const isToday = new Date().getDay() === dIdx;
-                  const active = stats.activeDays.includes(dIdx);
-                  return (
-                    <div key={dIdx} className="flex flex-col items-center gap-1">
-                      <span className="text-[10px] font-medium text-[var(--text-muted)]">{lbl}</span>
-                      <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold border-2 ${
-                          active
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : isToday
-                              ? 'border-[var(--text-muted)] text-[var(--text-primary)]'
-                              : 'border-[var(--ios-fill)] text-transparent'
-                        }`}
-                      >
-                        {active ? '✓' : '·'}
-                      </span>
-                    </div>
-                  );
-                })}
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                  {t('新手第一首 · 跟着红线就能弹', 'START HERE · PLAY ALONG')}
+                </div>
+                <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight text-white">
+                  {canon.title}
+                </h2>
+                <p className="text-[12px] text-zinc-400 font-readout mt-0.5 truncate">
+                  {canon.key} 调 · {canon.bpm} BPM{canon.capo > 0 ? ` · Capo ${canon.capo}` : ''}
+                </p>
               </div>
-              {dailyTasks.map((task, idx) => {
-                const done = stats.completedDailyTasks.includes(task.id);
-                return (
-                  <Link
-                    key={task.id}
-                    to={task.to}
-                    className="flex items-center gap-3 px-4 py-3 active:bg-[var(--ios-fill)] transition-colors relative"
-                  >
-                    {done ? (
-                      <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />
-                    ) : (
-                      <Circle className="w-5 h-5 text-[var(--ios-chevron)] shrink-0" />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div
-                        className={`text-[14.5px] font-medium truncate ${
-                          done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {task.title}
-                      </div>
-                      <div className="text-[12px] text-[var(--text-muted)] truncate">{task.sub}</div>
-                    </div>
-                    <span className="text-[12px] text-[var(--text-muted)] shrink-0">{task.mins}</span>
-                    <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 -mr-1" />
-                    {idx < dailyTasks.length - 1 && (
-                      <span className="ios-hairline-bottom" style={{ left: '48px' }} />
-                    )}
-                  </Link>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => setUploadOpen(true)}
+                className="shrink-0 h-8 px-3 rounded-full bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white inline-flex items-center gap-1 transition"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{t('拍谱导入', 'Import')}</span>
+              </button>
             </div>
-          )}
-        </section>
-      )}
 
-      {/* Zero-Basis Guided Curriculum Entry Banner */}
-      {!query.trim() && (
-        <Link
-          to="/training"
-          className="ios-group px-4 py-3.5 flex items-center gap-3 active:bg-[var(--ios-fill)] transition-colors"
-        >
-          <span className="w-10 h-10 rounded-[11px] bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0">
-            <GraduationCap className="w-5 h-5" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">
-                {t('零基础从头学 · 42 关系统教程', 'Zero-to-Fluent · 42 Guided Lessons')}
-              </span>
-              <span className="px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-bold shrink-0">
-                {t('民谣+电吉', '2 Tracks')}
-              </span>
+            <div className="rounded-[13px] bg-white/[0.06] border border-white/10 p-2.5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={toggleHeroPreview}
+                aria-label={previewPlaying ? '暂停试听' : '试听原声卡农'}
+                className="w-9 h-9 rounded-full bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0 active:scale-95 transition"
+              >
+                {previewPlaying ? (
+                  <Pause className="w-4 h-4 fill-current" />
+                ) : (
+                  <Play className="w-4 h-4 fill-current ml-0.5" />
+                )}
+              </button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between text-[12px] font-medium">
+                  <span className="truncate text-zinc-100">
+                    {previewPlaying
+                      ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
+                      : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-zinc-400 font-readout ml-2 text-[11px]">
+                    {previewStep}/{canonMeasures.length}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1 w-full rounded-full bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--accent)] transition-all duration-300"
+                    style={{ width: `${(previewStep / canonMeasures.length) * 100}%` }}
+                  />
+                </div>
+              </div>
             </div>
-            <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
-              {t(
-                `手把手一关一关学，带真琴节拍跟练（已通关 ${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length}）`,
-                `Step-by-step interactive lessons (${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length} done)`
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                to="/practice/canon-c"
+                className="h-10 rounded-[11px] bg-[var(--accent)] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-85 transition"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                {t('直接跟弹', 'Play Along')}
+              </Link>
+              <Link
+                to="/score/canon-c/live"
+                className="h-10 rounded-[11px] bg-white/10 hover:bg-white/15 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              >
+                <Compass className="w-4 h-4" />
+                {t('1 分钟看懂谱', 'Quick Guide')}
+              </Link>
+            </div>
+          </section>
+
+          <div className="lg:col-span-5 flex flex-col gap-3 justify-between">
+            {/* Compact Collapsible Daily Plan */}
+            <section className="ios-group overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setPlanOpen((v) => !v)}
+                className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left active:bg-[var(--ios-fill)]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[14px] font-bold text-[var(--text-primary)] truncate">
+                    {t(`今日练琴清单（已完成 ${completedCount}/3）`, `Daily Plan (${completedCount}/3)`)}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold shrink-0">
+                    {t(`连续 ${stats.streakDays} 天`, `${stats.streakDays}d`)}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-[var(--text-muted)] shrink-0 transition-transform ${planOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {planOpen && (
+                <div className="border-t border-[var(--ios-separator)]">
+                  <div className="px-4 py-2.5 flex items-center justify-between border-b border-[var(--ios-separator)]">
+                    {(lang === 'zh' ? WEEK_LABELS_ZH : WEEK_LABELS_EN).map((lbl, dIdx) => {
+                      const isToday = new Date().getDay() === dIdx;
+                      const active = stats.activeDays.includes(dIdx);
+                      return (
+                        <div key={dIdx} className="flex flex-col items-center gap-1">
+                          <span className="text-[10px] font-medium text-[var(--text-muted)]">{lbl}</span>
+                          <span
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-semibold border-2 ${
+                              active
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                                : isToday
+                                  ? 'border-[var(--text-muted)] text-[var(--text-primary)]'
+                                  : 'border-[var(--ios-fill)] text-transparent'
+                            }`}
+                          >
+                            {active ? '✓' : '·'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {dailyTasks.map((task, idx) => {
+                    const done = stats.completedDailyTasks.includes(task.id);
+                    return (
+                      <Link
+                        key={task.id}
+                        to={task.to}
+                        className="flex items-center gap-3 px-4 py-3 active:bg-[var(--ios-fill)] transition-colors relative"
+                      >
+                        {done ? (
+                          <CheckCircle2 className="w-5 h-5 text-[#34C759] shrink-0" />
+                        ) : (
+                          <Circle className="w-5 h-5 text-[var(--ios-chevron)] shrink-0" />
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className={`text-[14.5px] font-medium truncate ${
+                              done ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {task.title}
+                          </div>
+                          <div className="text-[12px] text-[var(--text-muted)] truncate">{task.sub}</div>
+                        </div>
+                        <span className="text-[12px] text-[var(--text-muted)] shrink-0">{task.mins}</span>
+                        <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0 -mr-1" />
+                        {idx < dailyTasks.length - 1 && (
+                          <span className="ios-hairline-bottom" style={{ left: '48px' }} />
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
-            </div>
+            </section>
+
+            {/* Zero-Basis Guided Curriculum Entry Banner */}
+            <Link
+              to="/training"
+              className="ios-group px-4 py-3.5 flex-1 flex items-center gap-3 active:bg-[var(--ios-fill)] transition-colors"
+            >
+              <span className="w-10 h-10 rounded-[11px] bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">
+                    {t('零基础从头学 · 42 关系统教程', 'Zero-to-Fluent · 42 Guided Lessons')}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-bold shrink-0">
+                    {t('民谣+电吉', '2 Tracks')}
+                  </span>
+                </div>
+                <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
+                  {t(
+                    `手把手一关一关学，带真琴节拍跟练（已通关 ${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length}）`,
+                    `Step-by-step interactive lessons (${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length} done)`
+                  )}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0" />
+            </Link>
           </div>
-          <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0" />
-        </Link>
+        </div>
       )}
 
       {/* Curated Song Library (Apple Music Inset Grouped Track List) */}
@@ -594,7 +594,7 @@ export const LibraryPage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="ios-group overflow-hidden">
+            <div className="ios-group overflow-hidden grid grid-cols-1 lg:grid-cols-2">
               {visibleSongs.map((song, idx) => {
                 const isCustom = song.id.startsWith('custom-');
                 const barCount = song.sections.reduce((acc, s) => acc + s.measures.length, 0);
@@ -611,7 +611,7 @@ export const LibraryPage: React.FC = () => {
                         navigate(`/score/${song.id}`);
                       }
                     }}
-                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--bg-soft)]/50 active:bg-[var(--ios-fill)] transition-colors cursor-pointer relative"
+                    className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--bg-soft)]/50 active:bg-[var(--ios-fill)] transition-colors cursor-pointer relative lg:border-b lg:odd:border-r border-[var(--ios-separator)]"
                   >
                     {/* Restrained Tactile Studio Key Badge (Zero Rainbow Gradients) */}
                     <div
@@ -672,7 +672,7 @@ export const LibraryPage: React.FC = () => {
                     </div>
 
                     {idx < visibleSongs.length - 1 && (
-                      <span className="ios-hairline-bottom" style={{ left: '72px' }} />
+                      <span className="ios-hairline-bottom lg:hidden" style={{ left: '72px' }} />
                     )}
                   </div>
                 );

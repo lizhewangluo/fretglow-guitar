@@ -251,49 +251,51 @@ export const TrainingPage: React.FC = () => {
             </div>
           </section>
 
-          {/* Grouped Drill Lists */}
-          {DRILL_CATEGORIES.filter((c) => openCat === 'all' || openCat === c.id).map((cat) => {
-            const items = ALL_DRILLS.filter((d) => d.category === cat.id);
-            return (
-              <div key={cat.id}>
-                <div className="ios-section-header flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
-                    {lang === 'zh' ? cat.nameZh : cat.nameEn}
-                  </span>
-                  <span className="font-readout">
-                    {items.length} {t('项', 'drills')}
-                  </span>
+          {/* Grouped Drill Lists (2-Column Grid on Tablets when showing all categories) */}
+          <div className={openCat === 'all' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-start' : 'space-y-4'}>
+            {DRILL_CATEGORIES.filter((c) => openCat === 'all' || openCat === c.id).map((cat) => {
+              const items = ALL_DRILLS.filter((d) => d.category === cat.id);
+              return (
+                <div key={cat.id}>
+                  <div className="ios-section-header flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: cat.color }} />
+                      {lang === 'zh' ? cat.nameZh : cat.nameEn}
+                    </span>
+                    <span className="font-readout">
+                      {items.length} {t('项', 'drills')}
+                    </span>
+                  </div>
+                  <section className="ios-group overflow-hidden">
+                    {items.map((drill, idx) => {
+                      const isActive = activeDrill?.id === drill.id;
+                      return (
+                        <IosListRow
+                          key={drill.id}
+                          title={lang === 'zh' ? drill.nameZh : drill.nameEn}
+                          subtitle={lang === 'zh' ? drill.descZh : drill.descEn}
+                          value={
+                            isActive ? (
+                              <span className="text-[12px] font-semibold text-[var(--accent)]">
+                                {t('进行中', 'Active')}
+                              </span>
+                            ) : (
+                              <span className="text-[12px] text-[var(--color-warn)]">
+                                {'★'.repeat(drill.stars)}
+                              </span>
+                            )
+                          }
+                          onClick={() => selectDrill(drill)}
+                          chevron
+                          isLast={idx === items.length - 1}
+                        />
+                      );
+                    })}
+                  </section>
                 </div>
-                <section className="ios-group overflow-hidden">
-                  {items.map((drill, idx) => {
-                    const isActive = activeDrill?.id === drill.id;
-                    return (
-                      <IosListRow
-                        key={drill.id}
-                        title={lang === 'zh' ? drill.nameZh : drill.nameEn}
-                        subtitle={lang === 'zh' ? drill.descZh : drill.descEn}
-                        value={
-                          isActive ? (
-                            <span className="text-[12px] font-semibold text-[var(--accent)]">
-                              {t('进行中', 'Active')}
-                            </span>
-                          ) : (
-                            <span className="text-[12px] text-[var(--color-warn)]">
-                              {'★'.repeat(drill.stars)}
-                            </span>
-                          )
-                        }
-                        onClick={() => selectDrill(drill)}
-                        chevron
-                        isLast={idx === items.length - 1}
-                      />
-                    );
-                  })}
-                </section>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

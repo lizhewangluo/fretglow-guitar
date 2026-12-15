@@ -23,7 +23,7 @@ export default defineConfig({
         theme_color: '#FF2D55',
         background_color: '#FBFBFD',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         start_url: '/',
         icons: [
           { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },

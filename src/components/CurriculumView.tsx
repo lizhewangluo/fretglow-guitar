@@ -280,39 +280,41 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </div>
         )}
 
-        {/* Lesson Header & Core Memory Hack */}
-        <section className="ios-group p-4 sm:p-5 space-y-3.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
-              style={{ backgroundColor: stageInfo?.accentColor || 'var(--accent)' }}
-            >
-              {lang === 'zh'
-                ? `${stageInfo?.badgeZh || ''} · 第 ${activeLesson.lessonNumber} 关`
-                : `${stageInfo?.badgeEn || ''} · Lesson ${activeLesson.lessonNumber}`}
-            </span>
-            {activeLesson.epRef && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/12 text-cyan-700 dark:text-cyan-300">
-                {activeLesson.epRef}
+        {/* Lesson Header & Core Memory Hack (2-column on Tablet/Desktop) */}
+        <section className="ios-group p-4 sm:p-5 space-y-3.5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-5 lg:items-center">
+          <div className="lg:col-span-7 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
+                style={{ backgroundColor: stageInfo?.accentColor || 'var(--accent)' }}
+              >
+                {lang === 'zh'
+                  ? `${stageInfo?.badgeZh || ''} · 第 ${activeLesson.lessonNumber} 关`
+                  : `${stageInfo?.badgeEn || ''} · Lesson ${activeLesson.lessonNumber}`}
               </span>
-            )}
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-soft)] text-[var(--text-secondary)]">
-              <Clock className="w-3 h-3" />
-              {activeLesson.durationMin} {t('分钟', 'min')}
-            </span>
-          </div>
+              {activeLesson.epRef && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/12 text-cyan-700 dark:text-cyan-300">
+                  {activeLesson.epRef}
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-soft)] text-[var(--text-secondary)]">
+                <Clock className="w-3 h-3" />
+                {activeLesson.durationMin} {t('分钟', 'min')}
+              </span>
+            </div>
 
-          <div>
-            <h2 className="text-[19px] sm:text-[21px] font-bold tracking-tight text-[var(--text-primary)] leading-snug">
-              {lang === 'zh' ? activeLesson.titleZh : activeLesson.titleEn}
-            </h2>
-            <p className="text-[13.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
-              {lang === 'zh' ? activeLesson.goalZh : activeLesson.goalEn}
-            </p>
+            <div>
+              <h2 className="text-[19px] sm:text-[21px] font-bold tracking-tight text-[var(--text-primary)] leading-snug">
+                {lang === 'zh' ? activeLesson.titleZh : activeLesson.titleEn}
+              </h2>
+              <p className="text-[13.5px] text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                {lang === 'zh' ? activeLesson.goalZh : activeLesson.goalEn}
+              </p>
+            </div>
           </div>
 
           {/* 佳茵秒记口诀 */}
-          <div className="rounded-[12px] p-3.5 bg-[var(--color-warn-soft)] border border-[var(--color-warn)]/20 space-y-1">
+          <div className="lg:col-span-5 rounded-[12px] p-3.5 bg-[var(--color-warn-soft)] border border-[var(--color-warn)]/20 space-y-1">
             <div className="text-[12px] font-bold text-[var(--color-warn)] flex items-center gap-1.5">
               <Bookmark className="w-3.5 h-3.5 shrink-0" />
               <span>{t('一句话秒记口诀', 'Memory Cue')}</span>
@@ -366,7 +368,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           <div className="text-[14.5px] font-bold text-[var(--text-primary)]">
             {t(`跟着做 · ${activeLesson.steps.length} 步拿下这一关`, 'Step-by-Step Guide')}
           </div>
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {activeLesson.steps.map((st, idx) => {
               const key = `${activeLesson.id}-${idx}`;
               const done = Boolean(checkedSteps[key]);
@@ -409,21 +411,23 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             })}
           </div>
 
-          {/* Common Mistake Callout */}
-          <div className="rounded-[12px] p-3 bg-rose-500/8 border border-rose-500/20 flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-            <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
-              <strong className="text-rose-600 dark:text-rose-400">{t('新手避坑：', 'Watch Out: ')}</strong>
-              {lang === 'zh' ? activeLesson.commonMistakeZh : activeLesson.commonMistakeEn}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {/* Common Mistake Callout */}
+            <div className="rounded-[12px] p-3 bg-rose-500/8 border border-rose-500/20 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+              <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
+                <strong className="text-rose-600 dark:text-rose-400">{t('新手避坑：', 'Watch Out: ')}</strong>
+                {lang === 'zh' ? activeLesson.commonMistakeZh : activeLesson.commonMistakeEn}
+              </div>
             </div>
-          </div>
 
-          {/* Quantified Pass Goal */}
-          <div className="rounded-[12px] p-3 bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5">
-            <Target className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-            <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
-              <strong className="text-emerald-700 dark:text-emerald-300">{t('过关标准：', 'Pass Target: ')}</strong>
-              {lang === 'zh' ? activeLesson.practiceTargetZh : activeLesson.practiceTargetEn}
+            {/* Quantified Pass Goal */}
+            <div className="rounded-[12px] p-3 bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2.5">
+              <Target className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
+                <strong className="text-emerald-700 dark:text-emerald-300">{t('过关标准：', 'Pass Target: ')}</strong>
+                {lang === 'zh' ? activeLesson.practiceTargetZh : activeLesson.practiceTargetEn}
+              </div>
             </div>
           </div>
         </section>
@@ -574,7 +578,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           <button
             type="button"
             onClick={() => openLesson(nextRecommendedLesson)}
-            className="w-full h-11 rounded-[12px] bg-white text-slate-900 text-[14.5px] font-bold inline-flex items-center justify-center gap-2 shadow-sm active:opacity-85"
+            className="w-full md:w-auto md:px-7 h-11 rounded-[12px] bg-white text-slate-900 text-[14.5px] font-bold inline-flex items-center justify-center gap-2 shadow-sm active:opacity-85"
           >
             <Play className="w-4 h-4 fill-current text-[var(--accent)]" />
             <span>
@@ -636,7 +640,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
               </button>
 
               {isOpen && (
-                <div className="border-t border-[var(--ios-separator)] divide-y divide-[var(--ios-separator)]">
+                <div className="border-t border-[var(--ios-separator)] grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 divide-[var(--ios-separator)]">
                   {lessons.map((lesson) => {
                     const done = masteredSet.has(lesson.id);
                     const isNext = nextRecommendedLesson?.id === lesson.id;
@@ -645,7 +649,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                         key={lesson.id}
                         type="button"
                         onClick={() => openLesson(lesson)}
-                        className={`w-full px-4 py-3.5 flex items-center gap-3 text-left transition-colors active:bg-[var(--ios-fill)] ${
+                        className={`w-full px-4 py-3.5 flex items-center gap-3 text-left transition-colors active:bg-[var(--ios-fill)] md:border-b md:odd:border-r md:border-[var(--ios-separator)] ${
                           isNext ? 'bg-[var(--accent-soft)]/45' : ''
                         }`}
                       >

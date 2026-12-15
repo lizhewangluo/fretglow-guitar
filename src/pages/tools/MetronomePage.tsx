@@ -238,8 +238,8 @@ export const MetronomePage: React.FC = () => {
   const ss = String(elapsedSec % 60).padStart(2, '0');
 
   return (
-    <div className="space-y-4 max-w-xl mx-auto">
-      <section className="surface-card rounded-[20px] p-5 sm:p-6 text-center space-y-5">
+    <div className="space-y-4 max-w-4xl mx-auto">
+      <section className="surface-card rounded-[20px] p-4 sm:p-6 text-center space-y-4">
         {/* Top Precision Telemetry Row */}
         <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
           <span>
@@ -265,9 +265,10 @@ export const MetronomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Perimeter Bezel Clock Dial — Zero Needle Occlusion Over BPM Readout */}
-        <div className="flex flex-col items-center">
-          <div className="relative w-[208px] h-[208px] flex items-center justify-center">
+        <div className="landscape-instrument-split space-y-4 md:space-y-0 md:grid md:grid-cols-12 md:gap-6 md:items-center">
+          {/* Left Bench: Perimeter Bezel Clock Dial */}
+          <div className="md:col-span-5 flex flex-col items-center">
+            <div className="relative w-[176px] h-[176px] sm:w-[208px] sm:h-[208px] flex items-center justify-center">
             <svg viewBox="0 0 208 208" className="w-full h-full select-none">
               {/* Outer track */}
               <circle
@@ -372,7 +373,7 @@ export const MetronomePage: React.FC = () => {
             </svg>
 
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[42px] leading-none font-bold font-readout tracking-tight text-[var(--text-primary)]">
+              <span className="text-[36px] sm:text-[42px] leading-none font-bold font-readout tracking-tight text-[var(--text-primary)]">
                 {bpm}
               </span>
               <span className="mt-1 text-[11px] font-semibold tracking-wider uppercase text-[var(--text-muted)]">
@@ -382,80 +383,84 @@ export const MetronomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Speed Slider & Tactile Stepper */}
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setBpm((b) => Math.max(40, b - 2))}
-            aria-label={t('减慢速度', 'Decrease BPM')}
-            className="w-10 h-10 rounded-full bg-[var(--bg-soft)] inline-flex items-center justify-center text-[var(--text-primary)] active:scale-90 transition"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <input
-            type="range"
-            min={40}
-            max={200}
-            value={bpm}
-            aria-label="BPM"
-            onChange={(e) => setBpm(Number(e.target.value))}
-            className="flex-1 accent-[var(--accent)]"
-          />
-          <button
-            type="button"
-            onClick={() => setBpm((b) => Math.min(200, b + 2))}
-            aria-label={t('加快速度', 'Increase BPM')}
-            className="w-10 h-10 rounded-full bg-[var(--bg-soft)] inline-flex items-center justify-center text-[var(--text-primary)] active:scale-90 transition"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* 4 Everyday Speed Presets (Clean, Zero Emoji) */}
-        <div className="grid grid-cols-4 gap-1.5">
-          {SIMPLE_PRESETS.map((p) => {
-            const active = Math.abs(bpm - p.bpm) <= 4;
-            return (
+          {/* Right Bench: Slider, Presets & Primary Transport */}
+          <div className="md:col-span-7 space-y-4 text-center">
+            {/* Speed Slider & Tactile Stepper */}
+            <div className="flex items-center gap-3">
               <button
-                key={p.bpm}
                 type="button"
-                onClick={() => setBpm(p.bpm)}
-                className={`py-2 rounded-[12px] text-[12px] font-semibold border transition ${
-                  active
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)]'
-                }`}
+                onClick={() => setBpm((b) => Math.max(40, b - 2))}
+                aria-label={t('减慢速度', 'Decrease BPM')}
+                className="w-10 h-10 rounded-full bg-[var(--bg-soft)] inline-flex items-center justify-center text-[var(--text-primary)] active:scale-90 transition"
               >
-                <div>{lang === 'zh' ? p.labelZh : p.labelEn}</div>
-                <div className="text-[11px] font-readout opacity-80 mt-0.5">{p.bpm}</div>
+                <Minus className="w-4 h-4" />
               </button>
-            );
-          })}
-        </div>
+              <input
+                type="range"
+                min={40}
+                max={200}
+                value={bpm}
+                aria-label="BPM"
+                onChange={(e) => setBpm(Number(e.target.value))}
+                className="flex-1 accent-[var(--accent)]"
+              />
+              <button
+                type="button"
+                onClick={() => setBpm((b) => Math.min(200, b + 2))}
+                aria-label={t('加快速度', 'Increase BPM')}
+                className="w-10 h-10 rounded-full bg-[var(--bg-soft)] inline-flex items-center justify-center text-[var(--text-primary)] active:scale-90 transition"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
 
-        {/* Primary Play & Tap Tempo */}
-        <div className="flex items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={() => setPlaying((p) => !p)}
-            className="inline-flex items-center gap-2 px-8 h-12 rounded-full bg-[var(--accent)] text-white text-[15px] font-semibold active:scale-95 transition"
-          >
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-            {playing ? t('停止', 'Stop') : t('开始节拍', 'Start')}
-          </button>
-          <button
-            type="button"
-            onClick={handleTapTempo}
-            className="inline-flex items-center gap-1.5 px-5 h-12 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-[14px] font-semibold text-[var(--text-primary)] active:scale-95 transition"
-          >
-            <Hand className="w-4 h-4 text-[var(--accent)]" />
-            {t('连点测速', 'Tap BPM')}
-          </button>
-        </div>
+            {/* 4 Everyday Speed Presets (Clean, Zero Emoji) */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {SIMPLE_PRESETS.map((p) => {
+                const active = Math.abs(bpm - p.bpm) <= 4;
+                return (
+                  <button
+                    key={p.bpm}
+                    type="button"
+                    onClick={() => setBpm(p.bpm)}
+                    className={`py-2 rounded-[12px] text-[12px] font-semibold border transition ${
+                      active
+                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] border-transparent hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <div>{lang === 'zh' ? p.labelZh : p.labelEn}</div>
+                    <div className="text-[11px] font-readout opacity-80 mt-0.5">{p.bpm}</div>
+                  </button>
+                );
+              })}
+            </div>
 
-        <p className="hidden sm:block text-[11px] text-[var(--text-muted)] font-readout">
-          {t('快捷键：空格 启停 · T 连点测速 · ↑↓ 微调 BPM', 'Shortcuts: Space Play/Stop · T Tap · ↑↓ Adjust BPM')}
-        </p>
+            {/* Primary Play & Tap Tempo */}
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setPlaying((p) => !p)}
+                className="inline-flex items-center gap-2 px-7 sm:px-8 h-11 sm:h-12 rounded-full bg-[var(--accent)] text-white text-[15px] font-semibold active:scale-95 transition"
+              >
+                {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
+                {playing ? t('停止', 'Stop') : t('开始节拍', 'Start')}
+              </button>
+              <button
+                type="button"
+                onClick={handleTapTempo}
+                className="inline-flex items-center gap-1.5 px-5 h-11 sm:h-12 rounded-full bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-[14px] font-semibold text-[var(--text-primary)] active:scale-95 transition"
+              >
+                <Hand className="w-4 h-4 text-[var(--accent)]" />
+                {t('连点测速', 'Tap BPM')}
+              </button>
+            </div>
+
+            <p className="hidden sm:block text-[11px] text-[var(--text-muted)] font-readout">
+              {t('快捷键：空格 启停 · T 连点测速 · ↑↓ 微调 BPM', 'Shortcuts: Space Play/Stop · T Tap · ↑↓ Adjust BPM')}
+            </p>
+          </div>
+        </div>
       </section>
 
       {/* Collapsible Meter / Subdivision / Tone Settings */}

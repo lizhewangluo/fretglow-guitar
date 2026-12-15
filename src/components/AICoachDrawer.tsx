@@ -258,7 +258,7 @@ export const AICoachDrawer: React.FC = () => {
     >
       <aside
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md h-[88dvh] sm:h-[82dvh] rounded-t-[24px] sm:rounded-[20px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-md lg:max-w-lg h-[90dvh] sm:h-[84dvh] max-h-[94dvh] rounded-t-[24px] sm:rounded-[20px] bg-[var(--bg-card)] border-t sm:border border-[var(--border-subtle)] flex flex-col shadow-2xl overflow-hidden"
       >
         <IosSheetGrabber />
         <div className="px-4 pt-1 pb-3 border-b border-[var(--ios-separator)] flex items-center justify-between">
