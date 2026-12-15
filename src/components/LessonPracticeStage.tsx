@@ -921,6 +921,93 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                 </div>
               </div>
             </div>
+
+            {/* Live 60fps Synchronized 6-Line TAB + Strum Direction Red Playhead */}
+            {(() => {
+              const stepBeats = 4 / preset.subdivision;
+              const playable = curCh.frets
+                .map((f, s) => ({ s, f, finger: curCh.fingers[s] || undefined }))
+                .filter((n) => n.f >= 0);
+              const fullStack = playable.length > 0 ? playable : [{ s: 0, f: 0 }];
+              const highStack = playable.filter((n) => n.s >= 3);
+              const upStack = highStack.length >= 2 ? highStack : fullStack.slice(-Math.min(3, fullStack.length));
+              const lowStack = fullStack.slice(0, Math.min(3, fullStack.length));
+              const bassNote = fullStack[0];
+              const strumEvents: TabNoteEvent[] = preset.slots.map((code, idx) => {
+                const header = idx === 0 ? { chordName: curChordName } : {};
+                if (code === '~') {
+                  return { ...header, notes: [], label: '~', beats: stepBeats, rest: true, strumDir: '~' };
+                }
+                if (code === '.') {
+                  return { ...header, notes: [], label: '0', beats: stepBeats, rest: true };
+                }
+                if (code === 'B') {
+                  return { ...header, notes: [bassNote], label: 'P', beats: stepBeats, strumDir: 'D' };
+                }
+                if (code === 'S') {
+                  return { ...header, notes: fullStack, label: '↗', beats: stepBeats, strumDir: 'D', tech: '滑' };
+                }
+                if (code === 'C') {
+                  return {
+                    ...header,
+                    notes: upStack.map((n) => ({ ...n, muted: true })),
+                    label: '↓•',
+                    beats: stepBeats,
+                    strumDir: 'X',
+                    tech: '切',
+                  };
+                }
+                if (code === 'X') {
+                  const targetStack = preset.palmMuteStyle ? lowStack : upStack;
+                  return {
+                    ...header,
+                    notes: targetStack.map((n) => ({ ...n, muted: true })),
+                    label: '×',
+                    beats: stepBeats,
+                    strumDir: 'X',
+                    tech: preset.palmMuteStyle ? 'PM' : '哑',
+                  };
+                }
+                if (code === 'U' || code === 'U>') {
+                  return {
+                    ...header,
+                    notes: upStack,
+                    label: '↑',
+                    beats: stepBeats,
+                    strumDir: 'U',
+                    tech: code === 'U>' ? '重' : undefined,
+                  };
+                }
+                return {
+                  ...header,
+                  notes: preset.palmMuteStyle ? lowStack : fullStack,
+                  label: '↓',
+                  beats: stepBeats,
+                  strumDir: 'D',
+                  tech: code === 'D>' ? '重' : undefined,
+                };
+              });
+              return (
+                <ScrollingTabJianpu
+                  events={strumEvents}
+                  activeIdx={slotIdx}
+                  playing={playing}
+                  bpm={bpm}
+                  timeSig="4/4"
+                  voice={loopVoice}
+                  lang={lang}
+                  playEpoch={playEpoch}
+                  showSolfegeBar={false}
+                  titleZh="扫弦 / 律动六线谱（跟着红线走）"
+                  titleEn="Live 6-Line Strum TAB Playhead"
+                  onSelectEvent={(idx) => {
+                    guitarSynth.unlock();
+                    setSlotIdx(idx);
+                    playStrumToken(preset.slots[idx], curChordName, preset, loopVoice);
+                  }}
+                />
+              );
+            })()}
           </div>
         );
       })()}
