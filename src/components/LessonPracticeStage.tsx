@@ -5,6 +5,7 @@ import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { findChordByName } from '../data/chords';
 import { FINGER_COLORS, STRING_LABELS } from '../data/musicTheory';
 import { ChordDiagram } from './ChordDiagram';
+import { ScrollingTabJianpu } from './ScrollingTabJianpu';
 import type {
   ChordScalePreset,
   CurriculumLesson,
@@ -63,6 +64,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const [chordIdx, setChordIdx] = useState(0);
   const [litStrings, setLitStrings] = useState<number[]>([]);
   const [litNotes, setLitNotes] = useState<{ s: number; f: number; finger?: number }[]>([]);
+  const [manualTapNote, setManualTapNote] = useState<{ s: number; f: number; harmonic?: 5 | 7 | 12 } | null>(null);
+  const [playEpoch, setPlayEpoch] = useState(0);
+  const [seekSeq, setSeekSeq] = useState(0);
 
   const timerRef = useRef<number | null>(null);
   const stepRef = useRef(0);
@@ -91,6 +95,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     setSlotIdx(0);
     setChordIdx(0);
     setLitNotes([]);
+    setManualTapNote(null);
   }, [lesson.id]);
 
   // Reset cursor & default tempo when user switches preset inside the same lesson
@@ -101,6 +106,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     setSlotIdx(0);
     setChordIdx(0);
     setLitNotes([]);
+    setManualTapNote(null);
   }, [presetIdx]);
 
   useEffect(() => {
@@ -114,6 +120,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
 
   // Helpers to play each mode's individual events
   const playTabEvent = (ev: TabNoteEvent, targetVoice: GuitarVoice) => {
+    setManualTapNote(null);
     if (ev.rest || ev.notes.length === 0) {
       setLitNotes([]);
       return;
@@ -266,6 +273,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       };
 
       scheduleNext();
+      setPlayEpoch((e) => e + 1);
       return () => {
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       };
@@ -290,6 +298,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       stepRef.current = slotIdx % preset.slots.length;
       chordIdxRef.current = chordIdx % preset.chords.length;
       trigger(stepRef.current, chordIdxRef.current);
+      setPlayEpoch((e) => e + 1);
 
       timerRef.current = window.setInterval(() => {
         if (activeRunRef.current !== runId) return;
@@ -399,7 +408,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         if (timerRef.current !== null) window.clearInterval(timerRef.current);
       };
     }
-  }, [playing, bpm, loopVoice, withClick, safePresetIdx, lesson.id]);
+  }, [playing, bpm, loopVoice, withClick, safePresetIdx, lesson.id, seekSeq]);
 
   const togglePlay = () => {
     if (playing) {
@@ -552,8 +561,10 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                             guitarSynth.unlock();
                             setLitNotes([{ s: sIdx, f }]);
                             if (activeEv?.tech === 'HARM' && (f === 5 || f === 7 || f === 12)) {
+                              setManualTapNote({ s: sIdx, f, harmonic: f });
                               guitarSynth.playHarmonic(sIdx, f, { volume: 0.72 });
                             } else {
+                              setManualTapNote({ s: sIdx, f });
                               guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
                             }
                           }}
@@ -579,60 +590,27 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
               ))}
             </div>
 
-            {/* Clickable Step-by-Step Note Tiles */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--text-muted)]">
-                <span>{t('逐音节拍卡片（点击任意卡片单步听音）', 'Tap any note tile to audition step by step')}</span>
-                <span className="tabular-nums">
-                  {tabIdx + 1} / {preset.events.length}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5 max-h-[210px] overflow-y-auto pr-0.5">
-                {preset.events.map((ev, idx) => {
-                  const isCur = idx === tabIdx;
-                  return (
-                    <button
-                      key={`ev-${idx}`}
-                      type="button"
-                      onClick={() => {
-                        guitarSynth.unlock();
-                        setTabIdx(idx);
-                        playTabEvent(ev, loopVoice);
-                      }}
-                      className={`px-2.5 py-1.5 rounded-[10px] border text-center min-w-[52px] transition-all active:scale-95 ${
-                        isCur
-                          ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs scale-[1.03]'
-                          : ev.rest
-                            ? 'bg-transparent border-dashed border-[var(--border-subtle)] text-[var(--text-muted)]'
-                            : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-primary)]'
-                      }`}
-                    >
-                      <div className="text-[13px] font-extrabold leading-tight flex items-center justify-center gap-0.5">
-                        <span>{ev.label}</span>
-                        {ev.tech && (
-                          <span
-                            className={`text-[9px] px-1 rounded ${
-                              isCur ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {ev.tech}
-                          </span>
-                        )}
-                      </div>
-                      {ev.sub && (
-                        <div
-                          className={`text-[10px] leading-tight mt-0.5 ${
-                            isCur ? 'text-white/85' : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {ev.sub}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Synchronized Jianpu + 6-Line TAB with Smooth Moving Playhead + Solfège Bar */}
+            <ScrollingTabJianpu
+              events={preset.events}
+              activeIdx={tabIdx}
+              playing={playing}
+              bpm={bpm}
+              timeSig={preset.timeSig}
+              voice={loopVoice}
+              lang={lang}
+              playEpoch={playEpoch}
+              manualNote={manualTapNote}
+              onSelectEvent={(idx) => {
+                guitarSynth.unlock();
+                setManualTapNote(null);
+                setTabIdx(idx);
+                playTabEvent(preset.events[idx], loopVoice);
+                if (playing) {
+                  setSeekSeq((s) => s + 1);
+                }
+              }}
+            />
           </div>
         );
       })()}
@@ -753,6 +731,67 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                 </div>
               </div>
             </div>
+
+            {/* Live Synchronized Jianpu + 6-Line TAB + Solfège Bar for Active Picking Bar */}
+            {(() => {
+              const bassIdx = getBassStringIdx(curCh.frets);
+              const stepBeats = preset.subdivision === 16 ? 0.25 : 0.5;
+              const pickingEvents: TabNoteEvent[] = preset.slots.map((tok) => {
+                if (tok.kind === 'tie' || tok.kind === 'rest') {
+                  return { notes: [], label: tok.kind === 'tie' ? '~' : '0', beats: stepBeats, rest: true };
+                }
+                if (tok.kind === 'slap') {
+                  return {
+                    notes: [{ s: 1, f: 0, muted: true }],
+                    label: '拍',
+                    beats: stepBeats,
+                    tech: 'SLAP',
+                  };
+                }
+                if (tok.kind === 'bass') {
+                  return {
+                    notes: [{ s: bassIdx, f: Math.max(0, curCh.frets[bassIdx]), finger: curCh.fingers[bassIdx] || undefined }],
+                    label: `${bassNum}`,
+                    beats: stepBeats,
+                  };
+                }
+                if (tok.kind === 'string') {
+                  const sIdx = strNumToIdx(tok.stringNum);
+                  return {
+                    notes: [{ s: sIdx, f: Math.max(0, curCh.frets[sIdx]), finger: curCh.fingers[sIdx] || undefined }],
+                    label: `${tok.stringNum}`,
+                    beats: stepBeats,
+                  };
+                }
+                const indices = tok.strings.map((st) => (st === 'bass' ? bassIdx : strNumToIdx(st)));
+                return {
+                  notes: indices.map((sIdx) => ({
+                    s: sIdx,
+                    f: Math.max(0, curCh.frets[sIdx]),
+                    finger: curCh.fingers[sIdx] || undefined,
+                  })),
+                  label: tok.label,
+                  beats: stepBeats,
+                };
+              });
+              return (
+                <ScrollingTabJianpu
+                  events={pickingEvents}
+                  activeIdx={slotIdx}
+                  playing={playing}
+                  bpm={bpm}
+                  timeSig="4/4"
+                  voice={loopVoice}
+                  lang={lang}
+                  playEpoch={playEpoch}
+                  onSelectEvent={(idx) => {
+                    guitarSynth.unlock();
+                    setSlotIdx(idx);
+                    playPickingToken(preset.slots[idx], curChordName, loopVoice);
+                  }}
+                />
+              );
+            })()}
           </div>
         );
       })()}

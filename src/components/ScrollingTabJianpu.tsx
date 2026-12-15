@@ -1,0 +1,581 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Volume2 } from 'lucide-react';
+import { guitarSynth, OPEN_STRING_MIDI, type GuitarVoice } from '../audio/guitarSynth';
+import { FINGER_COLORS } from '../data/musicTheory';
+import type { TabNoteEvent } from '../data/curriculumTypes';
+
+interface SolfegeInfo {
+  degreeNum: number; // 1..7
+  accidental: '' | '#' | 'b';
+  zh: string; // 哆 来 咪 发 唆 拉 西
+  en: string; // Do Re Mi Fa Sol La Si
+  octaveShift: -1 | 0 | 1 | 2; // -1=低音(下加点), 0=中音, 1=高音(上加点), 2=倍高音
+  registerLabelZh: string;
+}
+
+const PC_TO_SOLFEGE: Record<number, { deg: number; acc: '' | '#' | 'b'; zh: string; en: string }> = {
+  0: { deg: 1, acc: '', zh: '哆', en: 'Do' },
+  1: { deg: 1, acc: '#', zh: '#哆', en: 'Di' },
+  2: { deg: 2, acc: '', zh: '来', en: 'Re' },
+  3: { deg: 3, acc: 'b', zh: 'b咪', en: 'Me' },
+  4: { deg: 3, acc: '', zh: '咪', en: 'Mi' },
+  5: { deg: 4, acc: '', zh: '发', en: 'Fa' },
+  6: { deg: 4, acc: '#', zh: '#发', en: 'Fi' },
+  7: { deg: 5, acc: '', zh: '唆', en: 'Sol' },
+  8: { deg: 6, acc: 'b', zh: 'b拉', en: 'Le' },
+  9: { deg: 6, acc: '', zh: '拉', en: 'La' },
+  10: { deg: 7, acc: 'b', zh: 'b西', en: 'Te' },
+  11: { deg: 7, acc: '', zh: '西', en: 'Si' },
+};
+
+const SOLFEGE_KEYS = [
+  { deg: 1, pc: 0, zh: '哆', en: 'Do', color: '#FA2D48' },
+  { deg: 2, pc: 2, zh: '来', en: 'Re', color: '#FF9500' },
+  { deg: 3, pc: 4, zh: '咪', en: 'Mi', color: '#EAB308' },
+  { deg: 4, pc: 5, zh: '发', en: 'Fa', color: '#34C759' },
+  { deg: 5, pc: 7, zh: '唆', en: 'Sol', color: '#06B6D4' },
+  { deg: 6, pc: 9, zh: '拉', en: 'La', color: '#3B82F6' },
+  { deg: 7, pc: 11, zh: '西', en: 'Si', color: '#AF52DE' },
+] as const;
+
+/**
+ * Guitar written C-major octave convention:
+ * String 5 fret 3 (MIDI 48 = C3) is Middle Do (1).
+ * 48..59 => Mid (0), <48 => Low (-1), 60..71 => High (+1), >=72 => High+2.
+ */
+export function midiToSolfege(midi: number): SolfegeInfo {
+  const pc = ((midi % 12) + 12) % 12;
+  const base = PC_TO_SOLFEGE[pc];
+  let octaveShift: -1 | 0 | 1 | 2 = 0;
+  let registerLabelZh = '中音';
+  if (midi < 48) {
+    octaveShift = -1;
+    registerLabelZh = '低音';
+  } else if (midi >= 72) {
+    octaveShift = 2;
+    registerLabelZh = '超高音';
+  } else if (midi >= 60) {
+    octaveShift = 1;
+    registerLabelZh = '高音';
+  }
+  return {
+    degreeNum: base.deg,
+    accidental: base.acc,
+    zh: base.zh,
+    en: base.en,
+    octaveShift,
+    registerLabelZh,
+  };
+}
+
+export function noteToMidi(s: number, f: number, harmonic?: 5 | 7 | 12): number {
+  const open = OPEN_STRING_MIDI[s] ?? 40;
+  if (harmonic === 12) return open + 12;
+  if (harmonic === 7) return open + 19;
+  if (harmonic === 5) return open + 24;
+  return open + Math.max(0, f);
+}
+
+/** Pick the highest-pitched note in an event as the displayed Jianpu melody voice */
+function getLeadSolfege(ev: TabNoteEvent | undefined): SolfegeInfo | null {
+  if (!ev || ev.rest || ev.notes.length === 0) return null;
+  let bestMidi = -1;
+  for (const n of ev.notes) {
+    const m = noteToMidi(n.s, n.f, n.harmonic);
+    if (m > bestMidi) bestMidi = m;
+  }
+  return bestMidi >= 0 ? midiToSolfege(bestMidi) : null;
+}
+
+interface ScrollingTabJianpuProps {
+  events: TabNoteEvent[];
+  activeIdx: number;
+  playing: boolean;
+  bpm: number;
+  timeSig: '4/4' | '3/4';
+  voice: GuitarVoice;
+  lang: 'zh' | 'en';
+  /** Monotonic counter incremented when playback starts/restarts or bpm changes */
+  playEpoch: number;
+  /** Optional tapped fretboard note to light up the bottom 哆来咪发唆拉西 bar in real time */
+  manualNote?: { s: number; f: number; harmonic?: 5 | 7 | 12 } | null;
+  onSelectEvent: (idx: number) => void;
+}
+
+const LEFT_PAD = 42;
+const RIGHT_PAD = 64;
+const PX_PER_BEAT = 64;
+const STRING_Y = [10, 26, 42, 58, 74, 90]; // 1e (top) -> 6E (bottom)
+
+export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
+  events,
+  activeIdx,
+  playing,
+  bpm,
+  timeSig,
+  voice,
+  lang,
+  playEpoch,
+  manualNote,
+  onSelectEvent,
+}) => {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const playheadRef = useRef<HTMLDivElement | null>(null);
+  const activeIdxRef = useRef(activeIdx);
+  activeIdxRef.current = activeIdx;
+  const [solfegeOctave, setSolfegeOctave] = useState<'low' | 'mid' | 'high'>('mid');
+
+  const beatsPerBar = timeSig === '3/4' ? 3 : 4;
+
+  // Precompute exact beat positions and X coordinates on the horizontal timeline
+  const layout = useMemo(() => {
+    let cursor = 0;
+    const cols = events.map((ev, idx) => {
+      const startBeat = cursor;
+      const x = LEFT_PAD + startBeat * PX_PER_BEAT;
+      const w = Math.max(30, ev.beats * PX_PER_BEAT);
+      cursor += ev.beats;
+      return {
+        idx,
+        ev,
+        startBeat,
+        x,
+        centerX: x + Math.min(20, w * 0.35),
+        w,
+        solfege: getLeadSolfege(ev),
+      };
+    });
+    const totalBeats = Math.max(beatsPerBar, cursor);
+    const totalWidth = LEFT_PAD + totalBeats * PX_PER_BEAT + RIGHT_PAD;
+
+    // Bar line x-positions (every beatsPerBar beats)
+    const barLines: { beat: number; x: number; barNum: number }[] = [];
+    for (let b = 0; b <= totalBeats + 0.001; b += beatsPerBar) {
+      barLines.push({
+        beat: b,
+        x: LEFT_PAD + b * PX_PER_BEAT - 8,
+        barNum: Math.round(b / beatsPerBar) + 1,
+      });
+    }
+    return { cols, totalBeats, totalWidth, barLines };
+  }, [events, beatsPerBar]);
+
+  const activeCol = layout.cols[activeIdx] || layout.cols[0];
+  const activeSolfege = useMemo(() => {
+    if (manualNote) {
+      return midiToSolfege(noteToMidi(manualNote.s, manualNote.f, manualNote.harmonic));
+    }
+    return activeCol?.solfege ?? null;
+  }, [manualNote, activeCol]);
+
+  // Sync playhead position smoothly at 60fps via requestAnimationFrame while playing
+  useEffect(() => {
+    const lineEl = playheadRef.current;
+    const scroller = scrollRef.current;
+    if (!lineEl) return;
+
+    if (!playing) {
+      const staticX = activeCol ? activeCol.centerX : LEFT_PAD;
+      lineEl.style.transform = `translate3d(${staticX}px, 0, 0)`;
+      if (scroller && activeCol) {
+        const targetScroll = Math.max(0, staticX - scroller.clientWidth * 0.35);
+        scroller.scrollTo({ left: targetScroll, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    // Smooth continuous sweep synchronized with the current event's start beat and BPM
+    const startCol = layout.cols[activeIdxRef.current] || layout.cols[0];
+    const originBeat = startCol ? startCol.startBeat : 0;
+    const startPerf = performance.now();
+    const beatsPerMs = Math.max(44, Math.min(144, bpm)) / 60000;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const elapsedBeats = (now - startPerf) * beatsPerMs;
+      const curBeat = (originBeat + elapsedBeats) % layout.totalBeats;
+      const curX = LEFT_PAD + curBeat * PX_PER_BEAT + 10;
+      lineEl.style.transform = `translate3d(${curX}px, 0, 0)`;
+
+      if (scroller) {
+        const desired = Math.max(0, curX - scroller.clientWidth * 0.36);
+        const diff = desired - scroller.scrollLeft;
+        // Fast catch-up on loop wraparound, silky follow otherwise
+        if (Math.abs(diff) > 220) {
+          scroller.scrollLeft = desired;
+        } else {
+          scroller.scrollLeft += diff * 0.14;
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [playing, bpm, playEpoch, layout]);
+
+  // Keep playhead & scroll synced when user taps a note while paused
+  useEffect(() => {
+    if (playing) return;
+    const lineEl = playheadRef.current;
+    const scroller = scrollRef.current;
+    if (lineEl && activeCol) {
+      lineEl.style.transform = `translate3d(${activeCol.centerX}px, 0, 0)`;
+    }
+    if (scroller && activeCol) {
+      const target = Math.max(0, activeCol.centerX - scroller.clientWidth * 0.35);
+      scroller.scrollTo({ left: target, behavior: 'smooth' });
+    }
+  }, [activeIdx, playing, activeCol]);
+
+  const playSolfegeKey = (pc: number) => {
+    guitarSynth.unlock();
+    const baseOct = solfegeOctave === 'low' ? 36 : solfegeOctave === 'high' ? 60 : 48;
+    const midi = baseOct + pc;
+    // Clamp into playable standard guitar range (E2=40 .. G5=79)
+    const playable = midi < 40 ? midi + 12 : midi;
+    guitarSynth.playNote(playable, { volume: 0.72, voice });
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Header strip showing active Jianpu + 唱名 live callout */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="text-[12px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+          <span>{lang === 'zh' ? '简谱 + 六线谱（跟着红线走）' : 'Live Jianpu + 6-Line TAB'}</span>
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[10.5px] font-bold text-[var(--text-muted)]">
+            {timeSig}
+          </span>
+        </div>
+
+        {activeSolfege ? (
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--accent)] text-white text-[12px] font-extrabold shadow-xs">
+            <span>
+              {activeSolfege.accidental}
+              {activeSolfege.degreeNum}
+            </span>
+            <span>·</span>
+            <span>
+              {activeSolfege.octaveShift !== 0 ? `${activeSolfege.registerLabelZh}` : ''}
+              {activeSolfege.zh}
+            </span>
+            <span className="opacity-85 text-[11px]">{activeSolfege.en}</span>
+          </div>
+        ) : (
+          <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+            {activeCol?.ev.rest ? '0 · 休止' : `${activeIdx + 1}/${events.length}`}
+          </span>
+        )}
+      </div>
+
+      {/* Synchronized Horizontal Scrolling Jianpu + 6-Line TAB Staff */}
+      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-inner overflow-hidden relative">
+        <div
+          ref={scrollRef}
+          className="overflow-x-auto no-scrollbar relative select-none"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <div
+            className="relative"
+            style={{ width: `${layout.totalWidth}px`, height: '188px' }}
+          >
+            {/* Sticky Left Clef Labels: 简谱 / 唱名 / T A B (1–6弦) */}
+            <div className="sticky left-0 top-0 bottom-0 w-[34px] z-20 bg-[var(--bg-card)]/95 border-r border-[var(--border-subtle)] flex flex-col justify-between py-2 text-center pointer-events-none">
+              <div className="space-y-1.5 pt-0.5">
+                <div className="text-[9.5px] font-extrabold text-[var(--accent)] leading-none">简谱</div>
+                <div className="text-[9.5px] font-bold text-[var(--text-muted)] leading-none pt-2">唱名</div>
+              </div>
+              <div className="flex flex-col justify-between h-[96px] pb-0.5">
+                {['1弦', '2弦', '3弦', '4弦', '5弦', '6弦'].map((lbl) => (
+                  <span key={lbl} className="text-[9px] font-bold text-[var(--text-muted)] leading-none">
+                    {lbl}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Smooth 60fps Vertical Glowing Red Playhead Line ("跟着线走") */}
+            <div
+              ref={playheadRef}
+              className="absolute top-0 bottom-0 left-0 z-10 pointer-events-none will-change-transform"
+              style={{ transform: `translate3d(${LEFT_PAD + 10}px, 0, 0)` }}
+            >
+              <div className="w-[2.5px] h-full bg-[#FA2D48] shadow-[0_0_10px_rgba(250,45,72,0.85)] relative">
+                <span className="absolute -top-0.5 -left-[4.5px] w-[11px] h-[11px] rounded-full bg-[#FA2D48] border-2 border-white dark:border-slate-900 shadow-sm" />
+              </div>
+            </div>
+
+            {/* SVG Backdrop: 6 Horizontal TAB String Lines + Measure Barlines */}
+            <svg
+              className="absolute inset-0 pointer-events-none"
+              width={layout.totalWidth}
+              height={188}
+            >
+              {/* Soft divider between Jianpu header and 6-line TAB */}
+              <line
+                x1={34}
+                y1={76}
+                x2={layout.totalWidth}
+                y2={76}
+                stroke="var(--ios-separator)"
+                strokeDasharray="3 3"
+              />
+
+              {/* 6 Guitar Strings (1e top -> 6E bottom) */}
+              {STRING_Y.map((y, idx) => (
+                <line
+                  key={`line-${idx}`}
+                  x1={34}
+                  y1={84 + y}
+                  x2={layout.totalWidth - 16}
+                  y2={84 + y}
+                  stroke="var(--text-muted)"
+                  strokeOpacity={0.34 + idx * 0.06}
+                  strokeWidth={1 + idx * 0.16}
+                />
+              ))}
+
+              {/* Measure Vertical Bar Lines */}
+              {layout.barLines.map((bl) => (
+                <g key={`bar-${bl.barNum}`}>
+                  <line
+                    x1={bl.x}
+                    y1={12}
+                    x2={bl.x}
+                    y2={176}
+                    stroke="var(--text-muted)"
+                    strokeOpacity={0.35}
+                    strokeWidth={1.2}
+                  />
+                  {bl.beat < layout.totalBeats - 0.1 && (
+                    <text
+                      x={bl.x + 4}
+                      y={12}
+                      fontSize={9}
+                      fontWeight={700}
+                      fill="var(--text-muted)"
+                      opacity={0.75}
+                    >
+                      {bl.barNum}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </svg>
+
+            {/* Interactive Note Columns: Jianpu + 唱名 + TAB Frets */}
+            {layout.cols.map((col) => {
+              const isCur = col.idx === activeIdx;
+              const sol = col.solfege;
+              const isEighth = col.ev.beats <= 0.55 && col.ev.beats > 0.34;
+              const isSixteenth = col.ev.beats <= 0.3;
+              const isTriplet = col.ev.beats > 0.3 && col.ev.beats <= 0.35;
+              const isDotted = Math.abs(col.ev.beats - 1.5) < 0.05 || Math.abs(col.ev.beats - 0.75) < 0.05;
+              const isHalfOrWhole = col.ev.beats >= 1.9;
+
+              return (
+                <button
+                  key={`col-${col.idx}`}
+                  type="button"
+                  onClick={() => onSelectEvent(col.idx)}
+                  style={{ left: `${col.x}px`, width: `${col.w}px` }}
+                  className={`absolute top-0 bottom-0 text-left transition-colors focus:outline-none ${
+                    isCur ? 'bg-[#FA2D48]/[0.08]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]'
+                  }`}
+                >
+                  {/* Row 1: Authentic Jianpu Numeral (with upper/lower octave dot, underline & sustain dash) */}
+                  <div className="absolute top-[14px] left-0 pl-1.5 flex items-center gap-0.5">
+                    <div className="relative flex flex-col items-center leading-none">
+                      {/* Upper octave dot for high register */}
+                      {sol && sol.octaveShift >= 1 && (
+                        <span
+                          className={`text-[10px] font-black leading-none -mb-1 ${
+                            isCur ? 'text-[#FA2D48]' : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {sol.octaveShift >= 2 ? '∶' : '·'}
+                        </span>
+                      )}
+
+                      <span
+                        className={`text-[15px] font-black leading-tight tabular-nums transition-transform ${
+                          isCur
+                            ? 'text-[#FA2D48] scale-115'
+                            : col.ev.rest
+                              ? 'text-[var(--text-muted)]'
+                              : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {col.ev.rest
+                          ? '0'
+                          : sol
+                            ? `${sol.accidental}${sol.degreeNum}`
+                            : col.ev.label}
+                      </span>
+
+                      {/* Lower octave dot for low register */}
+                      {sol && sol.octaveShift === -1 && (
+                        <span
+                          className={`text-[10px] font-black leading-none -mt-1.5 ${
+                            isCur ? 'text-[#FA2D48]' : 'text-[var(--text-primary)]'
+                          }`}
+                        >
+                          ·
+                        </span>
+                      )}
+
+                      {/* 8th single underline / 16th double underline / Triplet marker */}
+                      {isEighth && (
+                        <span
+                          className={`w-3.5 h-[1.5px] mt-0.5 ${
+                            isCur ? 'bg-[#FA2D48]' : 'bg-[var(--text-primary)]'
+                          }`}
+                        />
+                      )}
+                      {isSixteenth && (
+                        <span className="flex flex-col gap-[1.5px] mt-0.5">
+                          <span className={`w-3.5 h-[1.5px] ${isCur ? 'bg-[#FA2D48]' : 'bg-[var(--text-primary)]'}`} />
+                          <span className={`w-3.5 h-[1.5px] ${isCur ? 'bg-[#FA2D48]' : 'bg-[var(--text-primary)]'}`} />
+                        </span>
+                      )}
+                      {isTriplet && (
+                        <span className="text-[8px] font-black text-amber-600 dark:text-amber-400 leading-none mt-0.5">
+                          3
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Dotted rhythm dot or Half/Whole sustain dash */}
+                    {isDotted && (
+                      <span className={`text-[14px] font-black ${isCur ? 'text-[#FA2D48]' : 'text-[var(--text-primary)]'}`}>
+                        ·
+                      </span>
+                    )}
+                    {isHalfOrWhole && (
+                      <span className="text-[12px] font-bold text-[var(--text-muted)] pl-1">
+                        {col.ev.beats >= 3.5 ? '- - -' : '-'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Row 2: Solfège Pronunciation (哆 / 来 / 咪 / 发 / 唆 / 拉 / 西) */}
+                  <div className="absolute top-[47px] left-0 pl-1 flex items-center gap-0.5">
+                    <span
+                      className={`text-[11px] font-extrabold px-1 py-0.5 rounded leading-none transition-all ${
+                        isCur
+                          ? 'bg-[#FA2D48] text-white shadow-xs'
+                          : col.ev.rest
+                            ? 'text-[var(--text-muted)]'
+                            : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {col.ev.rest ? '休' : sol ? sol.zh : col.ev.label}
+                    </span>
+                    {col.ev.tech && (
+                      <span className="text-[8.5px] font-black px-1 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 leading-none">
+                        {col.ev.tech}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Row 3: Fret Numbers Directly on the 6 Guitar String Lines */}
+                  {!col.ev.rest &&
+                    col.ev.notes.map((n, ni) => {
+                      const lineRow = 5 - n.s; // 5=1e -> row 0 (top), 0=6E -> row 5 (bottom)
+                      const topPx = 84 + (STRING_Y[lineRow] ?? 42) - 9;
+                      const dotColor = n.finger
+                        ? FINGER_COLORS[n.finger]?.hex || '#FA2D48'
+                        : n.f === 0
+                          ? '#10B981'
+                          : '#06B6D4';
+                      const fretText = n.harmonic ? `<${n.harmonic}>` : n.muted ? `×${n.f}` : `${n.f}`;
+                      return (
+                        <span
+                          key={`tn-${ni}`}
+                          style={{
+                            top: `${topPx}px`,
+                            left: '5px',
+                            backgroundColor: isCur ? '#FA2D48' : dotColor,
+                            boxShadow: isCur ? '0 0 10px rgba(250,45,72,0.75)' : undefined,
+                          }}
+                          className={`absolute min-w-[19px] h-[18px] px-1 rounded-full text-[10.5px] font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
+                            isCur ? 'scale-115 ring-2 ring-white dark:ring-slate-900 z-10' : 'opacity-90'
+                          }`}
+                        >
+                          {fretText}
+                        </span>
+                      );
+                    })}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Interactive "哆 来 咪 发 唆 拉 西" Live Glowing Solfège Bar */}
+      <div className="rounded-[14px] bg-[var(--bg-soft)]/85 p-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-[11.5px] font-bold text-[var(--text-secondary)] inline-flex items-center gap-1">
+            <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <span>{lang === 'zh' ? '唱名实时亮灯 · 点任意音试听' : 'Live Solfège Bar (Tap to Play)'}</span>
+          </span>
+          <div className="flex items-center gap-1">
+            {(
+              [
+                { id: 'low', zh: '低音' },
+                { id: 'mid', zh: '中音' },
+                { id: 'high', zh: '高音' },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => setSolfegeOctave(o.id)}
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-colors ${
+                  solfegeOctave === o.id
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-card)]'
+                    : 'bg-[var(--bg-card)] text-[var(--text-muted)]'
+                }`}
+              >
+                {o.zh}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5">
+          {SOLFEGE_KEYS.map((k) => {
+            const isLit = activeSolfege?.degreeNum === k.deg;
+            return (
+              <button
+                key={k.deg}
+                type="button"
+                onClick={() => playSolfegeKey(k.pc)}
+                className={`py-2 rounded-[11px] border flex flex-col items-center justify-center transition-all active:scale-95 ${
+                  isLit
+                    ? 'text-white border-white shadow-md scale-105'
+                    : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-primary)]'
+                }`}
+                style={
+                  isLit
+                    ? { backgroundColor: k.color, boxShadow: `0 4px 12px ${k.color}66` }
+                    : undefined
+                }
+              >
+                <span className="text-[11px] font-black opacity-85 leading-none">
+                  {isLit && activeSolfege?.accidental ? activeSolfege.accidental : ''}
+                  {k.deg}
+                </span>
+                <span className="text-[15px] font-black leading-tight mt-0.5">{k.zh}</span>
+                <span className={`text-[9.5px] font-bold leading-none ${isLit ? 'text-white/90' : 'text-[var(--text-muted)]'}`}>
+                  {k.en}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
