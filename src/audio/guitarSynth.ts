@@ -470,6 +470,119 @@ class GuitarSynthEngine {
   }
 
   /**
+   * Percussive guitar chuck / Funk left-hand muted scratch ("切音 / 护弦哑音").
+   */
+  public playMutedStrum(
+    frets: readonly number[],
+    options?: { direction?: 'down' | 'up'; volume?: number; voice?: GuitarVoice; style?: 'chuck' | 'palm' }
+  ): void {
+    const dir = options?.direction ?? 'down';
+    const vol = options?.volume ?? 0.56;
+    const style = options?.style ?? 'chuck';
+    const indices = dir === 'down' ? [0, 1, 2, 3, 4, 5] : [5, 4, 3, 2, 1, 0];
+    let step = 0;
+    for (const sIdx of indices) {
+      const fret = frets[sIdx];
+      if (fret === undefined || fret < 0) continue;
+      if (style === 'palm' && sIdx > 3) continue;
+      this.playStringFret(sIdx, Math.max(0, fret), {
+        delaySec: step * 0.008,
+        volume: vol * (style === 'palm' ? 0.78 : 0.64),
+        voice: options?.voice,
+        muted: true,
+      });
+      step++;
+    }
+    if (style === 'chuck') {
+      this.playPercussiveSlap(vol * 0.52);
+    }
+  }
+
+  /**
+   * Acoustic fingerstyle thumb-slap / percussive string hit ("拍弦").
+   */
+  public playPercussiveSlap(volume = 0.62): void {
+    this.withRunningContext((ctx) => {
+      const t = ctx.currentTime;
+      const target = this.masterGain ?? ctx.destination;
+      // Short crisp filtered noise burst + low wood thump
+      const len = Math.max(128, Math.floor((ctx.sampleRate || 44100) * 0.055));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate || 44100);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1850;
+      bp.Q.value = 0.9;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(Math.min(1, volume * 0.85), t);
+      nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(target);
+      noise.start(t);
+
+      const thump = ctx.createOscillator();
+      const tGain = ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(165, t);
+      thump.frequency.exponentialRampToValueAtTime(62, t + 0.045);
+      tGain.gain.setValueAtTime(Math.min(1, volume * 0.55), t);
+      tGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      thump.connect(tGain);
+      tGain.connect(target);
+      thump.start(t);
+      thump.stop(t + 0.06);
+    });
+  }
+
+  /**
+   * Natural bell-like harmonic chime at fret 12 (+12 st), fret 7 (+19 st), or fret 5 (+24 st).
+   */
+  public playHarmonic(
+    stringIndex: number,
+    fret: 5 | 7 | 12,
+    options?: { volume?: number; delaySec?: number }
+  ): void {
+    const base = OPEN_STRING_MIDI[stringIndex] ?? 40;
+    const shift = fret === 12 ? 12 : fret === 7 ? 19 : 24;
+    const freq = midiToFreq(base + shift, this.a4);
+    const vol = options?.volume ?? 0.65;
+    const delaySec = Math.max(0, options?.delaySec ?? 0);
+
+    this.withRunningContext((ctx) => {
+      const t = ctx.currentTime + delaySec;
+      const target = this.masterGain ?? ctx.destination;
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const ovGain = ctx.createGain();
+      osc.type = 'sine';
+      overtone.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      overtone.frequency.setValueAtTime(freq * 2, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(vol * 0.65, t + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.85);
+      ovGain.gain.setValueAtTime(0.001, t);
+      ovGain.gain.linearRampToValueAtTime(vol * 0.14, t + 0.005);
+      ovGain.gain.exponentialRampToValueAtTime(0.0006, t + 0.45);
+      osc.connect(gain);
+      overtone.connect(ovGain);
+      gain.connect(target);
+      ovGain.connect(target);
+      osc.start(t);
+      overtone.start(t);
+      osc.stop(t + 1.9);
+      overtone.stop(t + 0.5);
+    });
+  }
+
+  /**
    * High-clarity metronome clicks tuned to cut cleanly through iPhone/Android speakers.
    */
   public playMetronomeClick(

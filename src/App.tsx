@@ -39,6 +39,9 @@ const BoardStudioPage = lazy(() =>
 const CoursesRewardsPage = lazy(() =>
   import('./pages/CoursesRewardsPage').then((m) => ({ default: m.CoursesRewardsPage }))
 );
+const CurriculumPage = lazy(() =>
+  import('./pages/CurriculumPage').then((m) => ({ default: m.CurriculumPage }))
+);
 
 const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation();
@@ -190,6 +193,8 @@ const AppContent: React.FC = () => {
             <Route path="/tools/sizing" element={<SizingPage />} />
             <Route path="/courses" element={<CoursesRewardsPage />} />
             <Route path="/rewards" element={<CoursesRewardsPage />} />
+            <Route path="/curriculum" element={<CurriculumPage />} />
+            <Route path="/curriculum/:lessonId" element={<CurriculumPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/download" element={<DownloadPage />} />
             <Route path="/dl" element={<Navigate to="/download" replace />} />

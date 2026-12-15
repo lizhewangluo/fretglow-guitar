@@ -57,7 +57,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   // Resolve native iOS navigation bar title & back destination
   const getNavMeta = (): { title: string; backLabel?: string; backTo?: string } => {
     if (path === '/') return { title: t('曲谱库', 'Library') };
-    if (path === '/training') return { title: t('系统练习', 'Practice') };
+    if (path === '/training') return { title: t('从零学琴', 'Learn Guitar') };
+    if (path === '/curriculum' || path.startsWith('/curriculum/')) {
+      return { title: t('佳茵系统教程', 'Curriculum'), backLabel: t('学琴', 'Learn'), backTo: '/training' };
+    }
     if (path === '/tools') return { title: t('工具箱', 'Tools') };
     if (path === '/auth') return { title: t('我的', 'Account') };
     if (path === '/teacher') {

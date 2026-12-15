@@ -1,7 +1,7 @@
 import React from 'react';
 import { Volume2 } from 'lucide-react';
 import { FINGER_COLORS } from '../data/musicTheory';
-import { guitarSynth } from '../audio/guitarSynth';
+import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 
 interface ChordDiagramProps {
   name?: string;
@@ -11,8 +11,10 @@ interface ChordDiagramProps {
   size?: 'sm' | 'md' | 'lg';
   interactive?: boolean;
   highlightString?: number; // 0..5 for checkup/live highlight
+  highlightStrings?: readonly number[]; // multi-string pinch/pluck highlight
   stringStatus?: ('idle' | 'listening' | 'pass' | 'buzz' | 'mute')[];
   capo?: number;
+  voice?: GuitarVoice;
   showTitle?: boolean;
 }
 
@@ -24,8 +26,10 @@ export const ChordDiagram: React.FC<ChordDiagramProps> = ({
   size = 'md',
   interactive = true,
   highlightString,
+  highlightStrings,
   stringStatus,
   capo = 0,
+  voice,
   showTitle = false,
 }) => {
   const positiveFrets = frets.filter((f) => f > 0);
@@ -46,7 +50,8 @@ export const ChordDiagram: React.FC<ChordDiagramProps> = ({
 
   const handlePlay = () => {
     if (!interactive) return;
-    guitarSynth.strumChord(frets, { capo });
+    guitarSynth.unlock();
+    guitarSynth.strumChord(frets, { capo, voice });
   };
 
   // Detect barre span if barre fret is in view
@@ -117,7 +122,9 @@ export const ChordDiagram: React.FC<ChordDiagramProps> = ({
         {Array.from({ length: 6 }).map((_, sIdx) => {
           const x = dims.padL + sIdx * dims.sw;
           const status = stringStatus?.[sIdx];
-          const isHL = highlightString === sIdx;
+          const isHL =
+            highlightString === sIdx ||
+            (highlightStrings ? highlightStrings.includes(sIdx) : false);
           const strokeColor =
             status === 'pass'
               ? '#10B981'

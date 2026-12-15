@@ -1,0 +1,1148 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Play, Square, Volume2 } from 'lucide-react';
+import { useApp } from '../services/appState';
+import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
+import { findChordByName } from '../data/chords';
+import { FINGER_COLORS, STRING_LABELS } from '../data/musicTheory';
+import { ChordDiagram } from './ChordDiagram';
+import type {
+  ChordScalePreset,
+  CurriculumLesson,
+  FretboardDot,
+  PickingPreset,
+  PickingSlotToken,
+  StrumPreset,
+  StrumSlotCode,
+  TabMelodyPreset,
+  TabNoteEvent,
+} from '../data/curriculumTypes';
+
+interface LessonPracticeStageProps {
+  lesson: CurriculumLesson;
+}
+
+const VOICE_OPTIONS: { value: GuitarVoice; zh: string; en: string }[] = [
+  { value: 'acoustic', zh: '民谣钢弦', en: 'Acoustic' },
+  { value: 'classical', zh: '古典尼龙', en: 'Classical' },
+  { value: 'electric', zh: '电吉音色', en: 'Electric' },
+];
+
+/** Return lowest non-muted string index (0=6E..5=1e) for a chord */
+function getBassStringIdx(frets: readonly number[]): number {
+  for (let i = 0; i < 6; i++) {
+    if (frets[i] !== undefined && frets[i] >= 0) return i;
+  }
+  return 1;
+}
+
+/** Convert standard guitar string number (6..1) to array index (0..5) */
+function strNumToIdx(stringNum: 1 | 2 | 3 | 4 | 5 | 6): number {
+  return 6 - stringNum;
+}
+
+function getDefaultBpm(lesson: CurriculumLesson, presetIdx: number): number {
+  const ex = lesson.exercise;
+  const list = ex.presets;
+  const hit = list[Math.min(presetIdx, list.length - 1)];
+  return hit ? hit.bpm : 72;
+}
+
+export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson }) => {
+  const { lang, t, voice } = useApp();
+
+  const [presetIdx, setPresetIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [bpm, setBpm] = useState(() => getDefaultBpm(lesson, 0));
+  const [loopVoice, setLoopVoice] = useState<GuitarVoice>(lesson.recommendedVoice || voice);
+  const [withClick, setWithClick] = useState(true);
+
+  // Live playback cursors
+  const [activeBeat, setActiveBeat] = useState(0);
+  const [tabIdx, setTabIdx] = useState(0);
+  const [slotIdx, setSlotIdx] = useState(0);
+  const [chordIdx, setChordIdx] = useState(0);
+  const [litStrings, setLitStrings] = useState<number[]>([]);
+  const [litNotes, setLitNotes] = useState<{ s: number; f: number; finger?: number }[]>([]);
+
+  const timerRef = useRef<number | null>(null);
+  const stepRef = useRef(0);
+  const chordIdxRef = useRef(0);
+  const activeRunRef = useRef(0);
+
+  const stopPlayback = () => {
+    activeRunRef.current += 1;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    setPlaying(false);
+    setActiveBeat(0);
+    setLitStrings([]);
+  };
+
+  // Reset cleanly on lesson change
+  useEffect(() => {
+    stopPlayback();
+    setPresetIdx(0);
+    setBpm(getDefaultBpm(lesson, 0));
+    setLoopVoice(lesson.recommendedVoice || voice);
+    setTabIdx(0);
+    setSlotIdx(0);
+    setChordIdx(0);
+    setLitNotes([]);
+  }, [lesson.id]);
+
+  // Reset cursor & default tempo when user switches preset inside the same lesson
+  useEffect(() => {
+    stopPlayback();
+    setBpm(getDefaultBpm(lesson, presetIdx));
+    setTabIdx(0);
+    setSlotIdx(0);
+    setChordIdx(0);
+    setLitNotes([]);
+  }, [presetIdx]);
+
+  useEffect(() => {
+    return () => stopPlayback();
+  }, []);
+
+  const ex = lesson.exercise;
+  const safePresetIdx = Math.min(presetIdx, ex.presets.length - 1);
+  const currentPreset = ex.presets[safePresetIdx];
+  const basePresetBpm = currentPreset?.bpm ?? 72;
+
+  // Helpers to play each mode's individual events
+  const playTabEvent = (ev: TabNoteEvent, targetVoice: GuitarVoice) => {
+    if (ev.rest || ev.notes.length === 0) {
+      setLitNotes([]);
+      return;
+    }
+    setLitNotes(ev.notes.map((n) => ({ s: n.s, f: n.f, finger: n.finger })));
+    ev.notes.forEach((n, idx) => {
+      if (n.harmonic) {
+        guitarSynth.playHarmonic(n.s, n.harmonic, { volume: 0.72, delaySec: idx * 0.008 });
+      } else {
+        guitarSynth.playStringFret(n.s, n.f, {
+          volume: ev.notes.length > 1 ? 0.62 : 0.72,
+          voice: targetVoice,
+          muted: Boolean(n.muted),
+          delaySec: idx * 0.006,
+        });
+      }
+    });
+  };
+
+  const playPickingToken = (
+    token: PickingSlotToken,
+    chordName: string,
+    targetVoice: GuitarVoice
+  ) => {
+    const ch = findChordByName(chordName);
+    const bassIdx = getBassStringIdx(ch.frets);
+    if (token.kind === 'tie' || token.kind === 'rest') {
+      setLitStrings([]);
+      return;
+    }
+    if (token.kind === 'slap') {
+      setLitStrings([0, 1, 2]);
+      guitarSynth.playPercussiveSlap(0.68);
+      return;
+    }
+    if (token.kind === 'bass') {
+      const f = Math.max(0, ch.frets[bassIdx]);
+      setLitStrings([bassIdx]);
+      guitarSynth.playStringFret(bassIdx, f, { volume: 0.72, voice: targetVoice });
+      return;
+    }
+    if (token.kind === 'string') {
+      const sIdx = strNumToIdx(token.stringNum);
+      const f = ch.frets[sIdx] >= 0 ? ch.frets[sIdx] : 0;
+      setLitStrings([sIdx]);
+      guitarSynth.playStringFret(sIdx, f, { volume: 0.64, voice: targetVoice });
+      return;
+    }
+    if (token.kind === 'pinch') {
+      const indices = token.strings.map((st) => (st === 'bass' ? bassIdx : strNumToIdx(st)));
+      setLitStrings(indices);
+      indices.forEach((sIdx, i) => {
+        const f = ch.frets[sIdx] >= 0 ? ch.frets[sIdx] : 0;
+        guitarSynth.playStringFret(sIdx, f, {
+          volume: 0.58,
+          voice: targetVoice,
+          delaySec: i * 0.007,
+        });
+      });
+    }
+  };
+
+  const playStrumToken = (
+    code: StrumSlotCode,
+    chordName: string,
+    preset: StrumPreset,
+    targetVoice: GuitarVoice
+  ) => {
+    const ch = findChordByName(chordName);
+    if (code === '.' || code === '~') return;
+    if (code === 'D' || code === 'D>') {
+      guitarSynth.strumChord(ch.frets, {
+        direction: 'down',
+        spreadSec: 0.018,
+        volume: code === 'D>' ? 0.72 : 0.54,
+        voice: targetVoice,
+      });
+    } else if (code === 'U' || code === 'U>') {
+      guitarSynth.strumChord(ch.frets, {
+        direction: 'up',
+        spreadSec: 0.014,
+        volume: code === 'U>' ? 0.64 : 0.44,
+        voice: targetVoice,
+      });
+    } else if (code === 'C') {
+      guitarSynth.playMutedStrum(ch.frets, {
+        direction: 'down',
+        volume: 0.68,
+        voice: targetVoice,
+        style: 'chuck',
+      });
+    } else if (code === 'X') {
+      guitarSynth.playMutedStrum(ch.frets, {
+        direction: 'down',
+        volume: preset.palmMuteStyle ? 0.58 : 0.46,
+        voice: targetVoice,
+        style: preset.palmMuteStyle ? 'palm' : 'chuck',
+      });
+    } else if (code === 'S') {
+      const fromCh = findChordByName(preset.slideFromChord || 'Eb9');
+      guitarSynth.strumChord(fromCh.frets, {
+        direction: 'down',
+        spreadSec: 0.012,
+        volume: 0.54,
+        voice: targetVoice,
+      });
+      guitarSynth.strumChord(ch.frets, {
+        direction: 'down',
+        spreadSec: 0.014,
+        delaySec: 0.065,
+        volume: 0.7,
+        voice: targetVoice,
+      });
+    } else if (code === 'B') {
+      const bassIdx = getBassStringIdx(ch.frets);
+      const fret = Math.max(0, ch.frets[bassIdx]);
+      guitarSynth.playStringFret(bassIdx, fret, { volume: 0.76, voice: targetVoice });
+    }
+  };
+
+  // Unified reactive playback scheduler
+  useEffect(() => {
+    if (!playing || !currentPreset) return;
+    const runId = ++activeRunRef.current;
+    const clampedBpm = Math.max(44, Math.min(144, bpm));
+    const beatMs = (60 / clampedBpm) * 1000;
+
+    if (ex.kind === 'tab-melody') {
+      const preset = currentPreset as TabMelodyPreset;
+      const events = preset.events;
+      if (events.length === 0) return;
+      const beatsPerBar = preset.timeSig === '3/4' ? 3 : 4;
+      let idx = tabIdx % events.length;
+      let beatAcc = 0;
+
+      const scheduleNext = () => {
+        if (activeRunRef.current !== runId) return;
+        const ev = events[idx];
+        setTabIdx(idx);
+        const curBeatInt = Math.floor(beatAcc + 0.001) % beatsPerBar;
+        setActiveBeat(curBeatInt);
+        if (withClick && Math.abs(beatAcc - Math.round(beatAcc)) < 0.06) {
+          guitarSynth.playMetronomeClick(curBeatInt === 0 ? 'strong' : 'normal', 'wood', 0.48);
+        }
+        playTabEvent(ev, loopVoice);
+        const durMs = Math.max(95, Math.round(ev.beats * beatMs));
+        beatAcc += ev.beats;
+        idx = (idx + 1) % events.length;
+        timerRef.current = window.setTimeout(scheduleNext, durMs);
+      };
+
+      scheduleNext();
+      return () => {
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      };
+    }
+
+    if (ex.kind === 'picking-grid') {
+      const preset = currentPreset as PickingPreset;
+      const stepPerBeat = preset.subdivision === 16 ? 4 : 2;
+      const slotMs = Math.max(85, Math.round(beatMs / stepPerBeat));
+
+      const trigger = (s: number, c: number) => {
+        setSlotIdx(s);
+        setChordIdx(c);
+        const beatNum = Math.floor(s / stepPerBeat) % 4;
+        setActiveBeat(beatNum);
+        if (withClick && s % stepPerBeat === 0) {
+          guitarSynth.playMetronomeClick(s === 0 ? 'strong' : 'normal', 'wood', 0.45);
+        }
+        playPickingToken(preset.slots[s], preset.chords[c % preset.chords.length], loopVoice);
+      };
+
+      stepRef.current = slotIdx % preset.slots.length;
+      chordIdxRef.current = chordIdx % preset.chords.length;
+      trigger(stepRef.current, chordIdxRef.current);
+
+      timerRef.current = window.setInterval(() => {
+        if (activeRunRef.current !== runId) return;
+        stepRef.current = (stepRef.current + 1) % preset.slots.length;
+        if (stepRef.current === 0) {
+          chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
+        }
+        trigger(stepRef.current, chordIdxRef.current);
+      }, slotMs);
+
+      return () => {
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      };
+    }
+
+    if (ex.kind === 'strum-groove') {
+      const preset = currentPreset as StrumPreset;
+      const stepPerBeat = preset.subdivision === 16 ? 4 : 2;
+      const slotMs = Math.max(82, Math.round(beatMs / stepPerBeat));
+
+      const trigger = (s: number, c: number) => {
+        setSlotIdx(s);
+        setChordIdx(c);
+        const beatNum = Math.floor(s / stepPerBeat) % 4;
+        setActiveBeat(beatNum);
+        if (withClick && s % stepPerBeat === 0) {
+          guitarSynth.playMetronomeClick(s === 0 ? 'strong' : 'normal', 'wood', 0.46);
+        }
+        playStrumToken(preset.slots[s], preset.chords[c % preset.chords.length], preset, loopVoice);
+      };
+
+      stepRef.current = slotIdx % preset.slots.length;
+      chordIdxRef.current = chordIdx % preset.chords.length;
+      trigger(stepRef.current, chordIdxRef.current);
+
+      timerRef.current = window.setInterval(() => {
+        if (activeRunRef.current !== runId) return;
+        stepRef.current = (stepRef.current + 1) % preset.slots.length;
+        if (stepRef.current === 0) {
+          chordIdxRef.current = (chordIdxRef.current + 1) % preset.chords.length;
+        }
+        trigger(stepRef.current, chordIdxRef.current);
+      }, slotMs);
+
+      return () => {
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      };
+    }
+
+    if (ex.kind === 'chord-scale-lab') {
+      const preset = currentPreset as ChordScalePreset;
+      const chords = preset.chords;
+      if (chords.length === 0) return;
+
+      const triggerBeat = (totalBeat: number) => {
+        const beatInBar = totalBeat % 4;
+        const cIdx = Math.floor(totalBeat / 4) % chords.length;
+        setActiveBeat(beatInBar);
+        setChordIdx(cIdx);
+        if (withClick) {
+          guitarSynth.playMetronomeClick(beatInBar === 0 ? 'strong' : 'normal', 'wood', 0.52);
+        }
+        const item = chords[cIdx];
+        const ch = findChordByName(item.chord);
+        if (beatInBar === 0) {
+          if (item.playMode === 'arpeggio') {
+            guitarSynth.arpeggioChord(ch.frets, {
+              stepSec: Math.min(0.18, (beatMs / 1000) * 0.36),
+              volume: 0.64,
+              voice: loopVoice,
+            });
+          } else {
+            guitarSynth.strumChord(ch.frets, {
+              direction: 'down',
+              spreadSec: 0.022,
+              volume: 0.66,
+              voice: loopVoice,
+            });
+          }
+        } else if (beatInBar === 2 && item.playMode !== 'arpeggio') {
+          guitarSynth.strumChord(ch.frets, {
+            direction: 'down',
+            spreadSec: 0.02,
+            volume: 0.44,
+            voice: loopVoice,
+          });
+        } else if (beatInBar === 3 && item.playMode !== 'arpeggio') {
+          guitarSynth.strumChord(ch.frets, {
+            direction: 'up',
+            spreadSec: 0.016,
+            volume: 0.35,
+            voice: loopVoice,
+          });
+        }
+      };
+
+      stepRef.current = chordIdx * 4;
+      triggerBeat(stepRef.current);
+
+      timerRef.current = window.setInterval(() => {
+        if (activeRunRef.current !== runId) return;
+        stepRef.current += 1;
+        triggerBeat(stepRef.current);
+      }, Math.round(beatMs));
+
+      return () => {
+        if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      };
+    }
+  }, [playing, bpm, loopVoice, withClick, safePresetIdx, lesson.id]);
+
+  const togglePlay = () => {
+    if (playing) {
+      stopPlayback();
+      return;
+    }
+    guitarSynth.unlock();
+    setPlaying(true);
+  };
+
+  const totalBeatsCount =
+    ex.kind === 'tab-melody' && (currentPreset as TabMelodyPreset).timeSig === '3/4' ? 3 : 4;
+
+  // Helper to sweep scale/chord-tone dots audibly in chord-scale-lab
+  const sweepDotsAudio = (dots: FretboardDot[]) => {
+    guitarSynth.unlock();
+    const sorted = [...dots].sort((a, b) => a.s * 24 + a.f - (b.s * 24 + b.f));
+    sorted.forEach((d, idx) => {
+      guitarSynth.playStringFret(d.s, d.f, {
+        delaySec: idx * 0.16,
+        volume: 0.62,
+        voice: loopVoice,
+      });
+    });
+  };
+
+  const fretNumbers = useMemo(() => {
+    let range: [number, number] = [0, 3];
+    if (ex.kind === 'tab-melody') {
+      range = (currentPreset as TabMelodyPreset).fretRange;
+    } else if (ex.kind === 'chord-scale-lab' && (currentPreset as ChordScalePreset).fretRange) {
+      range = (currentPreset as ChordScalePreset).fretRange!;
+    }
+    const arr: number[] = [];
+    for (let f = range[0]; f <= range[1]; f++) arr.push(f);
+    return arr;
+  }, [ex.kind, currentPreset]);
+
+  return (
+    <section className="ios-group p-4 sm:p-5 space-y-4 border border-[var(--accent)]/20">
+      {/* Header + Live Beat Pulse Dots */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
+            {t('互动真琴练习台 · 零流量离线可用', 'INTERACTIVE LIVE PRACTICE STAGE')}
+          </div>
+          <div className="text-[14.5px] font-bold text-[var(--text-primary)] mt-0.5 truncate">
+            {lang === 'zh' ? lesson.badgeTagZh : lesson.badgeTagEn}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0" aria-label="节拍指示灯">
+          {Array.from({ length: totalBeatsCount }).map((_, b) => {
+            const hot = playing && activeBeat === b;
+            return (
+              <span
+                key={b}
+                className={`w-6 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center transition-all ${
+                  hot
+                    ? b === 0
+                      ? 'bg-[var(--accent)] text-white scale-110 shadow-sm'
+                      : 'bg-[#FF9500] text-white scale-105'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
+                }`}
+              >
+                {b + 1}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Preset Selector Pills */}
+      {ex.presets.length > 1 && (
+        <div className="flex flex-wrap gap-1.5">
+          {ex.presets.map((p, idx) => {
+            const active = idx === safePresetIdx;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPresetIdx(idx)}
+                className={`px-3 py-1.5 rounded-full text-[12px] font-bold transition-colors ${
+                  active
+                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {lang === 'zh' ? p.labelZh : p.labelEn}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* One-Line Preset Pedagogical Hint */}
+      {currentPreset && (
+        <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed bg-[var(--bg-soft)]/70 rounded-[12px] px-3 py-2">
+          {lang === 'zh' ? currentPreset.hintZh : currentPreset.hintEn}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* MODE 1: TAB / SINGLE-NOTE / TECHNIQUE / FINGERSTYLE FRETBOARD     */}
+      {/* ================================================================= */}
+      {ex.kind === 'tab-melody' && (() => {
+        const preset = currentPreset as TabMelodyPreset;
+        const activeEv = preset.events[tabIdx] || preset.events[0];
+        return (
+          <div className="space-y-3">
+            {/* Live Interactive Mini 6-String Fretboard */}
+            <div className="rounded-[16px] bg-slate-900 text-white p-3.5 space-y-1.5 overflow-x-auto">
+              <div className="flex items-center justify-between text-[11px] text-slate-300 pb-1">
+                <span>
+                  {t('实时亮灯指板（点任意品格直接听音）', 'Live Fretboard (Tap any fret to hear)')}
+                </span>
+                <span className="font-bold text-cyan-300">
+                  {activeEv ? `${activeEv.label}${activeEv.sub ? ` · ${activeEv.sub}` : ''}` : ''}
+                </span>
+              </div>
+              {/* Fret Number Header */}
+              <div className="flex items-center gap-1.5 pl-8">
+                {fretNumbers.map((f) => (
+                  <div
+                    key={`fh-${f}`}
+                    className="flex-1 min-w-[34px] text-center text-[10px] font-bold text-slate-400"
+                  >
+                    {f === 0 ? t('空弦', 'Open') : `${f}品`}
+                  </div>
+                ))}
+              </div>
+              {/* 6 Strings (1e top -> 6E bottom, matching TAB reading!) */}
+              {[5, 4, 3, 2, 1, 0].map((sIdx) => (
+                <div key={`str-${sIdx}`} className="flex items-center gap-1.5">
+                  <span className="w-7 text-[10.5px] font-bold text-slate-400 text-right pr-1">
+                    {6 - sIdx}弦
+                  </span>
+                  <div className="flex-1 flex items-center gap-1">
+                    {fretNumbers.map((f) => {
+                      const hit = litNotes.find((n) => n.s === sIdx && n.f === f);
+                      const dotColor = hit?.finger
+                        ? FINGER_COLORS[hit.finger]?.hex || '#FA2D48'
+                        : f === 0
+                          ? '#10B981'
+                          : '#FA2D48';
+                      return (
+                        <button
+                          key={`cell-${sIdx}-${f}`}
+                          type="button"
+                          onClick={() => {
+                            guitarSynth.unlock();
+                            setLitNotes([{ s: sIdx, f }]);
+                            if (activeEv?.tech === 'HARM' && (f === 5 || f === 7 || f === 12)) {
+                              guitarSynth.playHarmonic(sIdx, f, { volume: 0.72 });
+                            } else {
+                              guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
+                            }
+                          }}
+                          className={`flex-1 min-w-[34px] h-7 rounded-lg border text-[11px] font-extrabold flex items-center justify-center transition-all ${
+                            hit
+                              ? 'text-white border-white scale-105 shadow-md'
+                              : f === 0
+                                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/75 hover:bg-emerald-500/20'
+                                : 'bg-white/5 border-white/10 text-slate-500 hover:bg-white/10'
+                          }`}
+                          style={
+                            hit
+                              ? { backgroundColor: dotColor, boxShadow: `0 0 12px ${dotColor}` }
+                              : undefined
+                          }
+                        >
+                          {hit ? (hit.finger ? `指${hit.finger}` : f === 0 ? '空' : `${f}`) : f === 0 ? '○' : '·'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Clickable Step-by-Step Note Tiles */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11.5px] font-semibold text-[var(--text-muted)]">
+                <span>{t('逐音节拍卡片（点击任意卡片单步听音）', 'Tap any note tile to audition step by step')}</span>
+                <span className="tabular-nums">
+                  {tabIdx + 1} / {preset.events.length}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-[210px] overflow-y-auto pr-0.5">
+                {preset.events.map((ev, idx) => {
+                  const isCur = idx === tabIdx;
+                  return (
+                    <button
+                      key={`ev-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        guitarSynth.unlock();
+                        setTabIdx(idx);
+                        playTabEvent(ev, loopVoice);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-[10px] border text-center min-w-[52px] transition-all active:scale-95 ${
+                        isCur
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs scale-[1.03]'
+                          : ev.rest
+                            ? 'bg-transparent border-dashed border-[var(--border-subtle)] text-[var(--text-muted)]'
+                            : 'bg-[var(--bg-soft)] border-transparent text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <div className="text-[13px] font-extrabold leading-tight flex items-center justify-center gap-0.5">
+                        <span>{ev.label}</span>
+                        {ev.tech && (
+                          <span
+                            className={`text-[9px] px-1 rounded ${
+                              isCur ? 'bg-white/25 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {ev.tech}
+                          </span>
+                        )}
+                      </div>
+                      {ev.sub && (
+                        <div
+                          className={`text-[10px] leading-tight mt-0.5 ${
+                            isCur ? 'text-white/85' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {ev.sub}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ================================================================= */}
+      {/* MODE 2: PICKING / ARPEGGIO / SLAP STRING-LIGHTING STAGE           */}
+      {/* ================================================================= */}
+      {ex.kind === 'picking-grid' && (() => {
+        const preset = currentPreset as PickingPreset;
+        const curChordName = preset.chords[chordIdx % preset.chords.length];
+        const nextChordName = preset.chords[(chordIdx + 1) % preset.chords.length];
+        const curCh = findChordByName(curChordName);
+        const bassNum = 6 - getBassStringIdx(curCh.frets);
+        return (
+          <div className="space-y-3">
+            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+              <ChordDiagram
+                name={curCh.name}
+                frets={curCh.frets}
+                fingers={curCh.fingers}
+                barre={curCh.barre}
+                highlightStrings={litStrings}
+                voice={loopVoice}
+                size="sm"
+                showTitle
+              />
+              <div className="flex-1 w-full space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {preset.chords.map((c, idx) => (
+                      <button
+                        key={`${c}-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          guitarSynth.unlock();
+                          setChordIdx(idx);
+                          chordIdxRef.current = idx;
+                          const chObj = findChordByName(c);
+                          guitarSynth.arpeggioChord(chObj.frets, { stepSec: 0.14, volume: 0.62, voice: loopVoice });
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[12px] font-bold transition-all ${
+                          idx === chordIdx % preset.chords.length
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-[var(--bg-card)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                    NEXT → <strong className="text-[var(--text-primary)]">{nextChordName}</strong>
+                  </span>
+                </div>
+
+                {/* 8-Slot or 16-Slot Picking Ribbon */}
+                <div
+                  className={`grid gap-1.5 ${
+                    preset.subdivision === 16 ? 'grid-cols-4 sm:grid-cols-8' : 'grid-cols-4 sm:grid-cols-8'
+                  }`}
+                >
+                  {preset.slots.map((tok, idx) => {
+                    const isHot = playing && slotIdx === idx;
+                    let mainLbl = '·';
+                    let subLbl = '';
+                    if (tok.kind === 'bass') {
+                      mainLbl = `${bassNum}弦`;
+                      subLbl = 'P 根';
+                    } else if (tok.kind === 'string') {
+                      mainLbl = `${tok.stringNum}弦`;
+                      subLbl = tok.finger;
+                    } else if (tok.kind === 'pinch') {
+                      mainLbl = tok.label;
+                      subLbl = tok.finger;
+                    } else if (tok.kind === 'slap') {
+                      mainLbl = tok.label;
+                      subLbl = '拍弦';
+                    } else if (tok.kind === 'tie') {
+                      mainLbl = '⌒';
+                      subLbl = '延音';
+                    }
+                    const beatTag =
+                      preset.subdivision === 8
+                        ? idx % 2 === 0
+                          ? `${idx / 2 + 1}`
+                          : '&'
+                        : ['1', 'e', '&', 'a'][idx % 4];
+                    return (
+                      <button
+                        key={`pk-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          guitarSynth.unlock();
+                          setSlotIdx(idx);
+                          playPickingToken(tok, curChordName, loopVoice);
+                        }}
+                        className={`py-2 px-1 rounded-[11px] border flex flex-col items-center justify-center transition-all active:scale-95 ${
+                          isHot
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] scale-105 shadow-md'
+                            : tok.kind === 'tie' || tok.kind === 'rest'
+                              ? 'bg-transparent border-dashed border-[var(--border-subtle)] text-[var(--text-muted)]'
+                              : tok.kind === 'slap'
+                                ? 'bg-rose-500/12 border-rose-500/30 text-rose-600 dark:text-rose-300'
+                                : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-primary)]'
+                        }`}
+                      >
+                        <span className="text-[13px] font-black leading-none">{mainLbl}</span>
+                        <span
+                          className={`text-[9.5px] font-bold mt-1 ${
+                            isHot ? 'text-white/85' : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {subLbl || beatTag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ================================================================= */}
+      {/* MODE 3: 8TH / 16TH / CHUCK / DISTORTION / FUNK STRUM GROOVE GRID  */}
+      {/* ================================================================= */}
+      {ex.kind === 'strum-groove' && (() => {
+        const preset = currentPreset as StrumPreset;
+        const curChordName = preset.chords[chordIdx % preset.chords.length];
+        const curCh = findChordByName(curChordName);
+        return (
+          <div className="space-y-3">
+            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+              <ChordDiagram
+                name={curCh.name}
+                frets={curCh.frets}
+                fingers={curCh.fingers}
+                barre={curCh.barre}
+                voice={loopVoice}
+                size="sm"
+                showTitle
+              />
+              <div className="flex-1 w-full space-y-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {preset.chords.map((c, idx) => (
+                    <button
+                      key={`${c}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        guitarSynth.unlock();
+                        setChordIdx(idx);
+                        chordIdxRef.current = idx;
+                        guitarSynth.strumChord(findChordByName(c).frets, { voice: loopVoice, volume: 0.65 });
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[12px] font-bold ${
+                        idx === chordIdx % preset.chords.length
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--bg-card)] text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                  {preset.slideFromChord && (
+                    <span className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 ml-1">
+                      ↗ {preset.slideFromChord}→{curChordName}
+                    </span>
+                  )}
+                </div>
+
+                {/* 8-Slot or 16-Slot Beat Grid */}
+                <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                  {preset.slots.map((code, idx) => {
+                    const isHot = playing && slotIdx === idx;
+                    const subTag =
+                      preset.subdivision === 8
+                        ? idx % 2 === 0
+                          ? `${idx / 2 + 1}`
+                          : '&'
+                        : `${Math.floor(idx / 4) + 1}${['', 'e', '&', 'a'][idx % 4]}`;
+
+                    let sym = '·';
+                    let tag = subTag;
+                    let toneCls = 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-primary)]';
+                    if (code === 'D>') {
+                      sym = '↓';
+                      toneCls = 'bg-rose-500/12 border-rose-500/35 text-rose-600 dark:text-rose-300';
+                    } else if (code === 'D') {
+                      sym = '↓';
+                    } else if (code === 'U>') {
+                      sym = '↑';
+                      toneCls = 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300';
+                    } else if (code === 'U') {
+                      sym = '↑';
+                    } else if (code === 'C') {
+                      sym = '↓•';
+                      tag = t('切', 'CHK');
+                      toneCls = 'bg-rose-600/15 border-rose-500/45 text-rose-700 dark:text-rose-300';
+                    } else if (code === 'X') {
+                      sym = '×';
+                      tag = preset.palmMuteStyle ? t('闷', 'PM') : t('哑', 'MT');
+                      toneCls = 'bg-slate-500/12 border-slate-400/35 text-slate-600 dark:text-slate-300';
+                    } else if (code === 'S') {
+                      sym = '↗';
+                      tag = t('滑', 'SLD');
+                      toneCls = 'bg-cyan-500/15 border-cyan-500/40 text-cyan-700 dark:text-cyan-300';
+                    } else if (code === 'B') {
+                      sym = '●';
+                      tag = t('低', 'BS');
+                      toneCls = 'bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-300';
+                    } else if (code === '~') {
+                      sym = '⌒';
+                      tag = t('延', 'TIE');
+                      toneCls = 'bg-emerald-500/10 border-dashed border-emerald-500/35 text-emerald-700 dark:text-emerald-300';
+                    } else {
+                      sym = '·';
+                      toneCls = 'bg-transparent border-dashed border-[var(--border-subtle)] text-[var(--text-muted)]';
+                    }
+
+                    return (
+                      <button
+                        key={`st-${idx}`}
+                        type="button"
+                        onClick={() => {
+                          guitarSynth.unlock();
+                          setSlotIdx(idx);
+                          playStrumToken(code, curChordName, preset, loopVoice);
+                        }}
+                        className={`py-2 px-1 rounded-[10px] border flex flex-col items-center justify-center transition-all active:scale-95 ${
+                          isHot
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)] scale-105 shadow-md'
+                            : toneCls
+                        }`}
+                      >
+                        <span className="text-[15px] font-black leading-none">{sym}</span>
+                        <span
+                          className={`text-[9.5px] font-bold mt-1 ${
+                            isHot ? 'text-white/85' : 'opacity-75'
+                          }`}
+                        >
+                          {tag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ================================================================= */}
+      {/* MODE 4: CHORD PROGRESSION + INTERACTIVE SCALE / CAGED FRETBOARD   */}
+      {/* ================================================================= */}
+      {ex.kind === 'chord-scale-lab' && (() => {
+        const preset = currentPreset as ChordScalePreset;
+        const curItem = preset.chords[chordIdx % preset.chords.length] || preset.chords[0];
+        const nextItem =
+          preset.chords.length > 1 ? preset.chords[(chordIdx + 1) % preset.chords.length] : null;
+        const curCh = curItem ? findChordByName(curItem.chord) : null;
+        return (
+          <div className="space-y-3">
+            {/* Optional Interactive Fretboard Overlay (CAGED / Scales / Intervals / Extensions) */}
+            {preset.dots && preset.dots.length > 0 && (
+              <div className="rounded-[16px] bg-slate-900 text-white p-3.5 space-y-1.5 overflow-x-auto">
+                <div className="flex items-center justify-between gap-2 pb-1">
+                  <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-300">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#FA2D48]" />
+                      {t('根音', 'Root')}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#06B6D4]" />
+                      {t('和弦内音', 'Chord Tone')}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]" />
+                      {t('蓝调/变音', 'Blue/Alt')}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#8B5CF6]" />
+                      {t('延伸音', 'Ext')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => sweepDotsAudio(preset.dots!)}
+                    className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[11px] font-bold text-white shrink-0"
+                  >
+                    ▶ {t('听指板音', 'Hear Dots')}
+                  </button>
+                </div>
+
+                {/* Fret numbers */}
+                <div className="flex items-center gap-1 pl-8">
+                  {fretNumbers.map((f) => (
+                    <div
+                      key={`cfh-${f}`}
+                      className="flex-1 min-w-[30px] text-center text-[10px] font-bold text-slate-400"
+                    >
+                      {f === 0 ? '空' : f}
+                    </div>
+                  ))}
+                </div>
+
+                {[5, 4, 3, 2, 1, 0].map((sIdx) => (
+                  <div key={`cstr-${sIdx}`} className="flex items-center gap-1">
+                    <span className="w-7 text-[10px] font-bold text-slate-400 text-right pr-1">
+                      {STRING_LABELS[sIdx]}
+                    </span>
+                    <div className="flex-1 flex items-center gap-1">
+                      {fretNumbers.map((f) => {
+                        const dot = preset.dots!.find((d) => d.s === sIdx && d.f === f);
+                        const bg =
+                          dot?.role === 'root'
+                            ? '#FA2D48'
+                            : dot?.role === 'chord'
+                              ? '#06B6D4'
+                              : dot?.role === 'blue'
+                                ? '#F59E0B'
+                                : dot?.role === 'ext'
+                                  ? '#8B5CF6'
+                                  : '#475569';
+                        return (
+                          <button
+                            key={`cdot-${sIdx}-${f}`}
+                            type="button"
+                            onClick={() => {
+                              guitarSynth.unlock();
+                              guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
+                            }}
+                            className={`flex-1 min-w-[30px] h-7 rounded-lg border text-[10.5px] font-extrabold flex items-center justify-center transition-transform active:scale-90 ${
+                              dot
+                                ? 'text-white border-white/60 shadow-xs'
+                                : 'bg-white/[0.04] border-white/[0.07] text-slate-600'
+                            }`}
+                            style={dot ? { backgroundColor: bg } : undefined}
+                          >
+                            {dot ? dot.label : '·'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Active Chord Visual + Next Preview */}
+            {curCh && curItem && (
+              <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+                <ChordDiagram
+                  name={curCh.name}
+                  frets={curCh.frets}
+                  fingers={curCh.fingers}
+                  barre={curCh.barre}
+                  voice={loopVoice}
+                  size="sm"
+                  showTitle
+                />
+                <div className="flex-1 min-w-0 space-y-1.5 text-center sm:text-left">
+                  <div className="text-[11.5px] font-bold text-[var(--accent)]">
+                    {playing ? t('正在节拍示范', 'NOW PLAYING') : t('点图直接听原声', 'TAP DIAGRAM TO HEAR')}
+                  </div>
+                  <div className="text-[16px] font-extrabold text-[var(--text-primary)]">{curItem.label}</div>
+                  <div className="text-[12px] text-[var(--text-secondary)] leading-snug">
+                    {lang === 'zh' ? curCh.tipZh : curCh.tipEn}
+                  </div>
+                  {nextItem && (
+                    <div className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[var(--text-muted)] pt-0.5">
+                      <span>NEXT →</span>
+                      <span className="px-2 py-0.5 rounded-md bg-[var(--bg-card)] text-[var(--text-primary)] font-bold">
+                        {nextItem.chord}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Clickable Chord Pills */}
+            <div className="flex flex-wrap gap-1.5">
+              {preset.chords.map((item, idx) => {
+                const isSel = idx === chordIdx % preset.chords.length;
+                return (
+                  <button
+                    key={`${item.chord}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      guitarSynth.unlock();
+                      setChordIdx(idx);
+                      const chObj = findChordByName(item.chord);
+                      if (item.playMode === 'arpeggio') {
+                        guitarSynth.arpeggioChord(chObj.frets, { stepSec: 0.15, volume: 0.66, voice: loopVoice });
+                      } else {
+                        guitarSynth.strumChord(chObj.frets, { spreadSec: 0.022, volume: 0.68, voice: loopVoice });
+                      }
+                    }}
+                    className={`px-3 py-1.5 rounded-[11px] text-[12px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                      isSel
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ================================================================= */}
+      {/* SHARED FOOTER: TEMPO SLIDER + VOICE + CLICK + MAIN PLAY BUTTON    */}
+      {/* ================================================================= */}
+      <div className="space-y-3 pt-2 border-t border-[var(--ios-separator)]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[12.5px] font-bold text-[var(--text-primary)] whitespace-nowrap">
+            {t('速度', 'Tempo')}: <span className="text-[var(--accent)] tabular-nums">{bpm} BPM</span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            {[
+              { label: t('慢练', 'Slow'), val: Math.max(48, basePresetBpm - 14) },
+              { label: t('标准', 'Std'), val: basePresetBpm },
+              { label: t('提速', 'Fast'), val: Math.min(136, basePresetBpm + 16) },
+            ].map((pr) => (
+              <button
+                key={pr.label}
+                type="button"
+                onClick={() => setBpm(pr.val)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                  bpm === pr.val
+                    ? 'bg-[var(--text-primary)] text-[var(--bg-card)]'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {pr.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <input
+          type="range"
+          min={44}
+          max={140}
+          step={2}
+          value={bpm}
+          onChange={(e) => setBpm(Number(e.target.value))}
+          aria-label="练琴速度 BPM"
+          className="w-full accent-[var(--accent)] cursor-pointer"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {VOICE_OPTIONS.map((vo) => (
+              <button
+                key={vo.value}
+                type="button"
+                onClick={() => setLoopVoice(vo.value)}
+                className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
+                  loopVoice === vo.value
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {lang === 'zh' ? vo.zh : vo.en}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setWithClick((v) => !v)}
+            className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
+              withClick
+                ? 'bg-[#34C759]/15 text-[#248A3D] dark:text-[#4ade80]'
+                : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
+            }`}
+          >
+            {withClick ? t('节拍声：开', 'Click: ON') : t('节拍声：关', 'Click: OFF')}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={togglePlay}
+          className={`w-full h-11 rounded-[12px] text-[14.5px] font-bold inline-flex items-center justify-center gap-2 transition-opacity active:opacity-80 ${
+            playing
+              ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+              : 'bg-[var(--accent)] text-white'
+          }`}
+        >
+          {playing ? (
+            <>
+              <Square className="w-4 h-4 fill-current" />
+              <span>{t('停止跟练', 'Stop Practice')}</span>
+            </>
+          ) : (
+            <>
+              <Play className="w-4 h-4 fill-current" />
+              <span>{t(`开始真琴跟练（${bpm} BPM）`, `Start Play-Along (${bpm} BPM)`)}</span>
+            </>
+          )}
+        </button>
+      </div>
+    </section>
+  );
+};

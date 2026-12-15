@@ -108,6 +108,17 @@ export const ToolsHubPage: React.FC = () => {
       subEn: 'Height size chart & acoustic/nylon/electric demo',
     },
     {
+      to: '/training',
+      icon: GraduationCap,
+      bg: 'linear-gradient(135deg, #FA2D48 0%, #FF9500 100%)',
+      titleZh: '零基础从头学 · 42 关系统教程',
+      titleEn: 'Zero-to-Fluent 42-Lesson Course',
+      subZh: '民谣四套课 + 电吉他实战，带亮灯指板/分解/扫弦/Funk 跟练台',
+      subEn: 'Guided acoustic & electric roadmap with 4-mode live synth stage',
+      valueZh: '42 关',
+      valueEn: '42',
+    },
+    {
       to: '/tools/theory',
       icon: GraduationCap,
       bg: '#007AFF',

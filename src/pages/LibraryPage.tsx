@@ -17,8 +17,10 @@ import {
   Activity,
   BookOpen,
   Clapperboard,
+  GraduationCap,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
+import { CURRICULUM_LESSONS } from '../data/curriculum';
 import { CURATED_SONGS, customSongToSongItem, type SongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
 import { guitarSynth } from '../audio/guitarSynth';
@@ -397,6 +399,38 @@ export const LibraryPage: React.FC = () => {
             </div>
           )}
         </section>
+      )}
+
+      {/* Zero-Basis Guided Curriculum Entry Banner */}
+      {!query.trim() && (
+        <Link
+          to="/training"
+          className="ios-group px-4 py-3.5 flex items-center gap-3 active:bg-[var(--ios-fill)] transition-colors"
+        >
+          <span
+            className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shrink-0 shadow-xs"
+            style={{ background: 'linear-gradient(135deg, #FA2D48 0%, #FF9500 100%)' }}
+          >
+            <GraduationCap className="w-5 h-5" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">
+                {t('零基础从头学 · 42 关系统教程', 'Zero-to-Fluent · 42 Guided Lessons')}
+              </span>
+              <span className="px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-bold shrink-0">
+                {t('民谣+电吉', '2 Tracks')}
+              </span>
+            </div>
+            <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
+              {t(
+                `手把手一关一关学，带真琴节拍跟练（已通关 ${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length}）`,
+                `Step-by-step interactive lessons (${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length} done)`
+              )}
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0" />
+        </Link>
       )}
 
       {/* Curated Song Library (Apple Music Inset Grouped Track List) */}

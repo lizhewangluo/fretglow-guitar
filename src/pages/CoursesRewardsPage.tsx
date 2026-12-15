@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Award,
   CheckCircle2,
+  ChevronRight,
   Coins,
   Copy,
   Gift,
+  GraduationCap,
   QrCode,
   RefreshCw,
   Share2,
@@ -52,6 +54,7 @@ const ORDER_STATUS_META: Record<string, { label: string; cls: string }> = {
 };
 
 export const CoursesRewardsPage: React.FC = () => {
+  const navigate = useNavigate();
   const { user, refreshAuthUser } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') === 'rewards' ? 'rewards' : 'courses';
@@ -345,6 +348,26 @@ export const CoursesRewardsPage: React.FC = () => {
       {/* ================================================================= */}
       {tab === 'courses' && (
         <div className="space-y-4">
+          {/* Interactive Self-Paced 40-Lesson Curriculum Entry */}
+          <button
+            type="button"
+            onClick={() => navigate('/training')}
+            className="w-full text-left ios-group p-4 flex items-center gap-3.5 bg-gradient-to-r from-[#007AFF]/10 via-[#5856D6]/8 to-transparent border border-[#007AFF]/20 active:opacity-80 transition-opacity"
+          >
+            <span className="w-11 h-11 rounded-[13px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-white inline-flex items-center justify-center shrink-0 shadow-xs">
+              <GraduationCap className="w-6 h-6" />
+            </span>
+            <div className="flex-1 min-w-0">
+              <div className="text-[15px] font-bold text-[var(--text-primary)] truncate">
+                佳茵在线互动教程 · 42 关从零学起
+              </div>
+              <div className="text-[12px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                民谣四套课（27 关）+ 电吉他实战（15 关）· 亮灯指板/分解/扫弦/Funk 真琴跟练
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#007AFF] shrink-0" />
+          </button>
+
           {/* Zero-fee & Referral Trust Banner */}
           <div className="ios-group p-4 bg-gradient-to-br from-[#FA2D48]/8 to-[#FF9500]/8 space-y-2">
             <div className="flex items-center justify-between gap-2">
