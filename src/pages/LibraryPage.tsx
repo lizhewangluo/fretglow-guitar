@@ -53,10 +53,15 @@ export const LibraryPage: React.FC = () => {
 
   const [tab, setTab] = useState<'all' | 'mine' | 'homework'>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
-  const [showAllSongs, setShowAllSongs] = useState<boolean>(false);
+  const [keyFilter, setKeyFilter] = useState<string>('all');
+  const [visibleCount, setVisibleCount] = useState<number>(30);
   const [planOpen, setPlanOpen] = useState<boolean>(false);
   const [query, setQuery] = useState('');
   const [liveOnly, setLiveOnly] = useState(false);
+
+  useEffect(() => {
+    setVisibleCount(30);
+  }, [tab, genreFilter, keyFilter, query, liveOnly]);
 
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewStep, setPreviewStep] = useState(0);
@@ -116,34 +121,43 @@ export const LibraryPage: React.FC = () => {
       if (liveOnly && !song.hasLive) return false;
       if (genreFilter !== 'all') {
         const g = `${song.genreZh} ${song.genreEn}`.toLowerCase();
-        if (!g.includes(genreFilter)) return false;
+        if (genreFilter === '电吉他') {
+          if (!g.includes('电吉他') && !g.includes('摇滚') && !g.includes('rock') && !g.includes('electric')) {
+            return false;
+          }
+        } else if (!g.includes(genreFilter)) {
+          return false;
+        }
       }
+      if (keyFilter !== 'all' && song.key !== keyFilter) return false;
       if (query.trim()) {
         const q = query.trim().toLowerCase();
         return (
           song.title.toLowerCase().includes(q) ||
           song.artist.toLowerCase().includes(q) ||
           song.genreZh.toLowerCase().includes(q) ||
+          song.patternNameZh.toLowerCase().includes(q) ||
           song.key.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [tab, customSongItems, liveOnly, genreFilter, query]);
+  }, [tab, customSongItems, liveOnly, genreFilter, keyFilter, query]);
 
-  const visibleSongs =
-    showAllSongs || query.trim() || genreFilter !== 'all' ? displayedSongs : displayedSongs.slice(0, 24);
+  const visibleSongs = displayedSongs.slice(0, visibleCount);
 
   const genrePills = [
     { id: 'all', zh: '全部', en: 'All' },
-    { id: '少儿', zh: '少儿启蒙', en: 'Kids' },
-    { id: '民谣', zh: '民谣弹唱', en: 'Folk' },
     { id: '流行', zh: '华语流行', en: 'Mandopop' },
+    { id: '民谣', zh: '民谣弹唱', en: 'Folk' },
+    { id: '电吉他', zh: '电吉他/摇滚', en: 'Electric/Rock' },
+    { id: '少儿', zh: '少儿启蒙', en: 'Kids' },
     { id: '古典', zh: '古典吉他', en: 'Classical' },
-    { id: '摇滚', zh: '摇滚电吉', en: 'Rock' },
     { id: '欧美', zh: '欧美金曲', en: 'Western' },
     { id: '爵士', zh: '爵士蓝调', en: 'Jazz' },
   ];
+
+  const keyPills = ['all', 'C', 'G', 'Am', 'Em', 'D', 'A', 'E', 'F'];
 
   const dailyTasks = [
     {
@@ -192,7 +206,10 @@ export const LibraryPage: React.FC = () => {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('搜索曲名、艺人、风格或调性', 'Search songs, artists, key')}
+          placeholder={t(
+            `搜索 ${CURATED_SONGS.length} 首完整曲谱（曲名、歌手、和弦或调性）`,
+            `Search ${CURATED_SONGS.length} full interactive charts...`
+          )}
           className="w-full h-10 pl-9 pr-9 ios-search-field text-[15px] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
         {query && (
@@ -437,10 +454,10 @@ export const LibraryPage: React.FC = () => {
       <section className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-            {t('全部曲谱', 'All Charts')}
+            {t('完整交互曲谱库', 'Full Interactive Charts')}
           </h2>
           <span className="text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
-            {CURATED_SONGS.length + customSongItems.length} {t('首', 'songs')}
+            {displayedSongs.length} / {CURATED_SONGS.length + customSongItems.length} {t('首', 'songs')}
           </span>
         </div>
 
@@ -481,6 +498,24 @@ export const LibraryPage: React.FC = () => {
               }`}
             >
               {lang === 'zh' ? gp.zh : gp.en}
+            </button>
+          ))}
+        </div>
+
+        {/* Compact Key Filter Row */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {keyPills.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKeyFilter(k)}
+              className={`shrink-0 h-7 px-2.5 rounded-lg text-[11.5px] font-semibold transition-colors ${
+                keyFilter === k
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {k === 'all' ? t('全部调性', 'All Keys') : `${k} 调`}
             </button>
           ))}
         </div>
@@ -567,6 +602,8 @@ export const LibraryPage: React.FC = () => {
               {visibleSongs.map((song, idx) => {
                 const isCustom = song.id.startsWith('custom-');
                 const grad = KEY_TILE_GRADIENTS[idx % KEY_TILE_GRADIENTS.length];
+                const barCount = song.sections.reduce((acc, s) => acc + s.measures.length, 0);
+                const isElec = song.genreZh.includes('电吉他');
                 return (
                   <div
                     key={song.id}
@@ -587,14 +624,18 @@ export const LibraryPage: React.FC = () => {
                         <h3 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                           {song.title}
                         </h3>
-                        {song.hasLive && (
-                          <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[5px] bg-[var(--accent-soft)] text-[var(--accent)]">
-                            {t('精讲', 'Guide')}
-                          </span>
-                        )}
+                        <span
+                          className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-[5px] ${
+                            isElec
+                              ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-300'
+                              : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                          }`}
+                        >
+                          {isElec ? t('电吉全曲', 'Electric') : t(`${barCount}小节`, `${barCount} bars`)}
+                        </span>
                       </div>
                       <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
-                        {song.artist} · 速度 {song.bpm}
+                        {song.artist} · {song.sections.length}段 · {song.bpm} BPM
                         {song.capo > 0 ? ` · 夹 ${song.capo} 品` : ''} · {'★'.repeat(song.difficulty)}
                       </div>
                     </div>
@@ -635,10 +676,13 @@ export const LibraryPage: React.FC = () => {
             {displayedSongs.length > visibleSongs.length && (
               <button
                 type="button"
-                onClick={() => setShowAllSongs(true)}
+                onClick={() => setVisibleCount((c) => c + 40)}
                 className="w-full ios-group py-3 text-center text-[15px] font-medium text-[var(--accent)] active:bg-[var(--ios-fill)]"
               >
-                {t(`展开全部 ${displayedSongs.length} 首曲谱`, `Show All ${displayedSongs.length} Charts`)}
+                {t(
+                  `加载更多（已显示 ${visibleSongs.length} / ${displayedSongs.length} 首）`,
+                  `Load More (${visibleSongs.length} / ${displayedSongs.length})`
+                )}
               </button>
             )}
           </div>

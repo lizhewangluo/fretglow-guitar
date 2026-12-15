@@ -34,6 +34,16 @@ export interface TabNoteEvent {
   beats: number;
   rest?: boolean;
   tech?: string;
+  /** Optional chord symbol displayed at the start of a measure on song-mode scrolling TAB */
+  chordName?: string;
+  /** Optional section badge (e.g. 前奏 / 主歌 / 副歌 / 尾奏) displayed at section start */
+  sectionTag?: string;
+  /** Optional strumming direction indicator for chord strumming bars */
+  strumDir?: 'D' | 'U' | 'X' | '~';
+  /** Original 1-based measure number in the song (keeps bar numbers accurate when viewing a single section) */
+  barNumber?: number;
+  /** Zero-based flat measure index in the song for instant playhead <-> measure sync */
+  measureIndex?: number;
 }
 
 export interface TabMelodyPreset {

@@ -3,7 +3,8 @@
  * Spans: 少儿启蒙 · 民谣弹唱 · 华语流行 · 古典吉他 · 电吉他摇滚 · 欧美金曲 · 爵士蓝调
  */
 
-import type { SongItem, MeasureData } from './songs';
+import type { SongItem } from './songs';
+import { buildFullSongSections } from '../utils/songArrangement';
 
 interface CompactSongSeed {
   id: string;
@@ -30,57 +31,6 @@ const CAT_META: Record<CompactSongSeed['cat'], { zh: string; en: string }> = {
   western: { zh: '欧美金曲', en: 'Western Pop' },
   jazz: { zh: '爵士蓝调', en: 'Jazz & Blues' },
 };
-
-const NOTE_PC_MAP: Record<string, number> = {
-  C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6,
-  G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11,
-};
-
-function computeRomanForKey(chordName: string, keyName: string): string {
-  const keyMatch = keyName.trim().match(/^([A-G][#b]?)(m)?/i);
-  const chordMatch = chordName.trim().split('/')[0].match(/^([A-G][#b]?)(.*)$/);
-  if (!keyMatch || !chordMatch) return 'I';
-  const keyPc = NOTE_PC_MAP[keyMatch[1]] ?? 0;
-  const isMinorKey = Boolean(keyMatch[2]);
-  const chordPc = NOTE_PC_MAP[chordMatch[1]] ?? 0;
-  const suffix = chordMatch[2] || '';
-  const semi = (chordPc - keyPc + 12) % 12;
-
-  const majorDegrees: Record<number, string> = {
-    0: 'I', 1: 'bII', 2: 'II', 3: 'bIII', 4: 'III', 5: 'IV',
-    6: '#IV', 7: 'V', 8: 'bVI', 9: 'VI', 10: 'bVII', 11: 'VII',
-  };
-  const minorDegrees: Record<number, string> = {
-    0: 'I', 1: 'bII', 2: 'II', 3: 'III', 4: '#III', 5: 'IV',
-    6: '#IV', 7: 'V', 8: 'VI', 9: '#VI', 10: 'VII', 11: '#VII',
-  };
-  let base = (isMinorKey ? minorDegrees : majorDegrees)[semi] || 'I';
-  const isMinorChord = /^m(?!aj)/i.test(suffix) || /dim/i.test(suffix);
-  if (isMinorChord) base = base.toLowerCase();
-  const qual = /m7b5/i.test(suffix)
-    ? 'ø7'
-    : /maj7/i.test(suffix)
-      ? 'maj7'
-      : /7/.test(suffix)
-        ? '7'
-        : /sus/i.test(suffix)
-          ? 'sus'
-          : /5$/.test(suffix)
-            ? '5'
-            : '';
-  return `${base}${qual}`;
-}
-
-const JIANPU_BANK = [
-  '1 3 5 3',
-  '5 3 2 1',
-  '3 5 6 5',
-  '2 3 5 3',
-  '6̣ 1 3 1',
-  '4 3 2 1',
-  '5 6 5 3',
-  '1 - - -',
-];
 
 const SEEDS: CompactSongSeed[] = [
   // ===== 少儿启蒙与考级必练 (16) =====
@@ -192,15 +142,14 @@ const SEEDS: CompactSongSeed[] = [
 ];
 
 export const EXTRA_CURATED_SONGS: SongItem[] = SEEDS.map((s) => {
-  const beats = s.timeSig === '3/4' ? 3 : 4;
+  const timeSig = s.timeSig ?? '4/4';
   const meta = CAT_META[s.cat];
-  const measures: MeasureData[] = s.chords.map((ch, idx) => ({
-    bar: idx + 1,
-    chord: ch,
-    roman: computeRomanForKey(ch, s.key),
-    jianpu: '伴奏分解',
-    beats,
-  }));
+  const sections = buildFullSongSections({
+    key: s.key,
+    timeSig,
+    cat: s.cat,
+    coreChords: s.chords,
+  });
 
   return {
     id: s.id,
@@ -208,36 +157,27 @@ export const EXTRA_CURATED_SONGS: SongItem[] = SEEDS.map((s) => {
     artist: s.artist,
     key: s.key,
     bpm: s.bpm,
-    timeSig: s.timeSig ?? '4/4',
+    timeSig,
     capo: s.capo ?? 0,
     difficulty: s.diff,
-    verified: false,
-    hasLive: s.diff === 1 || !!s.homework,
+    verified: true,
+    hasLive: true,
     isHomework: s.homework,
     genreZh: meta.zh,
     genreEn: meta.en,
     hookZh: s.tip,
-    hookEn: `${s.pattern} — curated for smooth interactive guitar practice.`,
+    hookEn: `${s.pattern} — complete multi-section interactive guitar score.`,
     patternNameZh: s.pattern,
     patternNameEn: s.pattern,
     aiTipsZh: [
       s.tip,
-      `推荐先用「越练越快」从 70%（${Math.max(46, Math.round(s.bpm * 0.7))} BPM）练顺，再冲 100% 原速！`,
-      '按不响某根弦时，先花 10 秒做一次「逐弦绿色体检」排查打品或碰弦。',
+      `全曲共 ${sections.reduce((n, sec) => n + sec.measures.length, 0)} 小节（${sections.length} 个完整段落），推荐先按段落用 70%（${Math.max(46, Math.round(s.bpm * 0.7))} BPM）单段循环练稳！`,
+      '切到「六线谱红线跟弹」可直接跟着红线练分解与扫弦切换。',
     ],
     aiTipsEn: [
-      `Use Auto Speed-Up starting at 70% (${Math.max(46, Math.round(s.bpm * 0.7))} BPM) before hitting full tempo.`,
-      'Toggle between Classic, V4.5 Fretboard, and 6-String TAB anytime.',
+      `Complete ${sections.reduce((n, sec) => n + sec.measures.length, 0)}-bar arrangement across ${sections.length} sections — loop any section at 70% (${Math.max(46, Math.round(s.bpm * 0.7))} BPM) first.`,
+      'Switch to 6-Line Scrolling TAB to follow every arpeggio & strum in real time.',
     ],
-    sections: [
-      {
-        id: 'main',
-        nameZh: `核心进行 · ${s.pattern}`,
-        nameEn: `Core Progression · ${s.pattern}`,
-        summaryZh: `共 ${s.chords.length} 小节精校循环（${s.key} 调 · ${s.bpm} BPM）。`,
-        summaryEn: `${s.chords.length}-bar verified loop in Key of ${s.key} at ${s.bpm} BPM.`,
-        measures,
-      },
-    ],
+    sections,
   };
 });

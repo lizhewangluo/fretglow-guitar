@@ -99,16 +99,20 @@ interface ScrollingTabJianpuProps {
   playEpoch: number;
   /** Optional tapped fretboard note to light up the bottom 哆来咪发唆拉西 bar in real time */
   manualNote?: { s: number; f: number; harmonic?: 5 | 7 | 12 } | null;
+  /** Optional loop window [startEventIdx, endEventIdx] for section A-B looping */
+  loopRange?: [number, number] | null;
+  /** Show bottom interactive 哆来咪发唆拉西 solfège key bar (default true) */
+  showSolfegeBar?: boolean;
+  /** Optional custom header title */
+  titleZh?: string;
+  titleEn?: string;
   onSelectEvent: (idx: number) => void;
 }
 
 const LEFT_PAD = 46;
 const RIGHT_PAD = 64;
-const PX_PER_BEAT = 64;
 const NOTE_OFFSET_X = 18; // shared horizontal center axis inside each column for Jianpu + 唱名 + TAB + Playhead
-const TAB_TOP = 88;
 const STRING_Y = [10, 26, 42, 58, 74, 90]; // 1e (top) -> 6E (bottom)
-const STAFF_HEIGHT = 194;
 
 export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   events,
@@ -120,6 +124,10 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   lang,
   playEpoch,
   manualNote,
+  loopRange = null,
+  showSolfegeBar = true,
+  titleZh,
+  titleEn,
   onSelectEvent,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -129,6 +137,19 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   const [solfegeOctave, setSolfegeOctave] = useState<'low' | 'mid' | 'high'>('mid');
 
   const beatsPerBar = timeSig === '3/4' ? 3 : 4;
+  const hasChordHeaders = useMemo(
+    () => events.some((ev) => Boolean(ev.chordName || ev.sectionTag)),
+    [events]
+  );
+
+  // Pixel-locked vertical geometry shared identically by Sticky Left Column, SVG Strings, and Note Columns
+  const CHORD_OFFSET = hasChordHeaders ? 28 : 0;
+  const JIANPU_TOP = 14 + CHORD_OFFSET;
+  const SOLFEGE_TOP = 48 + CHORD_OFFSET;
+  const DIVIDER_Y = 79 + CHORD_OFFSET;
+  const TAB_TOP = 88 + CHORD_OFFSET;
+  const STAFF_HEIGHT = 194 + CHORD_OFFSET;
+  const PX_PER_BEAT = hasChordHeaders ? 72 : 64;
 
   // Precompute exact beat positions and X coordinates on the horizontal timeline
   const layout = useMemo(() => {
@@ -151,17 +172,31 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
     const totalBeats = Math.max(beatsPerBar, cursor);
     const totalWidth = LEFT_PAD + totalBeats * PX_PER_BEAT + RIGHT_PAD;
 
-    // Bar line x-positions (every beatsPerBar beats)
+    // Bar line x-positions (every beatsPerBar beats), preserving real song bar numbers if provided
     const barLines: { beat: number; x: number; barNum: number }[] = [];
     for (let b = 0; b <= totalBeats + 0.001; b += beatsPerBar) {
+      const firstInBar = cols.find((c) => Math.abs(c.startBeat - b) < 0.05);
       barLines.push({
         beat: b,
         x: LEFT_PAD + b * PX_PER_BEAT - 8,
-        barNum: Math.round(b / beatsPerBar) + 1,
+        barNum: firstInBar?.ev.barNumber ?? Math.round(b / beatsPerBar) + 1,
       });
     }
-    return { cols, totalBeats, totalWidth, barLines };
-  }, [events, beatsPerBar]);
+
+    // Optional section loop beat window for smooth playhead wraparound
+    let loopStartBeat = 0;
+    let loopBeats = totalBeats;
+    if (loopRange && cols.length > 0) {
+      const sCol = cols[Math.max(0, Math.min(cols.length - 1, loopRange[0]))];
+      const eCol = cols[Math.max(0, Math.min(cols.length - 1, loopRange[1]))];
+      if (sCol && eCol && eCol.startBeat >= sCol.startBeat) {
+        loopStartBeat = sCol.startBeat;
+        loopBeats = Math.max(beatsPerBar, eCol.startBeat + eCol.ev.beats - sCol.startBeat);
+      }
+    }
+
+    return { cols, totalBeats, totalWidth, barLines, loopStartBeat, loopBeats };
+  }, [events, beatsPerBar, PX_PER_BEAT, loopRange]);
 
   const activeCol = layout.cols[activeIdx] || layout.cols[0];
   const activeSolfege = useMemo(() => {
@@ -191,12 +226,14 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
     const startCol = layout.cols[activeIdxRef.current] || layout.cols[0];
     const originBeat = startCol ? startCol.startBeat : 0;
     const startPerf = performance.now();
-    const beatsPerMs = Math.max(44, Math.min(144, bpm)) / 60000;
+    const beatsPerMs = Math.max(40, Math.min(180, bpm)) / 60000;
     let rafId = 0;
 
     const tick = (now: number) => {
       const elapsedBeats = (now - startPerf) * beatsPerMs;
-      const curBeat = (originBeat + elapsedBeats) % layout.totalBeats;
+      const curBeat = loopRange
+        ? layout.loopStartBeat + ((Math.max(0, originBeat - layout.loopStartBeat) + elapsedBeats) % layout.loopBeats)
+        : (originBeat + elapsedBeats) % layout.totalBeats;
       const curX = LEFT_PAD + curBeat * PX_PER_BEAT + NOTE_OFFSET_X;
       lineEl.style.transform = `translate3d(${curX}px, 0, 0)`;
 
@@ -215,7 +252,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [playing, bpm, playEpoch, layout]);
+  }, [playing, bpm, playEpoch, layout, PX_PER_BEAT, loopRange]);
 
   // Keep playhead & scroll synced when user taps a note while paused
   useEffect(() => {
@@ -244,9 +281,13 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
     <div className="space-y-3">
       {/* Header strip showing active Jianpu + 唱名 live callout */}
       <div className="flex items-center justify-between gap-2 px-1">
-        <div className="text-[12px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-          <span>{lang === 'zh' ? '简谱 + 六线谱（跟着红线走）' : 'Live Jianpu + 6-Line TAB'}</span>
-          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[10.5px] font-bold text-[var(--text-muted)]">
+        <div className="text-[12px] font-bold text-[var(--text-primary)] flex items-center gap-1.5 min-w-0">
+          <span className="truncate">
+            {lang === 'zh'
+              ? titleZh || '简谱 + 六线谱（跟着红线走）'
+              : titleEn || 'Live Jianpu + 6-Line TAB'}
+          </span>
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[10.5px] font-bold text-[var(--text-muted)] shrink-0">
             {timeSig}
           </span>
         </div>
@@ -287,15 +328,23 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
               className="sticky left-0 top-0 w-[38px] z-20 bg-[var(--bg-card)]/95 border-r border-[var(--border-subtle)] pointer-events-none"
               style={{ height: `${STAFF_HEIGHT}px` }}
             >
+              {hasChordHeaders && (
+                <span
+                  className="absolute inset-x-0 text-center text-[9.5px] font-extrabold text-[var(--text-primary)] leading-none"
+                  style={{ top: '12px' }}
+                >
+                  和弦
+                </span>
+              )}
               <span
                 className="absolute inset-x-0 text-center text-[10px] font-extrabold text-[var(--accent)] leading-none"
-                style={{ top: '18px' }}
+                style={{ top: `${JIANPU_TOP + 4}px` }}
               >
                 简谱
               </span>
               <span
                 className="absolute inset-x-0 text-center text-[10px] font-bold text-[var(--text-muted)] leading-none"
-                style={{ top: '53px' }}
+                style={{ top: `${SOLFEGE_TOP + 5}px` }}
               >
                 唱名
               </span>
@@ -330,9 +379,9 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
               {/* Soft divider between Jianpu header and 6-line TAB */}
               <line
                 x1={38}
-                y1={79}
+                y1={DIVIDER_Y}
                 x2={layout.totalWidth}
-                y2={79}
+                y2={DIVIDER_Y}
                 stroke="var(--ios-separator)"
                 strokeDasharray="3 3"
               />
@@ -353,10 +402,10 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
 
               {/* Measure Vertical Bar Lines */}
               {layout.barLines.map((bl) => (
-                <g key={`bar-${bl.barNum}`}>
+                <g key={`bar-${bl.beat}`}>
                   <line
                     x1={bl.x}
-                    y1={12}
+                    y1={hasChordHeaders ? 6 : 12}
                     x2={bl.x}
                     y2={TAB_TOP + STRING_Y[5] + 4}
                     stroke="var(--text-muted)"
@@ -366,7 +415,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                   {bl.beat < layout.totalBeats - 0.1 && (
                     <text
                       x={bl.x + 4}
-                      y={12}
+                      y={hasChordHeaders ? 12 : 12}
                       fontSize={9}
                       fontWeight={700}
                       fill="var(--text-muted)"
@@ -399,10 +448,34 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     isCur ? 'bg-[#FA2D48]/[0.08]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]'
                   }`}
                 >
+                  {/* Row 0 (Song Mode): Measure Chord Symbol + Optional Section Badge */}
+                  {hasChordHeaders && (col.ev.chordName || col.ev.sectionTag) && (
+                    <div
+                      className="absolute top-[5px] left-[10px] flex items-center gap-1 whitespace-nowrap pointer-events-none z-10"
+                    >
+                      {col.ev.sectionTag && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#FA2D48] text-white text-[9px] font-black leading-none shadow-xs">
+                          {col.ev.sectionTag}
+                        </span>
+                      )}
+                      {col.ev.chordName && (
+                        <span
+                          className={`text-[12px] font-black leading-none px-1.5 py-0.5 rounded ${
+                            isCur
+                              ? 'bg-[#FA2D48]/15 text-[#FA2D48]'
+                              : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {col.ev.chordName}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {/* Row 1: Authentic Jianpu Numeral (centered on shared NOTE_OFFSET_X axis) */}
                   <div
-                    className="absolute top-[14px] flex items-center gap-0.5 -translate-x-1/2"
-                    style={{ left: `${NOTE_OFFSET_X}px` }}
+                    className="absolute flex items-center gap-0.5 -translate-x-1/2"
+                    style={{ top: `${JIANPU_TOP}px`, left: `${NOTE_OFFSET_X}px` }}
                   >
                     <div className="relative flex flex-col items-center leading-none">
                       {/* Upper octave dot for high register */}
@@ -477,21 +550,33 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     )}
                   </div>
 
-                  {/* Row 2: Solfège Pronunciation (centered on shared NOTE_OFFSET_X axis) */}
+                  {/* Row 2: Solfège Pronunciation OR Strumming Direction Cue (centered on shared NOTE_OFFSET_X axis) */}
                   <div
-                    className="absolute top-[48px] flex items-center gap-0.5 -translate-x-1/2 whitespace-nowrap"
-                    style={{ left: `${NOTE_OFFSET_X}px` }}
+                    className="absolute flex items-center gap-0.5 -translate-x-1/2 whitespace-nowrap"
+                    style={{ top: `${SOLFEGE_TOP}px`, left: `${NOTE_OFFSET_X}px` }}
                   >
                     <span
                       className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded leading-none transition-all ${
                         isCur
                           ? 'bg-[#FA2D48] text-white shadow-xs'
-                          : col.ev.rest
-                            ? 'text-[var(--text-muted)]'
-                            : 'text-[var(--text-secondary)]'
+                          : col.ev.strumDir === 'D'
+                            ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
+                            : col.ev.strumDir === 'U'
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                              : col.ev.strumDir === 'X'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                : col.ev.rest
+                                  ? 'text-[var(--text-muted)]'
+                                  : 'text-[var(--text-secondary)]'
                       }`}
                     >
-                      {col.ev.rest ? '休' : sol ? sol.zh : col.ev.label}
+                      {col.ev.strumDir
+                        ? col.ev.label
+                        : col.ev.rest
+                          ? '休'
+                          : sol
+                            ? sol.zh
+                            : col.ev.label}
                     </span>
                     {col.ev.tech && (
                       <span className="text-[8.5px] font-black px-1 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 leading-none">
@@ -536,7 +621,8 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
       </div>
 
       {/* Bottom Interactive "哆 来 咪 发 唆 拉 西" Live Glowing Solfège Bar */}
-      <div className="rounded-[14px] bg-[var(--bg-soft)]/85 p-2.5 space-y-2">
+      {showSolfegeBar && (
+        <div className="rounded-[14px] bg-[var(--bg-soft)]/85 p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="text-[11.5px] font-bold text-[var(--text-secondary)] inline-flex items-center gap-1">
             <Volume2 className="w-3.5 h-3.5 text-[var(--accent)]" />
@@ -598,6 +684,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
           })}
         </div>
       </div>
+      )}
     </div>
   );
 };

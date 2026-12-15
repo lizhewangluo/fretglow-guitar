@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Play,
+  Pause,
   Sparkles,
   ShieldCheck,
   Volume2,
@@ -18,11 +19,18 @@ import { transposeChordName } from '../data/musicTheory';
 import { guitarSynth } from '../audio/guitarSynth';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { TabMeasureView } from '../components/TabMeasureView';
+import { ScrollingTabJianpu } from '../components/ScrollingTabJianpu';
 import { ScoreExportModal } from '../components/ScoreExportModal';
+import {
+  buildSongTabTimeline,
+  PLAY_STYLE_META,
+  playTabNoteEvent,
+  resolveSectionPlayStyle,
+} from '../utils/songArrangement';
 
 export const ScoreDetailPage: React.FC = () => {
   const { id } = useParams();
-  const { lang, t, stats, openCoach } = useApp();
+  const { lang, t, stats, voice, openCoach } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -32,16 +40,84 @@ export const ScoreDetailPage: React.FC = () => {
     return CURATED_SONGS[0];
   }, [id, stats.customSongs]);
 
+  const tabTimeline = useMemo(() => buildSongTabTimeline(song), [song]);
+  const totalBars = useMemo(
+    () => song.sections.reduce((acc, s) => acc + s.measures.length, 0),
+    [song]
+  );
+
   const [capo, setCapo] = useState(song.capo);
   const [selectedChord, setSelectedChord] = useState<string>(
     song.sections[0]?.measures[0]?.chord ?? 'C'
   );
   const [exportOpen, setExportOpen] = useState(false);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewEvIdx, setPreviewEvIdx] = useState(0);
+  const [previewSectionIdx, setPreviewSectionIdx] = useState<number | null>(null);
+  const [previewEpoch, setPreviewEpoch] = useState(0);
+  const previewTimerRef = useRef<number | null>(null);
+  const previewEvRef = useRef(0);
 
-  React.useEffect(() => {
+  useEffect(() => {
     setCapo(song.capo);
     setSelectedChord(song.sections[0]?.measures[0]?.chord ?? 'C');
+    setPreviewPlaying(false);
+    setPreviewEvIdx(0);
+    setPreviewSectionIdx(null);
+    previewEvRef.current = 0;
+    setPreviewEpoch((e) => e + 1);
   }, [song.id]);
+
+  const previewLoopRange = useMemo<[number, number] | null>(() => {
+    if (previewSectionIdx === null) return null;
+    const s = tabTimeline.sectionStartEventIdx[previewSectionIdx];
+    const e = tabTimeline.sectionEndEventIdx[previewSectionIdx];
+    if (s === undefined || e === undefined) return null;
+    return [s, e];
+  }, [previewSectionIdx, tabTimeline]);
+
+  useEffect(() => {
+    if (!previewPlaying) {
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
+      return;
+    }
+    const events = tabTimeline.events;
+    if (events.length === 0) return;
+    guitarSynth.unlock();
+    let cancelled = false;
+    const beatMs = (60 / Math.max(44, song.bpm)) * 1000;
+    const minEv = previewLoopRange ? previewLoopRange[0] : 0;
+    const maxEv = previewLoopRange ? previewLoopRange[1] : events.length - 1;
+    let cursor = previewEvRef.current;
+    if (cursor < minEv || cursor > maxEv) cursor = minEv;
+    setPreviewEpoch((e) => e + 1);
+
+    const step = (idx: number) => {
+      if (cancelled) return;
+      const ev = events[idx];
+      if (!ev) return;
+      previewEvRef.current = idx;
+      setPreviewEvIdx(idx);
+      if (ev.chordName) setSelectedChord(ev.chordName);
+      playTabNoteEvent(ev, capo, voice);
+      previewTimerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        step(idx + 1 > maxEv ? minEv : idx + 1);
+      }, Math.max(60, Math.round(ev.beats * beatMs)));
+    };
+    step(cursor);
+
+    return () => {
+      cancelled = true;
+      if (previewTimerRef.current !== null) {
+        window.clearTimeout(previewTimerRef.current);
+        previewTimerRef.current = null;
+      }
+    };
+  }, [previewPlaying, tabTimeline, previewLoopRange, song.bpm, capo, voice]);
 
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();
@@ -85,6 +161,10 @@ export const ScoreDetailPage: React.FC = () => {
               <span>{lang === 'zh' ? song.genreZh : song.genreEn}</span>
               <span>·</span>
               <span>{song.bpm} BPM</span>
+              <span>·</span>
+              <span className="font-semibold text-[var(--text-secondary)]">
+                {t(`${totalBars} 小节 / ${song.sections.length} 段全曲`, `${totalBars} bars · ${song.sections.length} sections`)}
+              </span>
               {song.verified && (
                 <>
                   <span>·</span>
@@ -254,18 +334,117 @@ export const ScoreDetailPage: React.FC = () => {
         </section>
       </div>
 
+      {/* Interactive Full-Song Scrolling 6-Line TAB + Jianpu Preview */}
+      <div>
+        <div className="ios-section-header flex items-center justify-between gap-2">
+          <span>{t(`完整全曲六线谱总谱（${totalBars} 小节）`, `FULL INTERACTIVE 6-LINE TAB (${totalBars} BARS)`)}</span>
+          <button
+            type="button"
+            onClick={() => setPreviewPlaying((p) => !p)}
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+              previewPlaying
+                ? 'bg-[#FA2D48] text-white'
+                : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+            }`}
+          >
+            {previewPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+            {previewPlaying ? t('暂停试听', 'Pause') : t('试听红线跟弹', 'Play TAB')}
+          </button>
+        </div>
+        <section className="ios-group p-3.5 sm:p-4 space-y-3">
+          {/* Section Filter / Quick Jump Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewSectionIdx(null);
+                previewEvRef.current = 0;
+                setPreviewEvIdx(0);
+                setPreviewEpoch((e) => e + 1);
+              }}
+              className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
+                previewSectionIdx === null
+                  ? 'bg-[var(--accent)] text-white'
+                  : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {t(`全曲 ${totalBars} 小节`, `Full (${totalBars})`)}
+            </button>
+            {song.sections.map((sec, sIdx) => {
+              const active = previewSectionIdx === sIdx;
+              const shortLbl = sec.nameZh.split(/[·•]/)[0].trim();
+              return (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => {
+                    setPreviewSectionIdx(sIdx);
+                    const startEv = tabTimeline.sectionStartEventIdx[sIdx] ?? 0;
+                    previewEvRef.current = startEv;
+                    setPreviewEvIdx(startEv);
+                    setPreviewEpoch((e) => e + 1);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {lang === 'zh' ? shortLbl : sec.nameEn.split('·')[0].trim()}
+                </button>
+              );
+            })}
+          </div>
+
+          <ScrollingTabJianpu
+            events={tabTimeline.events}
+            activeIdx={previewEvIdx}
+            playing={previewPlaying}
+            bpm={song.bpm}
+            timeSig={song.timeSig}
+            voice={voice}
+            lang={lang}
+            playEpoch={previewEpoch}
+            loopRange={previewLoopRange}
+            showSolfegeBar={false}
+            titleZh="全曲六线谱 + 简谱（点任意音可试听并跳播）"
+            titleEn="Full Song 6-Line TAB + Jianpu (Tap Any Note)"
+            onSelectEvent={(idx) => {
+              previewEvRef.current = idx;
+              setPreviewEvIdx(idx);
+              setPreviewEpoch((e) => e + 1);
+              const ev = tabTimeline.events[idx];
+              if (ev) {
+                guitarSynth.unlock();
+                playTabNoteEvent(ev, capo, voice);
+                if (ev.chordName) setSelectedChord(ev.chordName);
+              }
+            }}
+          />
+        </section>
+      </div>
+
       {/* Measure-by-Measure Sections */}
       <div className="space-y-4">
-        {song.sections.map((section) => (
+        {song.sections.map((section, sIdx) => {
+          const styleMeta = PLAY_STYLE_META[resolveSectionPlayStyle(section, song, sIdx)];
+          return (
           <div key={section.id}>
-            <div className="ios-section-header flex items-center justify-between">
-              <span>{lang === 'zh' ? section.nameZh : section.nameEn}</span>
-              <span>{t('点小节听原声', 'Tap to play')}</span>
+            <div className="ios-section-header flex items-center justify-between gap-2">
+              <span className="truncate">{lang === 'zh' ? section.nameZh : section.nameEn}</span>
+              <span className="shrink-0 text-[var(--accent)] font-semibold">
+                {lang === 'zh' ? styleMeta.labelZh : styleMeta.labelEn}
+              </span>
             </div>
             <section className="ios-group p-4 space-y-3">
-              <p className="text-[12px] text-[var(--text-secondary)]">
-                {lang === 'zh' ? section.summaryZh : section.summaryEn}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] text-[var(--text-secondary)]">
+                  {lang === 'zh' ? section.summaryZh : section.summaryEn}
+                </p>
+                <span className="px-2 py-0.5 rounded-md bg-[var(--bg-soft)] text-[11px] font-mono font-bold text-[var(--text-primary)]">
+                  {styleMeta.patternText}
+                </span>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {section.measures.map((m) => (
                   <button
@@ -294,7 +473,8 @@ export const ScoreDetailPage: React.FC = () => {
               </div>
             </section>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <ScoreExportModal

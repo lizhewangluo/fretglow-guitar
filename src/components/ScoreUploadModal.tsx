@@ -11,7 +11,7 @@ const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|
 
 function extractChordsFromText(text: string): string[] {
   const matches = text.match(CHORD_REGEX) ?? [];
-  return matches.slice(0, 32);
+  return matches.slice(0, 128);
 }
 
 export const ScoreUploadModal: React.FC = () => {

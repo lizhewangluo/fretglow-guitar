@@ -5,6 +5,24 @@
  */
 
 import { EXTRA_CURATED_SONGS } from './songCatalogExtra';
+import { COURSE_CURATED_SONGS } from './songCatalogCourse';
+import {
+  buildFullSongSections,
+  buildJianpuGuide,
+  computeRomanForKey,
+  PLAY_STYLE_META,
+} from '../utils/songArrangement';
+
+export type SectionPlayStyle =
+  | 'arp-53231323'
+  | 'arp-532132'
+  | 'arp-waltz'
+  | 'strum-folk'
+  | 'strum-pop'
+  | 'strum-rock'
+  | 'strum-waltz'
+  | 'strum-jazz'
+  | 'sustained';
 
 export interface MeasureData {
   bar: number;
@@ -23,6 +41,9 @@ export interface SongSection {
   nameEn: string;
   summaryZh: string;
   summaryEn: string;
+  playStyle?: SectionPlayStyle;
+  rhythmHintZh?: string;
+  rhythmHintEn?: string;
   measures: MeasureData[];
 }
 
@@ -771,7 +792,112 @@ const FLAGSHIP_SONGS: SongItem[] = [
   },
 ];
 
-export const CURATED_SONGS: SongItem[] = [...FLAGSHIP_SONGS, ...EXTRA_CURATED_SONGS];
+/**
+ * Upgrade flagship songs that originally had only 1–2 preview sections into complete
+ * multi-section playable scores while keeping every custom melodyMidi & flagship bar intact.
+ */
+function hydrateFlagshipSong(song: SongItem): SongItem {
+  const existingBars = song.sections.reduce((acc, s) => acc + s.measures.length, 0);
+  if (existingBars >= 24 && song.sections.length >= 3) {
+    // Already multi-section (e.g. Canon 24 bars / 3 sections): enrich playStyle + add gentle outro cadence
+    const styles: SectionPlayStyle[] = ['arp-532132', 'arp-53231323', 'strum-folk'];
+    const enriched = song.sections.map((sec, idx) => {
+      const ps = sec.playStyle ?? styles[Math.min(idx, styles.length - 1)];
+      return {
+        ...sec,
+        playStyle: ps,
+        rhythmHintZh: sec.rhythmHintZh ?? PLAY_STYLE_META[ps].patternText,
+        rhythmHintEn: sec.rhythmHintEn ?? PLAY_STYLE_META[ps].patternText,
+      };
+    });
+    const lastBar = existingBars;
+    const outroSection: SongSection = {
+      id: 'outro',
+      nameZh: '第四页 · 经典尾奏渐弱收束',
+      nameEn: 'Part 4 · Gentle Cadence Outro',
+      summaryZh: '放慢呼吸，从下属到属和弦最后稳稳落回主和弦，完整结束全曲。',
+      summaryEn: 'Ease the tempo and resolve cleanly home.',
+      playStyle: 'sustained',
+      rhythmHintZh: PLAY_STYLE_META.sustained.patternText,
+      rhythmHintEn: PLAY_STYLE_META.sustained.patternText,
+      measures: [
+        { bar: lastBar + 1, chord: 'Fmaj7', roman: 'IV', jianpu: '4 3 2 1', beats: 4, tagZh: '尾奏渐弱', tagEn: 'Outro' },
+        { bar: lastBar + 2, chord: 'C', roman: 'I', jianpu: '3 2 1 5̣', beats: 4 },
+        { bar: lastBar + 3, chord: 'G7', roman: 'V7', jianpu: '2 5 4 2', beats: 4, tagZh: '最后悬停', tagEn: 'Cadence' },
+        { bar: lastBar + 4, chord: 'C', roman: 'I', jianpu: '1 - - -', beats: 4, tagZh: '圆满落幕', tagEn: 'Finish' },
+      ],
+    };
+    return { ...song, sections: [...enriched, outroSection] };
+  }
+
+  // Extract flagship core chords and expand to complete multi-section form while preserving original sections!
+  const firstSec = song.sections[0];
+  const secondSec = song.sections[1];
+  const coreChords = firstSec ? firstSec.measures.map((m) => m.chord) : [song.key];
+  const chorusChords = secondSec ? secondSec.measures.map((m) => m.chord) : undefined;
+  const genreAll = `${song.genreZh} ${song.title}`.toLowerCase();
+  const cat: 'kids' | 'folk' | 'pop' | 'classical' | 'rock' | 'western' | 'jazz' =
+    genreAll.includes('少儿') || genreAll.includes('启蒙') || genreAll.includes('送别')
+      ? 'kids'
+      : genreAll.includes('古典')
+        ? 'classical'
+        : genreAll.includes('爵士') || genreAll.includes('布鲁斯')
+          ? 'jazz'
+          : genreAll.includes('电吉他') || genreAll.includes('摇滚')
+            ? 'rock'
+            : genreAll.includes('民谣')
+              ? 'folk'
+              : 'pop';
+
+  const generated = buildFullSongSections({
+    key: song.key,
+    timeSig: song.timeSig,
+    cat,
+    coreChords,
+    chorusChords,
+    compactForm: cat === 'kids' || cat === 'classical' || song.id === 'blues-12bar' || song.id === 'rock-power-riff',
+  });
+
+  // Preserve original flagship verse/chorus melodies & tags inside the matching sections, renumbering bars seamlessly
+  const merged = generated.map((sec) => {
+    if (sec.id === 'verse1' && firstSec && firstSec.measures.length === sec.measures.length) {
+      return {
+        ...sec,
+        nameZh: firstSec.nameZh,
+        nameEn: firstSec.nameEn,
+        summaryZh: firstSec.summaryZh,
+        summaryEn: firstSec.summaryEn,
+        measures: firstSec.measures.map((m) => ({ ...m })),
+      };
+    }
+    if (sec.id === 'chorus1' && secondSec && secondSec.measures.length === sec.measures.length) {
+      return {
+        ...sec,
+        nameZh: secondSec.nameZh,
+        nameEn: secondSec.nameEn,
+        summaryZh: secondSec.summaryZh,
+        summaryEn: secondSec.summaryEn,
+        measures: secondSec.measures.map((m) => ({ ...m })),
+      };
+    }
+    return sec;
+  });
+
+  let barNo = 1;
+  const renumbered = merged.map((sec) => ({
+    ...sec,
+    measures: sec.measures.map((m) => ({ ...m, bar: barNo++ })),
+  }));
+  return { ...song, sections: renumbered };
+}
+
+const HYDRATED_FLAGSHIP_SONGS: SongItem[] = FLAGSHIP_SONGS.map(hydrateFlagshipSong);
+
+export const CURATED_SONGS: SongItem[] = [
+  ...HYDRATED_FLAGSHIP_SONGS,
+  ...EXTRA_CURATED_SONGS,
+  ...COURSE_CURATED_SONGS,
+];
 
 /** Convert a user-uploaded custom song into a full SongItem playable in Live & Practice */
 export function customSongToSongItem(custom: {
@@ -784,6 +910,42 @@ export function customSongToSongItem(custom: {
   chords: string[];
 }): SongItem {
   const beats = custom.timeSig === '3/4' ? 3 : 4;
+  const chunkSize = 8;
+  const sections: SongSection[] = [];
+  const total = Math.max(1, custom.chords.length);
+  const sectionLabelsZh = ['前奏 / 第一段', '主歌 / 第二段', '副歌 / 第三段', '间奏 / 第四段', '终极副歌 / 第五段', '尾奏 / 收束段'];
+  const sectionLabelsEn = ['Part 1 · Intro/Verse', 'Part 2 · Verse', 'Part 3 · Chorus', 'Part 4 · Interlude', 'Part 5 · Final Chorus', 'Part 6 · Outro'];
+
+  for (let start = 0; start < total; start += chunkSize) {
+    const slice = custom.chords.slice(start, start + chunkSize);
+    const sIdx = Math.floor(start / chunkSize);
+    const playStyle: SectionPlayStyle =
+      custom.timeSig === '3/4'
+        ? sIdx % 2 === 1
+          ? 'strum-waltz'
+          : 'arp-waltz'
+        : sIdx === 2 || sIdx === 4
+          ? 'strum-folk'
+          : 'arp-53231323';
+    sections.push({
+      id: `custom-s${sIdx + 1}`,
+      nameZh: sectionLabelsZh[sIdx] ?? `第 ${sIdx + 1} 段`,
+      nameEn: sectionLabelsEn[sIdx] ?? `Part ${sIdx + 1}`,
+      summaryZh: `第 ${start + 1}–${start + slice.length} 小节 · ${PLAY_STYLE_META[playStyle].labelZh}（${custom.key} 调 · ${custom.bpm} BPM）。`,
+      summaryEn: `Bars ${start + 1}–${start + slice.length} · ${PLAY_STYLE_META[playStyle].labelEn}.`,
+      playStyle,
+      rhythmHintZh: PLAY_STYLE_META[playStyle].patternText,
+      rhythmHintEn: PLAY_STYLE_META[playStyle].patternText,
+      measures: slice.map((ch, idx) => ({
+        bar: start + idx + 1,
+        chord: ch,
+        roman: computeRomanForKey(ch, custom.key),
+        jianpu: buildJianpuGuide(ch, custom.key, beats, idx),
+        beats,
+      })),
+    });
+  }
+
   return {
     id: custom.id,
     title: custom.title,
@@ -797,33 +959,18 @@ export function customSongToSongItem(custom: {
     hasLive: true,
     genreZh: '我的上传 · AI 拆解',
     genreEn: 'My Upload · Parsed',
-    hookZh: '由你上传/粘贴并自动解析生成的交互式曲谱，支持移调变调夹与自适应流速跟弹！',
-    hookEn: 'Parsed from your uploaded chord sheet — ready for capo transposition & live practice!',
+    hookZh: '由你上传/粘贴并自动解析生成的完整多段交互式曲谱，支持六线谱红线跟弹与变调夹一键移调！',
+    hookEn: 'Parsed from your uploaded chord sheet — full scrolling TAB & live capo transposition ready!',
     patternNameZh: '自定义和声进行',
     patternNameEn: 'Custom Chord Progression',
     aiTipsZh: [
-      '点下方任意和弦块可随时试听原声，或拖动变调夹一键换成 C / G 友好指型！',
-      '可开启「自适应流速」，把最卡壳的两小节圈出来循环练。',
+      '点下方任意小节或六线谱音符可随时试听原声，或拖动变调夹一键换成 C / G 友好指型！',
+      '可开启「段落循环」与「越练越快」，把最卡壳的一段圈出来反复攻克。',
     ],
     aiTipsEn: [
-      'Tap any chord block to audition it, or shift the Capo to find easier open shapes.',
-      'Loop tricky sections with Adaptive Tempo enabled.',
+      'Tap any measure or TAB dot to audition, or shift the Capo to find easier open shapes.',
+      'Loop tricky sections with Progressive Speed-Up enabled.',
     ],
-    sections: [
-      {
-        id: 'custom-main',
-        nameZh: 'AI 拆解主段落',
-        nameEn: 'Parsed Progression',
-        summaryZh: `共识别 ${custom.chords.length} 小节和弦进行（${custom.key} 调 · ${custom.bpm} BPM）。`,
-        summaryEn: `Parsed ${custom.chords.length} measures in key of ${custom.key} at ${custom.bpm} BPM.`,
-        measures: custom.chords.map((ch, idx) => ({
-          bar: idx + 1,
-          chord: ch,
-          roman: `${(idx % 4) + 1}`,
-          jianpu: '1 3 5 3',
-          beats,
-        })),
-      },
-    ],
+    sections,
   };
 }

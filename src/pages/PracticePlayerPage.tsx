@@ -29,9 +29,15 @@ import { nameToPc } from '../data/musicTheory';
 import { guitarSynth } from '../audio/guitarSynth';
 import { MicPitchListener, type PitchReading } from '../audio/pitchDetector';
 import { ChordDiagram } from '../components/ChordDiagram';
-import { TabMeasureView } from '../components/TabMeasureView';
+import { ScrollingTabJianpu } from '../components/ScrollingTabJianpu';
 import { ScoreExportModal } from '../components/ScoreExportModal';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
+import {
+  buildSongTabTimeline,
+  PLAY_STYLE_META,
+  playTabNoteEvent,
+  resolveSectionPlayStyle,
+} from '../utils/songArrangement';
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -41,7 +47,7 @@ export const PracticePlayerPage: React.FC = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { lang, t, stats, logPractice } = useApp();
+  const { lang, t, stats, voice, logPractice } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -54,14 +60,21 @@ export const PracticePlayerPage: React.FC = () => {
   const flatMeasures = useMemo(
     () =>
       song.sections.flatMap((sec, sIdx) =>
-        sec.measures.map((m) => ({ ...m, sectionIdx: sIdx, sectionId: sec.id }))
+        sec.measures.map((m) => ({
+          ...m,
+          sectionIdx: sIdx,
+          sectionId: sec.id,
+          playStyle: resolveSectionPlayStyle(sec, song, sIdx),
+        }))
       ),
     [song]
   );
 
+  const tabTimeline = useMemo(() => buildSongTabTimeline(song), [song]);
+
   const queryBpm = Number(searchParams.get('bpm'));
   const queryCapo = searchParams.get('capo');
-  const [viewMode, setViewMode] = useState<'classic' | 'fretboard' | 'tab'>('fretboard');
+  const [viewMode, setViewMode] = useState<'classic' | 'fretboard' | 'tab'>('tab');
   const [bpm, setBpm] = useState(
     Number.isFinite(queryBpm) && queryBpm >= 40 && queryBpm <= 200 ? Math.round(queryBpm) : song.bpm
   );
@@ -71,6 +84,8 @@ export const PracticePlayerPage: React.FC = () => {
       : song.capo
   );
   const [playing, setPlaying] = useState(false);
+  const [activeEventIdx, setActiveEventIdx] = useState(0);
+  const [playEpoch, setPlayEpoch] = useState(0);
 
   const [performanceMode, setPerformanceMode] = useState(searchParams.get('mode') === 'stage');
   const [countInEnabled, setCountInEnabled] = useState(true);
@@ -107,13 +122,24 @@ export const PracticePlayerPage: React.FC = () => {
   const progLoopsRef = useRef(0);
   const progPctRef = useRef(70);
   const playIdxRef = useRef(0);
+  const playEventRef = useRef(0);
   const playBeatRef = useRef(0);
   const targetPcsRef = useRef<Set<number>>(new Set());
 
   const cur = flatMeasures[curIdx] ?? flatMeasures[0];
   const next = flatMeasures[(curIdx + 1) % flatMeasures.length];
+  const curSection = song.sections[cur.sectionIdx] ?? song.sections[0];
+  const curStyleMeta = PLAY_STYLE_META[cur.playStyle];
   const curChordObj = findChordByName(cur.chord);
   const nextChordObj = findChordByName(next.chord);
+
+  const activeLoopRange = useMemo<[number, number] | null>(() => {
+    if (loopSectionIdx === null) return null;
+    const s = tabTimeline.sectionStartEventIdx[loopSectionIdx];
+    const e = tabTimeline.sectionEndEventIdx[loopSectionIdx];
+    if (s === undefined || e === undefined) return null;
+    return [s, e];
+  }, [loopSectionIdx, tabTimeline]);
 
   const tips = lang === 'zh' ? song.aiTipsZh : song.aiTipsEn;
 
@@ -141,16 +167,20 @@ export const PracticePlayerPage: React.FC = () => {
       qc !== null && Number.isFinite(Number(qc)) ? Math.max(0, Math.min(9, Math.round(Number(qc)))) : song.capo
     );
     playIdxRef.current = 0;
+    playEventRef.current = 0;
     playBeatRef.current = 0;
     setCurIdx(0);
+    setActiveEventIdx(0);
     setBeat(0);
     setPlaying(false);
+    setLoopSectionIdx(null);
     setTipIdx(0);
+    setPlayEpoch((e) => e + 1);
   }, [song.id]);
 
   const stopTimers = () => {
     if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
+      window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
     if (countInTimerRef.current !== null) {
@@ -191,14 +221,32 @@ export const PracticePlayerPage: React.FC = () => {
 
   const seekToMeasure = (nextIdx: number, audition = false) => {
     const clamped = Math.max(0, Math.min(flatMeasures.length - 1, nextIdx));
+    const evIdx = tabTimeline.measureStartEventIdx[clamped] ?? 0;
     playIdxRef.current = clamped;
+    playEventRef.current = evIdx;
     playBeatRef.current = 0;
     setCurIdx(clamped);
+    setActiveEventIdx(evIdx);
     setBeat(0);
+    setPlayEpoch((e) => e + 1);
     if (audition) {
       const m = flatMeasures[clamped];
-      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45 });
+      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45, voice });
     }
+  };
+
+  const seekToEvent = (evIdx: number) => {
+    const clamped = Math.max(0, Math.min(tabTimeline.events.length - 1, evIdx));
+    const ev = tabTimeline.events[clamped];
+    if (!ev) return;
+    const mIdx = ev.measureIndex ?? 0;
+    playEventRef.current = clamped;
+    playIdxRef.current = mIdx;
+    setActiveEventIdx(clamped);
+    setCurIdx(mIdx);
+    setPlayEpoch((e) => e + 1);
+    guitarSynth.unlock();
+    playTabNoteEvent(ev, capo, voice);
   };
 
   const stepMeasure = (delta: number) => {
@@ -324,36 +372,55 @@ export const PracticePlayerPage: React.FC = () => {
   useEffect(() => {
     if (!playing) {
       if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
+        window.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
       return;
     }
+    const events = tabTimeline.events;
+    if (events.length === 0) return;
+
     guitarSynth.unlock();
-    const beatMs = Math.round((60 / Math.max(40, bpm)) * 1000);
-    playIdxRef.current = curIdx;
-    playBeatRef.current = beat;
+    const beatMs = (60 / Math.max(40, bpm)) * 1000;
+    let cancelled = false;
 
-    const fireBeat = (mIndex: number, bIndex: number) => {
-      const m = flatMeasures[mIndex];
-      if (!m) return;
-      if (metronomeOn) {
-        guitarSynth.playMetronomeClick(bIndex === 0 ? 'strong' : 'normal', 'wood', 0.65);
+    const minEv = activeLoopRange ? activeLoopRange[0] : 0;
+    const maxEv = activeLoopRange ? activeLoopRange[1] : events.length - 1;
+    let cursorEv = playEventRef.current;
+    if (cursorEv < minEv || cursorEv > maxEv) {
+      cursorEv = minEv;
+      playEventRef.current = minEv;
+      const startM = events[minEv]?.measureIndex ?? 0;
+      playIdxRef.current = startM;
+      setActiveEventIdx(minEv);
+      setCurIdx(startM);
+    }
+    setPlayEpoch((e) => e + 1);
+
+    // Precompute beat offset within each measure so metronome & beat indicator stay exact
+    const measureBeatAccum: number[] = new Array(events.length).fill(0);
+    let localBeat = 0;
+    let prevM = -1;
+    for (let i = 0; i < events.length; i++) {
+      const mIdx = events[i].measureIndex ?? 0;
+      if (mIdx !== prevM) {
+        localBeat = 0;
+        prevM = mIdx;
       }
-      if (guideAudioOn && bIndex === 0) {
-        const ch = findChordByName(m.chord);
-        guitarSynth.strumChord(ch.frets, { capo, volume: 0.48 });
-      }
-    };
+      measureBeatAccum[i] = localBeat;
+      localBeat += events[i].beats;
+    }
 
-    fireBeat(playIdxRef.current, playBeatRef.current);
+    const scheduleStep = (evIdx: number) => {
+      if (cancelled) return;
+      const ev = events[evIdx];
+      if (!ev) return;
 
-    timerRef.current = window.setInterval(() => {
-      const currentMeasure = flatMeasures[playIdxRef.current];
-      const barBeats = currentMeasure?.beats ?? 4;
-      playBeatRef.current += 1;
+      const mIdx = ev.measureIndex ?? 0;
+      const prevMeasureIdx = playIdxRef.current;
 
-      if (playBeatRef.current >= barBeats) {
+      // Measure-change scoring & adaptive speed-up logic
+      if (mIdx !== prevMeasureIdx && evIdx !== minEv) {
         const matched = !micOn || barMatchedRef.current;
         if (matched) {
           setStreak((s) => s + 1);
@@ -376,23 +443,35 @@ export const PracticePlayerPage: React.FC = () => {
         }
         barMatchedRef.current = false;
         setBarMatched(false);
+      }
 
-        playBeatRef.current = 0;
-        let nextIdx = playIdxRef.current + 1;
+      playEventRef.current = evIdx;
+      playIdxRef.current = mIdx;
+      const beatInBar = measureBeatAccum[evIdx] ?? 0;
+      const wholeBeat = Math.floor(beatInBar + 0.001);
+      playBeatRef.current = wholeBeat;
+      setActiveEventIdx(evIdx);
+      setCurIdx(mIdx);
+      setBeat(wholeBeat);
+
+      // Fire metronome click cleanly on integer beat boundaries
+      if (metronomeOn && Math.abs(beatInBar - Math.round(beatInBar)) < 0.05) {
+        guitarSynth.playMetronomeClick(Math.round(beatInBar) === 0 ? 'strong' : 'normal', 'wood', 0.62);
+      }
+      // Fire realistic Karplus-Strong arpeggio / strum event!
+      if (guideAudioOn) {
+        playTabNoteEvent(ev, capo, voice);
+      }
+
+      const waitMs = Math.max(60, Math.round(ev.beats * beatMs));
+      timerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        let nextEv = evIdx + 1;
         let wrappedLoop = false;
-
-        if (loopSectionIdx !== null) {
-          const secIndices = flatMeasures
-            .map((m, i) => (m.sectionIdx === loopSectionIdx ? i : -1))
-            .filter((i) => i >= 0);
-          if (secIndices.length > 0 && (nextIdx > secIndices[secIndices.length - 1] || nextIdx < secIndices[0])) {
-            nextIdx = secIndices[0];
-            wrappedLoop = true;
-          }
-        } else if (nextIdx >= flatMeasures.length) {
-          nextIdx = 0;
+        if (nextEv > maxEv) {
+          nextEv = minEv;
           wrappedLoop = true;
-          if (!sessionLoggedRef.current) {
+          if (!activeLoopRange && !sessionLoggedRef.current) {
             sessionLoggedRef.current = true;
             logPractice('warmup', 5, song.id === 'canon-c' ? 'song' : undefined);
           }
@@ -415,21 +494,20 @@ export const PracticePlayerPage: React.FC = () => {
           }
         }
 
-        playIdxRef.current = nextIdx;
-        setCurIdx(nextIdx);
-      }
+        scheduleStep(nextEv);
+      }, waitMs);
+    };
 
-      setBeat(playBeatRef.current);
-      fireBeat(playIdxRef.current, playBeatRef.current);
-    }, beatMs);
+    scheduleStep(cursorEv);
 
     return () => {
+      cancelled = true;
       if (timerRef.current !== null) {
-        window.clearInterval(timerRef.current);
+        window.clearTimeout(timerRef.current);
         timerRef.current = null;
       }
     };
-  }, [playing, bpm, metronomeOn, guideAudioOn, capo, loopSectionIdx, adaptive, micOn, progressiveOn]);
+  }, [playing, bpm, metronomeOn, guideAudioOn, capo, voice, activeLoopRange, adaptive, micOn, progressiveOn, tabTimeline, song.id, song.bpm]);
 
   const upcomingBars = useMemo(() => {
     return [0, 1, 2, 3].map((offset) => flatMeasures[(curIdx + offset) % flatMeasures.length]);
@@ -502,16 +580,55 @@ export const PracticePlayerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Native iOS UISegmentedControl: Lyrics | Fretboard | 6-String TAB */}
+      {/* Native iOS UISegmentedControl: 6-String Scrolling TAB | Fretboard | Chords */}
       <IosSegmentedControl
         value={viewMode}
         onChange={setViewMode}
         options={[
-          { value: 'classic', label: t('歌词和弦', 'Chords') },
+          { value: 'tab', label: t('六线谱红线', 'Scrolling TAB') },
           { value: 'fretboard', label: t('发光指板', 'Fretboard') },
-          { value: 'tab', label: t('六线谱 TAB', '6-String TAB') },
+          { value: 'classic', label: t('和弦总览', 'Chords') },
         ]}
       />
+
+      {/* Quick Full-Song Section Jump & Right-Hand Groove Strip */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {song.sections.map((sec, sIdx) => {
+            const isCurrent = cur.sectionIdx === sIdx;
+            const isLooped = loopSectionIdx === sIdx;
+            const firstBarIdx = flatMeasures.findIndex((m) => m.sectionIdx === sIdx);
+            const shortLbl = sec.nameZh.split(/[·•]/)[0].trim();
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => {
+                  if (firstBarIdx >= 0) seekToMeasure(firstBarIdx, false);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 inline-flex items-center gap-1 transition-all ${
+                  isLooped
+                    ? 'bg-[#FF9500] text-white shadow-xs'
+                    : isCurrent
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {isLooped && <Repeat className="w-3 h-3" />}
+                <span>{lang === 'zh' ? shortLbl : sec.nameEn.split('·')[0].trim()}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center justify-between gap-2 px-1 text-[11.5px] text-[var(--text-muted)]">
+          <span className="truncate font-medium">
+            {lang === 'zh' ? curSection?.nameZh : curSection?.nameEn}
+          </span>
+          <span className="shrink-0 px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[10.5px]">
+            {lang === 'zh' ? curStyleMeta.labelZh : curStyleMeta.labelEn} · {curStyleMeta.patternText}
+          </span>
+        </div>
+      </div>
 
       {/* Subtle Transient Toast (Count-In / Pedal / Progressive) */}
       {(countInLeft > 0 || pedalToast || statusNotice) && (
@@ -602,25 +719,38 @@ export const PracticePlayerPage: React.FC = () => {
               </p>
             </div>
           ) : viewMode === 'tab' ? (
-            <div className="w-full flex flex-col items-center space-y-2">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[32px] font-bold tracking-tight text-[var(--text-primary)]">
-                  {cur.chord}
-                </span>
-                <span className="text-[13px] font-medium text-[var(--text-muted)]">
-                  {cur.roman} · {cur.jianpu}
+            <div className="w-full space-y-3">
+              <div className="flex items-center justify-between gap-2 px-1">
+                <div className="flex items-baseline gap-2 min-w-0">
+                  <span className="text-[28px] font-extrabold tracking-tight text-[var(--text-primary)] leading-none">
+                    {cur.chord}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-bold">
+                    {cur.roman}
+                  </span>
+                  <span className="text-[12px] font-mono text-[var(--text-muted)] truncate">
+                    m.{cur.bar} · {cur.jianpu}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-[var(--text-muted)] shrink-0">
+                  {t('点任意品位跳播', 'Tap any note to seek')}
                 </span>
               </div>
-              <TabMeasureView
-                chordName={cur.chord}
-                beats={cur.beats}
-                activeBeat={beat}
+              <ScrollingTabJianpu
+                events={tabTimeline.events}
+                activeIdx={activeEventIdx}
                 playing={playing}
-                capo={capo}
+                bpm={bpm}
+                timeSig={song.timeSig}
+                voice={voice}
+                lang={lang}
+                playEpoch={playEpoch}
+                loopRange={activeLoopRange}
+                showSolfegeBar={!performanceMode}
+                titleZh={`全曲 ${flatMeasures.length} 小节 · 简谱 + 六线谱（跟着红线走）`}
+                titleEn={`Full ${flatMeasures.length}-Bar Live Jianpu + 6-Line TAB`}
+                onSelectEvent={seekToEvent}
               />
-              <p className="text-[11px] text-[var(--text-muted)]">
-                {t('点按任意品格圆点可试听该弦单音', 'Tap any fret dot to audition that string')}
-              </p>
             </div>
           ) : (
             <div className="flex flex-col items-center">
