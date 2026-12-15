@@ -238,7 +238,7 @@ export const MetronomePage: React.FC = () => {
   const ss = String(elapsedSec % 60).padStart(2, '0');
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
+    <div className="space-y-4 max-w-xl landscape-expand mx-auto">
       <section className="surface-card rounded-[20px] p-4 sm:p-6 text-center space-y-4">
         {/* Top Precision Telemetry Row */}
         <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
@@ -265,9 +265,9 @@ export const MetronomePage: React.FC = () => {
           </div>
         </div>
 
-        <div className="landscape-instrument-split space-y-4 md:space-y-0 md:grid md:grid-cols-12 md:gap-6 md:items-center">
-          {/* Left Bench: Perimeter Bezel Clock Dial */}
-          <div className="md:col-span-5 flex flex-col items-center">
+        <div className="landscape-instrument-split space-y-4">
+          {/* Perimeter Bezel Clock Dial */}
+          <div className="flex flex-col items-center">
             <div className="relative w-[176px] h-[176px] sm:w-[208px] sm:h-[208px] flex items-center justify-center">
             <svg viewBox="0 0 208 208" className="w-full h-full select-none">
               {/* Outer track */}
@@ -383,8 +383,8 @@ export const MetronomePage: React.FC = () => {
           </div>
         </div>
 
-          {/* Right Bench: Slider, Presets & Primary Transport */}
-          <div className="md:col-span-7 space-y-4 text-center">
+          {/* Slider, Presets & Primary Transport */}
+          <div className="space-y-4 text-center">
             {/* Speed Slider & Tactile Stepper */}
             <div className="flex items-center gap-3">
               <button

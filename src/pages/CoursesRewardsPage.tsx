@@ -372,9 +372,9 @@ export const CoursesRewardsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/training')}
-            className="w-full text-left ios-group p-4 flex items-center gap-3.5 hover:border-[var(--accent)]/40 active:opacity-80 transition"
+            className="w-full text-left ios-group p-4 flex items-center gap-3.5 bg-gradient-to-r from-[#007AFF]/10 via-[#5856D6]/8 to-transparent border border-[#007AFF]/20 active:opacity-80 transition-opacity"
           >
-            <span className="w-11 h-11 rounded-[12px] bg-[var(--accent)] text-white inline-flex items-center justify-center shrink-0">
+            <span className="w-11 h-11 rounded-[13px] bg-gradient-to-br from-[#007AFF] to-[#5856D6] text-white inline-flex items-center justify-center shrink-0 shadow-xs">
               <GraduationCap className="w-6 h-6" />
             </span>
             <div className="flex-1 min-w-0">
@@ -385,11 +385,11 @@ export const CoursesRewardsPage: React.FC = () => {
                 民谣四套课（27 关）+ 电吉他实战（15 关）· 6 线 TAB 与实弹引擎
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[#007AFF] shrink-0" />
           </button>
 
           {/* Zero-fee & Referral Trust Banner */}
-          <div className="ios-group p-4 space-y-2">
+          <div className="ios-group p-4 bg-gradient-to-br from-[#FA2D48]/8 to-[#FF9500]/8 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[var(--text-primary)]">
                 <ShieldCheck className="w-4 h-4 text-[#34C759]" />

@@ -49,18 +49,18 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/tuner',
       icon: Gauge,
-      bg: '#E5253E',
+      bg: '#007AFF',
       titleZh: '调音器',
       titleEn: 'Tuner',
       subZh: '打开麦克风拨弦，看游标刻度秒把吉他调准',
       subEn: 'Pluck any string with vernier gauge precision',
-      valueZh: '常用',
+      valueZh: '最常用',
       valueEn: 'Top',
     },
     {
       to: '/tools/metronome',
       icon: Activity,
-      bg: '#27272A',
+      bg: '#FF9500',
       titleZh: '节拍器',
       titleEn: 'Metronome',
       subZh: 'Web Audio 硬件时钟稳节奏，支持连点测歌速与反拍',
@@ -69,7 +69,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/chords',
       icon: BookOpen,
-      bg: '#27272A',
+      bg: '#FA2D48',
       titleZh: '和弦速查',
       titleEn: 'Chord Finder',
       subZh: '点一下直接看手指按哪格、听真琴原声',
@@ -80,7 +80,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/checkup',
       icon: ShieldCheck,
-      bg: '#15803D',
+      bg: '#34C759',
       titleZh: '吉他声音体检',
       titleEn: 'Guitar Checkup',
       subZh: '10 秒逐弦听诊，查出打品或哑音',
@@ -89,8 +89,8 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/studio',
       icon: Clapperboard,
-      bg: '#18181B',
-      titleZh: 'AI 白板讲题',
+      bg: 'linear-gradient(135deg, #FA2D48 0%, #5856D6 100%)',
+      titleZh: 'AI 名师白板讲题',
       titleEn: 'AI Step-by-Step Tutor',
       subZh: '拍作业题或吉他问题，分步图文拆解讲透',
       subEn: 'Clear step-by-step whiteboard & diagrams',
@@ -101,7 +101,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/circle',
       icon: Compass,
-      bg: '#3F3F46',
+      bg: '#30B0C7',
       titleZh: '五度圈与变调夹换调',
       titleEn: 'Circle of 5ths & Capo',
       subZh: '夹几品变成什么调、配哪些顺阶和弦，一转即得',
@@ -110,7 +110,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/sizing',
       icon: Ruler,
-      bg: '#3F3F46',
+      bg: '#FF6B35',
       titleZh: '选琴尺寸 & 试听三琴',
       titleEn: 'Guitar Sizing & Voices',
       subZh: '按身高挑 30–41 寸吉他，对比民谣/古典/电吉他音色',
@@ -119,7 +119,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/training',
       icon: GraduationCap,
-      bg: '#E5253E',
+      bg: 'linear-gradient(135deg, #FA2D48 0%, #FF9500 100%)',
       titleZh: '零基础从头学 · 42 关系统教程',
       titleEn: 'Zero-to-Fluent 42-Lesson Course',
       subZh: '民谣四套课 + 电吉他实战，带 6 线 TAB 与实弹引擎',
@@ -130,7 +130,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/theory',
       icon: GraduationCap,
-      bg: '#3F3F46',
+      bg: '#007AFF',
       titleZh: '5 分钟入门乐理',
       titleEn: 'Easy Music Theory',
       subZh: '边点边听懂音高、节拍与和弦构成',
@@ -144,7 +144,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/fretboard',
       icon: Grid3X3,
-      bg: '#27272A',
+      bg: '#AF52DE',
       titleZh: '查指板音名与反查和弦',
       titleEn: 'Fretboard Inspector',
       subZh: '点任意品格，实时反查音名、音程与和弦命名',
@@ -153,7 +153,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/caged',
       icon: Layers,
-      bg: '#27272A',
+      bg: '#5856D6',
       titleZh: '进阶：全指板 CAGED 指型',
       titleEn: 'CAGED System',
       subZh: '5 把位串联推导全指板和弦（含指法与横按）',
@@ -194,16 +194,14 @@ export const ToolsHubPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-        <div>
-          <div className="ios-section-header">{t('每天练琴必用', 'EVERYDAY ESSENTIALS')}</div>
-          {renderGroup(essentialTools)}
-        </div>
+      <div>
+        <div className="ios-section-header">{t('每天练琴必用', 'EVERYDAY ESSENTIALS')}</div>
+        {renderGroup(essentialTools)}
+      </div>
 
-        <div>
-          <div className="ios-section-header">{t('换调、选琴与入门乐理', 'CAPO, SIZING & BASICS')}</div>
-          {renderGroup(helpfulTools)}
-        </div>
+      <div>
+        <div className="ios-section-header">{t('换调、选琴与入门乐理', 'CAPO, SIZING & BASICS')}</div>
+        {renderGroup(helpfulTools)}
       </div>
 
       <div>
@@ -211,7 +209,7 @@ export const ToolsHubPage: React.FC = () => {
         <section className="ios-group overflow-hidden">
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#B45309">
+              <IosSquircleIcon bg="#FF9500">
                 <Swords className="w-[17px] h-[17px]" />
               </IosSquircleIcon>
             }

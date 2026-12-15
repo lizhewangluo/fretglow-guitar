@@ -567,10 +567,10 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
                 {trackMasteredCount}/{trackLessons.length} {t('关', 'done')} · {trackPct}%
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-white/25 overflow-hidden">
               <div
-                className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-                style={{ width: `${trackPct}%` }}
+                className="h-full rounded-full bg-white transition-all duration-300"
+                style={{ width: `${Math.max(4, trackPct)}%` }}
               />
             </div>
           </div>

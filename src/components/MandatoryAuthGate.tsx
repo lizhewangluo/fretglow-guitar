@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   Check,
   CheckCircle2,
@@ -78,17 +79,28 @@ export const GuestTrialBanner: React.FC = () => {
             : `免登录先体验 · 试弹 1 首 + 调音 + 免费看黑板讲题`}
         </span>
       </div>
-      <button
-        type="button"
-        onClick={() =>
-          requestGuestAuth(
-            `10 秒免费 QQ 邮箱注册，永久解锁全部 ${CURATED_SONGS.length} 首曲库、42 关教程与 AI 拍照讲题。`
-          )
-        }
-        className="shrink-0 px-2.5 py-1 rounded-full bg-[var(--accent)] text-white text-[11.5px] font-semibold active:scale-95 transition"
-      >
-        注册解锁
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        {!Capacitor.isNativePlatform() && (
+          <Link
+            to="/download"
+            className="px-2.5 py-1 rounded-full bg-[var(--bg-soft)] text-[var(--text-primary)] text-[11.5px] font-semibold inline-flex items-center gap-1 active:scale-95 transition"
+          >
+            <Download className="w-3 h-3 text-[var(--accent)]" />
+            <span>下载 App</span>
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={() =>
+            requestGuestAuth(
+              `10 秒免费 QQ 邮箱注册，永久解锁全部 ${CURATED_SONGS.length} 首曲库、42 关教程与 AI 拍照讲题。`
+            )
+          }
+          className="px-2.5 py-1 rounded-full bg-[var(--accent)] text-white text-[11.5px] font-semibold active:scale-95 transition"
+        >
+          注册解锁
+        </button>
+      </div>
     </div>
   );
 };

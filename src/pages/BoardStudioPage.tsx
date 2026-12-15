@@ -408,7 +408,7 @@ export const BoardStudioPage: React.FC = () => {
       {/* Clean Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <IosSquircleIcon bg="#18181B" size="sm">
+          <IosSquircleIcon bg="linear-gradient(135deg, #007AFF 0%, #5856D6 100%)" size="sm">
             <GraduationCap className="w-4 h-4" />
           </IosSquircleIcon>
           <div className="min-w-0">

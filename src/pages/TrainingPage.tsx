@@ -251,8 +251,8 @@ export const TrainingPage: React.FC = () => {
             </div>
           </section>
 
-          {/* Grouped Drill Lists (2-Column Grid on Tablets when showing all categories) */}
-          <div className={openCat === 'all' ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-start' : 'space-y-4'}>
+          {/* Grouped Drill Lists */}
+          <div className="space-y-4">
             {DRILL_CATEGORIES.filter((c) => openCat === 'all' || openCat === c.id).map((cat) => {
               const items = ALL_DRILLS.filter((d) => d.category === cat.id);
               return (

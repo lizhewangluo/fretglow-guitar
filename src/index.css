@@ -3,104 +3,103 @@
 @tailwind utilities;
 
 :root {
-  /* Studio Instrument Light Palette (Apple / Teenage Engineering restraint) */
-  --bg-page: #f5f5f7;
-  --bg-canvas: #f5f5f7;
+  /* Authentic Apple iOS Light System Palette */
+  --bg-page: #f2f2f7;
+  --bg-canvas: #f2f2f7;
   --bg-card: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-soft: rgba(15, 23, 42, 0.055);
-  --bg-muted: rgba(15, 23, 42, 0.07);
-  --bg-glass: rgba(245, 245, 247, 0.86);
-  --bg-tab-glass: rgba(249, 249, 251, 0.92);
-  --border-subtle: rgba(15, 23, 42, 0.085);
-  --ios-separator: rgba(15, 23, 42, 0.105);
-  --ios-fill: rgba(15, 23, 42, 0.09);
-  --ios-chevron: rgba(15, 23, 42, 0.32);
-  --text-primary: #111114;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --bg-soft: rgba(118, 118, 128, 0.12);
+  --bg-muted: rgba(118, 118, 128, 0.12);
+  --bg-glass: rgba(249, 249, 251, 0.86);
+  --bg-tab-glass: rgba(249, 249, 251, 0.90);
+  --border-subtle: rgba(60, 60, 67, 0.12);
+  --ios-separator: rgba(60, 60, 67, 0.14);
+  --ios-fill: rgba(120, 120, 128, 0.16);
+  --ios-chevron: rgba(60, 60, 67, 0.32);
+  --text-primary: #000000;
+  --text-secondary: rgba(60, 60, 67, 0.72);
+  --text-muted: rgba(60, 60, 67, 0.50);
 
-  /* Single signature crimson brand focal accent (WCAG AA on light & white text) */
-  --accent: #e5253e;
-  --accent-soft: rgba(229, 37, 62, 0.1);
+  /* Authentic Apple Music Crimson Accent */
+  --accent: #fa2d48;
+  --accent-soft: rgba(250, 45, 72, 0.11);
 
-  /* Accessible semantic colors */
-  --color-ok: #15803d;
-  --color-ok-soft: rgba(21, 128, 61, 0.11);
-  --color-warn: #b45309;
-  --color-warn-soft: rgba(180, 83, 9, 0.11);
-  --color-info: #0369a1;
-  --color-info-soft: rgba(3, 105, 161, 0.1);
+  /* Authentic iOS Semantic Colors */
+  --color-ok: #34c759;
+  --color-ok-soft: rgba(52, 199, 89, 0.14);
+  --color-warn: #ff9500;
+  --color-warn-soft: rgba(255, 149, 0, 0.14);
+  --color-info: #007aff;
+  --color-info-soft: rgba(0, 122, 255, 0.12);
 
-  /* Legacy system token aliases (restrained) */
-  --ios-blue: #0071e3;
-  --ios-green: #248a3d;
-  --ios-orange: #c96b00;
-  --ios-purple: #6e56cf;
-  --ios-indigo: #4f46e5;
-  --ios-teal: #0e7490;
-  --amber: #b45309;
-  --emerald: #15803d;
+  /* Apple iOS System Palette */
+  --ios-blue: #007aff;
+  --ios-green: #34c759;
+  --ios-orange: #ff9500;
+  --ios-purple: #af52de;
+  --ios-indigo: #5856d6;
+  --ios-teal: #30b0c7;
+  --amber: #ff9500;
+  --emerald: #34c759;
 
   /* Functional 4-Finger Pedagogy Color Code */
-  --finger-1: #0891b2;
-  --finger-2: #7c3aed;
-  --finger-3: #db2777;
-  --finger-4: #d97706;
+  --finger-1: #06b6d4;
+  --finger-2: #8b5cf6;
+  --finger-3: #ec4899;
+  --finger-4: #f59e0b;
 
   /* Motion & Tactile Shadows */
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.045), 0 0 0 0.5px var(--border-subtle);
-  --shadow-elevated: 0 8px 24px -4px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 0.5px var(--border-subtle);
+  --shadow-elevated: 0 8px 24px -4px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.05);
 
-  /* Adaptive Shell Metrics (Phone Portrait / Phone Landscape / Tablet Rail) */
+  /* Adaptive Shell Metrics (Phone Portrait / Phone Landscape) */
   --nav-h: 44px;
   --tab-h: 52px;
-  --rail-w: 84px;
 }
 
 html.dark {
-  /* Pure Studio OLED Dark Palette (Zero Neon / Zero Purple-Blue Glow) */
-  --bg-page: #0a0a0c;
-  --bg-canvas: #0a0a0c;
-  --bg-card: #161619;
-  --bg-elevated: #1e1e22;
-  --bg-soft: rgba(255, 255, 255, 0.075);
-  --bg-muted: rgba(255, 255, 255, 0.09);
-  --bg-glass: rgba(14, 14, 17, 0.86);
-  --bg-tab-glass: rgba(14, 14, 17, 0.92);
-  --border-subtle: rgba(255, 255, 255, 0.09);
-  --ios-separator: rgba(255, 255, 255, 0.11);
-  --ios-fill: rgba(255, 255, 255, 0.12);
-  --ios-chevron: rgba(244, 244, 246, 0.34);
-  --text-primary: #f4f4f6;
-  --text-secondary: #a1a1aa;
-  --text-muted: #82828d;
+  /* Authentic Apple iOS OLED Dark System Palette */
+  --bg-page: #000000;
+  --bg-canvas: #000000;
+  --bg-card: #1c1c1e;
+  --bg-elevated: #2c2c2e;
+  --bg-soft: rgba(118, 118, 128, 0.24);
+  --bg-muted: rgba(118, 118, 128, 0.24);
+  --bg-glass: rgba(22, 22, 24, 0.84);
+  --bg-tab-glass: rgba(22, 22, 24, 0.90);
+  --border-subtle: rgba(84, 84, 88, 0.45);
+  --ios-separator: rgba(84, 84, 88, 0.55);
+  --ios-fill: rgba(120, 120, 128, 0.32);
+  --ios-chevron: rgba(235, 235, 245, 0.32);
+  --text-primary: #ffffff;
+  --text-secondary: rgba(235, 235, 245, 0.74);
+  --text-muted: rgba(235, 235, 245, 0.48);
 
-  --accent: #ff3b5c;
-  --accent-soft: rgba(255, 59, 92, 0.17);
+  --accent: #ff375f;
+  --accent-soft: rgba(255, 55, 95, 0.18);
 
-  --color-ok: #4ade80;
-  --color-ok-soft: rgba(74, 222, 128, 0.14);
-  --color-warn: #fbbf24;
-  --color-warn-soft: rgba(251, 191, 36, 0.14);
-  --color-info: #38bdf8;
-  --color-info-soft: rgba(56, 189, 248, 0.14);
+  --color-ok: #30d158;
+  --color-ok-soft: rgba(48, 209, 88, 0.16);
+  --color-warn: #ff9f0a;
+  --color-warn-soft: rgba(255, 159, 10, 0.16);
+  --color-info: #0a84ff;
+  --color-info-soft: rgba(10, 132, 255, 0.16);
 
-  --ios-blue: #2997ff;
+  --ios-blue: #0a84ff;
   --ios-green: #30d158;
   --ios-orange: #ff9f0a;
-  --ios-purple: #a78bfa;
-  --ios-indigo: #818cf8;
-  --ios-teal: #22d3ee;
+  --ios-purple: #bf5af2;
+  --ios-indigo: #5e5ce6;
+  --ios-teal: #40c8e0;
 
   --finger-1: #06b6d4;
   --finger-2: #8b5cf6;
   --finger-3: #ec4899;
   --finger-4: #f59e0b;
 
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-elevated: 0 12px 32px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 12px 32px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 * {
@@ -204,13 +203,6 @@ body {
   border-top: 0.5px solid var(--ios-separator);
 }
 
-@media (min-width: 1024px) {
-  .ios-tab-glass.tablet-rail-adaptive {
-    border-top: none;
-    border-right: 0.5px solid var(--ios-separator);
-  }
-}
-
 /* Compact Phone Landscape Ergonomics (e.g. 812x375 / 667x375) */
 @media (orientation: landscape) and (max-height: 500px) {
   :root {
@@ -242,6 +234,10 @@ body {
 
   .landscape-tab-item span {
     font-size: 11px !important;
+  }
+
+  .landscape-expand {
+    max-width: 100% !important;
   }
 
   .landscape-instrument-split {

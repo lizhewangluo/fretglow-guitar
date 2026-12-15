@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
 import {
   Music2,
   Flame,
@@ -11,6 +12,7 @@ import {
   Sun,
   Moon,
   MapPin,
+  Download,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { GuestTrialBanner } from './MandatoryAuthGate';
@@ -27,6 +29,13 @@ const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
   '/tools/sizing': { zh: '选琴尺寸', en: 'Guitar Sizing' },
 };
 
+const ROOT_TAB_PATHS = new Set(['/', '/training', '/tools', '/auth']);
+
+interface HistoryEntry {
+  key: string;
+  pathname: string;
+}
+
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
     theme,
@@ -42,7 +51,38 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const location = useLocation();
   const navigate = useNavigate();
+  const navType = useNavigationType();
   const [scrolled, setScrolled] = useState(false);
+  const [historyStack, setHistoryStack] = useState<HistoryEntry[]>(() => [
+    { key: location.key, pathname: location.pathname },
+  ]);
+
+  const isNativeApp = Capacitor.isNativePlatform();
+
+  // Track real in-app navigation stack so Back ALWAYS returns to the actual source page
+  // (e.g. 曲谱库 -> 调音器 -> Back returns to 曲谱库, NOT hardcoded 工具箱!)
+  useEffect(() => {
+    const cur: HistoryEntry = { key: location.key, pathname: location.pathname };
+    setHistoryStack((prev) => {
+      if (ROOT_TAB_PATHS.has(cur.pathname)) {
+        return [cur];
+      }
+      if (navType === 'POP') {
+        const idx = prev.findIndex((e) => e.key === cur.key);
+        if (idx >= 0) return prev.slice(0, idx + 1);
+        const lastSamePath = [...prev].reverse().findIndex((e) => e.pathname === cur.pathname);
+        if (lastSamePath >= 0) return prev.slice(0, prev.length - lastSamePath);
+        return prev.length > 1 ? prev.slice(0, -1) : [cur];
+      }
+      if (navType === 'REPLACE') {
+        return prev.length > 0 ? [...prev.slice(0, -1), cur] : [cur];
+      }
+      // PUSH
+      const top = prev[prev.length - 1];
+      if (top && top.key === cur.key && top.pathname === cur.pathname) return prev;
+      return [...prev, cur];
+    });
+  }, [location.key, location.pathname, navType]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -52,8 +92,25 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }, [location.pathname]);
 
   const path = location.pathname;
-  const isRootTab = path === '/' || path === '/training' || path === '/tools' || path === '/auth';
+  const isRootTab = ROOT_TAB_PATHS.has(path);
   const isPracticeImmersive = path.startsWith('/practice/') || path.endsWith('/live');
+
+  const getShortLabel = (p: string): string => {
+    if (p === '/') return t('曲谱库', 'Library');
+    if (p === '/training') return t('学琴', 'Learn');
+    if (p === '/curriculum' || p.startsWith('/curriculum/')) return t('系统教程', 'Curriculum');
+    if (p === '/tools') return t('工具箱', 'Tools');
+    if (p === '/auth') return t('我的', 'Account');
+    if (p === '/courses') return t('选课', 'Courses');
+    if (p === '/rewards') return t('积分', 'Rewards');
+    if (p === '/download') return t('下载', 'Download');
+    if (p === '/studio' || p.startsWith('/lesson/')) return t('AI 讲题', 'AI Studio');
+    if (p.startsWith('/practice/')) return t('动态跟弹', 'Play Along');
+    if (p.endsWith('/live')) return t('现场解析', 'Live Guide');
+    if (p.startsWith('/score/')) return t('曲谱详情', 'Chart');
+    if (TOOL_TITLES[p]) return t(TOOL_TITLES[p].zh, TOOL_TITLES[p].en);
+    return t('返回', 'Back');
+  };
 
   const getNavMeta = (): { title: string; backLabel?: string; backTo?: string } => {
     if (path === '/') return { title: t('曲谱库', 'Library') };
@@ -77,7 +134,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       };
     }
     if (path === '/studio' || path.startsWith('/lesson/')) {
-      return { title: t('AI 白板讲题', 'AI Step Tutor'), backLabel: t('工具箱', 'Tools'), backTo: '/tools' };
+      return { title: t('AI 名师白板讲题', 'AI Step Tutor'), backLabel: t('首页', 'Home'), backTo: '/' };
     }
     if (path.startsWith('/practice/')) {
       const songId = path.replace('/practice/', '');
@@ -101,54 +158,69 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   const navMeta = getNavMeta();
+  const prevEntry = historyStack.length >= 2 ? historyStack[historyStack.length - 2] : null;
+  const canHistoryBack =
+    !isRootTab &&
+    Boolean(prevEntry && prevEntry.pathname !== path) &&
+    ((typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0) || historyStack.length >= 2);
+
+  const resolvedBackLabel = canHistoryBack && prevEntry ? getShortLabel(prevEntry.pathname) : navMeta.backLabel;
+
+  const handleBackClick = () => {
+    if (canHistoryBack) {
+      navigate(-1);
+    } else if (navMeta.backTo) {
+      navigate(navMeta.backTo);
+    } else {
+      navigate('/');
+    }
+  };
+
   const isAuthenticated = Boolean(user.loggedIn && user.userId);
   const showBottomTabs = isAuthenticated;
   const showBarGlass = !isRootTab || scrolled || path === '/auth';
   const showCenterTitle = !isRootTab || scrolled;
 
-  // Wide Studio routes expand gracefully on iPad & desktop; focused tools stay balanced at max-w-4xl
-  const isWideStudioRoute =
-    path === '/' ||
-    path === '/training' ||
-    path === '/curriculum' ||
-    path.startsWith('/curriculum/') ||
+  // Keep standard browsing pages crisp & well-proportioned (max-w-3xl);
+  // expand wide horizontal music-stand pages (TAB / Fretboard / CAGED / Chords) to max-w-5xl on tablets
+  const isWideMusicStandRoute =
     path.startsWith('/practice/') ||
     path.startsWith('/score/') ||
-    path === '/studio' ||
-    path.startsWith('/lesson/') ||
     path === '/tools/fretboard' ||
     path === '/tools/caged' ||
-    path === '/tools/chords';
+    path === '/tools/chords' ||
+    path === '/studio' ||
+    path.startsWith('/lesson/');
 
-  const containerMaxCls = isWideStudioRoute ? 'max-w-5xl xl:max-w-6xl' : 'max-w-4xl';
+  const containerMaxCls = isWideMusicStandRoute ? 'max-w-5xl' : 'max-w-3xl';
 
   return (
     <div
       className={`min-h-[100dvh] flex flex-col pt-[calc(var(--nav-h)+env(safe-area-inset-top,0px))] ${
         showBottomTabs
-          ? 'pb-[calc(var(--tab-h)+14px+env(safe-area-inset-bottom,0px))] lg:pb-[calc(20px+env(safe-area-inset-bottom,0px))] lg:pl-[calc(var(--rail-w)+env(safe-area-inset-left,0px))]'
+          ? 'pb-[calc(var(--tab-h)+14px+env(safe-area-inset-bottom,0px))]'
           : 'pb-[calc(20px+env(safe-area-inset-bottom,0px))]'
       }`}
     >
-      {/* Crisp Adaptive Translucent Studio Navigation Bar */}
+      {/* Crisp Adaptive Translucent iOS Navigation Bar */}
       <header
         className={`fixed top-0 left-0 right-0 z-30 safe-top transition-colors duration-200 ${
-          showBottomTabs ? 'lg:left-[calc(var(--rail-w)+env(safe-area-inset-left,0px))]' : ''
-        } ${showBarGlass ? 'ios-nav-glass' : 'bg-transparent border-b border-transparent'}`}
+          showBarGlass ? 'ios-nav-glass' : 'bg-transparent border-b border-transparent'
+        }`}
       >
         <div
-          className={`${containerMaxCls} mx-auto h-[var(--nav-h)] grid grid-cols-[1fr_auto_1fr] gap-2 items-center px-[max(14px,env(safe-area-inset-left,0px))] lg:px-6`}
+          className={`${containerMaxCls} mx-auto h-[var(--nav-h)] grid grid-cols-[1fr_auto_1fr] gap-2 items-center px-[max(14px,env(safe-area-inset-left,0px))]`}
         >
-          {/* Left: Back Chevron on sub-pages, or restrained brand mark on root */}
+          {/* Left: History-Aware Back Chevron on sub-pages, or brand mark on root */}
           <div className="flex items-center justify-start min-w-0">
-            {!isRootTab && navMeta.backTo ? (
+            {!isRootTab && (canHistoryBack || navMeta.backTo) ? (
               <button
                 type="button"
-                onClick={() => navigate(navMeta.backTo!)}
+                onClick={handleBackClick}
                 className="inline-flex items-center -ml-1.5 py-1 pr-2 text-[var(--accent)] text-[15.5px] font-medium active:opacity-55 transition-opacity whitespace-nowrap"
               >
                 <ChevronLeft className="w-5 h-5 stroke-[2.2] -mr-0.5 shrink-0" />
-                <span className="truncate">{navMeta.backLabel}</span>
+                <span className="truncate">{resolvedBackLabel}</span>
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold tracking-tight text-[var(--text-secondary)] whitespace-nowrap">
@@ -169,14 +241,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </span>
           </div>
 
-          {/* Right: Max 2 clean studio action buttons */}
-          <div className="flex items-center justify-end gap-2">
+          {/* Right: Web-Only Download App pill + '+' + Theme toggle */}
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2">
+            {!isNativeApp && path !== '/download' && (
+              <Link
+                to="/download"
+                className="h-8 px-2.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-primary)] hover:text-[var(--accent)] text-[12px] font-semibold inline-flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                <span>{t('下载 App', 'App')}</span>
+              </Link>
+            )}
             {path === '/' && (
               <button
                 type="button"
                 onClick={() => setUploadOpen(true)}
                 aria-label={t('导入或拍谱', 'Import or scan chart')}
-                className="w-8 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center justify-center hover:brightness-95 active:scale-95 transition"
+                className="w-8 h-8 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center justify-center hover:brightness-95 active:scale-95 transition shrink-0"
               >
                 <Plus className="w-[17px] h-[17px] stroke-[2.3]" />
               </button>
@@ -185,7 +266,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               type="button"
               onClick={toggleTheme}
               aria-label={t('切换浅色与深色模式', 'Toggle appearance')}
-              className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center hover:text-[var(--text-primary)] active:scale-95 transition"
+              className="w-8 h-8 rounded-full bg-[var(--bg-soft)] text-[var(--text-secondary)] inline-flex items-center justify-center hover:text-[var(--text-primary)] active:scale-95 transition shrink-0"
             >
               {theme === 'light' ? (
                 <Moon className="w-[15px] h-[15px]" />
@@ -197,17 +278,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       </header>
 
-      {/* Main Content Container (Expands smoothly on iPad/Tablets & Desktop) */}
+      {/* Main Content Container */}
       <main
-        className={`flex-1 w-full ${containerMaxCls} mx-auto pt-2 pb-6 px-[max(16px,env(safe-area-inset-left,0px))] sm:px-5 lg:px-6`}
+        className={`flex-1 w-full ${containerMaxCls} mx-auto pt-2 pb-6 px-[max(16px,env(safe-area-inset-left,0px))]`}
       >
         <GuestTrialBanner />
         {children}
       </main>
 
-      {/* Subtle Grouped Footer */}
+      {/* Subtle Grouped Footer (with Web-Only Download App quick link) */}
       {!isPracticeImmersive && (
-        <footer className={`${containerMaxCls} w-full mx-auto px-4 lg:px-6 pt-2 pb-6 text-center text-[12px] text-[var(--text-muted)]`}>
+        <footer className={`${containerMaxCls} w-full mx-auto px-4 pt-2 pb-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[12px] text-[var(--text-muted)]`}>
           <button
             type="button"
             onClick={() => setStoreModalOpen(true)}
@@ -216,35 +297,34 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <MapPin className="w-3 h-3 text-[var(--accent)]" />
             <span>{t('指板光 FretGlow · 佳茵乐器教研出品', 'FretGlow · Crafted by Jiayin Music')}</span>
           </button>
+          {!isNativeApp && path !== '/download' && (
+            <Link
+              to="/download"
+              className="inline-flex items-center gap-1 font-medium text-[var(--accent)] hover:underline"
+            >
+              <Download className="w-3 h-3" />
+              <span>{t('下载手机 / 平板 App', 'Download App')}</span>
+            </Link>
+          )}
         </footer>
       )}
 
-      {/* Adaptive Translucent Navigation: Bottom TabBar (<1024px) & Left Studio Rail (iPad Landscape / Desktop >=1024px) */}
+      {/* Full-Width Translucent Bottom TabBar (Compact Horizontal Pills in Phone Landscape) */}
       {showBottomTabs && (
         <nav
           aria-label="主导航"
-          className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass tablet-rail-adaptive pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:top-0 lg:right-auto lg:w-[calc(var(--rail-w)+env(safe-area-inset-left,0px))] lg:pr-0 lg:pt-[calc(14px+env(safe-area-inset-top,0px))] lg:pb-[calc(16px+env(safe-area-inset-bottom,0px))] lg:flex lg:flex-col lg:items-center"
+          className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
         >
-          {/* Tablet / Desktop Left Rail Brand Emblem */}
-          <div className="hidden lg:flex flex-col items-center gap-1 pb-5 pt-1 select-none">
-            <span className="w-9 h-9 rounded-[11px] bg-[var(--accent)] text-white inline-flex items-center justify-center shadow-xs">
-              <Music2 className="w-5 h-5 stroke-[2.2]" />
-            </span>
-            <span className="text-[10px] font-bold tracking-tight text-[var(--text-secondary)]">
-              {t('指板光', 'FretGlow')}
-            </span>
-          </div>
-
-          <div className="max-w-2xl mx-auto h-[var(--tab-h)] grid grid-cols-5 items-center lg:w-full lg:max-w-none lg:h-auto lg:flex lg:flex-col lg:gap-2 lg:px-2">
+          <div className="max-w-xl mx-auto h-[var(--tab-h)] grid grid-cols-5 items-center">
             <NavLink
               to="/"
               end
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full lg:h-auto lg:w-full lg:py-2.5 lg:rounded-[14px] transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)] lg:bg-[var(--accent-soft)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] lg:hover:bg-[var(--bg-soft)]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
@@ -252,12 +332,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <>
                   {isActive && !coachOpen && (
                     <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)] lg:hidden"
+                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
                       aria-hidden="true"
                     />
                   )}
                   <Music2 className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] lg:text-[11px] font-medium leading-none">{t('曲谱', 'Library')}</span>
+                  <span className="text-[10px] font-medium leading-none">{t('曲谱', 'Library')}</span>
                 </>
               )}
             </NavLink>
@@ -266,10 +346,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               to="/training"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full lg:h-auto lg:w-full lg:py-2.5 lg:rounded-[14px] transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)] lg:bg-[var(--accent-soft)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] lg:hover:bg-[var(--bg-soft)]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
@@ -277,12 +357,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <>
                   {isActive && !coachOpen && (
                     <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)] lg:hidden"
+                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
                       aria-hidden="true"
                     />
                   )}
                   <Flame className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] lg:text-[11px] font-medium leading-none">{t('练习', 'Practice')}</span>
+                  <span className="text-[10px] font-medium leading-none">{t('练习', 'Practice')}</span>
                 </>
               )}
             </NavLink>
@@ -291,10 +371,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               to="/tools"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full lg:h-auto lg:w-full lg:py-2.5 lg:rounded-[14px] transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)] lg:bg-[var(--accent-soft)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] lg:hover:bg-[var(--bg-soft)]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
@@ -302,12 +382,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <>
                   {isActive && !coachOpen && (
                     <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)] lg:hidden"
+                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
                       aria-hidden="true"
                     />
                   )}
                   <SlidersHorizontal className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] lg:text-[11px] font-medium leading-none">{t('工具', 'Tools')}</span>
+                  <span className="text-[10px] font-medium leading-none">{t('工具', 'Tools')}</span>
                 </>
               )}
             </NavLink>
@@ -315,30 +395,30 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <button
               type="button"
               onClick={() => (coachOpen ? closeCoach() : openCoach({ page: location.pathname }))}
-              className={`landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full lg:h-auto lg:w-full lg:py-2.5 lg:rounded-[14px] transition-colors active:scale-95 ${
+              className={`landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
                 coachOpen
-                  ? 'text-[var(--accent)] lg:bg-[var(--accent-soft)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] lg:hover:bg-[var(--bg-soft)]'
+                  ? 'text-[var(--accent)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {coachOpen && (
                 <span
-                  className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)] lg:hidden"
+                  className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
                   aria-hidden="true"
                 />
               )}
               <Headphones className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-              <span className="text-[10px] lg:text-[11px] font-medium leading-none">{t('AI 陪练', 'AI Coach')}</span>
+              <span className="text-[10px] font-medium leading-none">{t('AI 陪练', 'AI Coach')}</span>
             </button>
 
             <NavLink
               to="/auth"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full lg:h-auto lg:w-full lg:py-2.5 lg:rounded-[14px] transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)] lg:bg-[var(--accent-soft)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] lg:hover:bg-[var(--bg-soft)]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
@@ -346,12 +426,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 <>
                   {isActive && !coachOpen && (
                     <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)] lg:hidden"
+                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
                       aria-hidden="true"
                     />
                   )}
                   <UserCircle2 className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] lg:text-[11px] font-medium leading-none">{t('我的', 'Account')}</span>
+                  <span className="text-[10px] font-medium leading-none">{t('我的', 'Account')}</span>
                 </>
               )}
             </NavLink>

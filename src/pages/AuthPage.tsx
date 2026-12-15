@@ -305,9 +305,12 @@ export const AuthPage: React.FC = () => {
       {/* Apple ID-Style Profile Banner */}
       <section className="ios-group p-4 flex items-center gap-3.5">
         <div
-          className={`w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white ${
-            user.loggedIn ? 'bg-[var(--accent)]' : 'bg-[#52525B]'
-          }`}
+          className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white shadow-xs"
+          style={{
+            background: user.loggedIn
+              ? 'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)'
+              : 'linear-gradient(145deg, #8E8E93 0%, #636366 100%)',
+          }}
         >
           <User className="w-7 h-7" />
         </div>
@@ -387,19 +390,19 @@ export const AuthPage: React.FC = () => {
           {/* Dark Mode Switch */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#27272A">
+              <IosSquircleIcon bg="#5856D6">
                 <Moon className="w-4 h-4" />
               </IosSquircleIcon>
             }
             title={t('深色模式', 'Dark Mode')}
-            subtitle={t('纯粹深色录音室主题', 'Pure Studio Dark theme')}
+            subtitle={t('OLED 极光暗夜视觉', 'True OLED Dark theme')}
             right={<IosSwitch checked={theme === 'dark'} onChange={toggleTheme} ariaLabel="深色模式" />}
           />
 
           {/* Bilingual Language Segmented Row */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#27272A">
+              <IosSquircleIcon bg="#007AFF">
                 <Globe className="w-4 h-4" />
               </IosSquircleIcon>
             }
@@ -482,7 +485,7 @@ export const AuthPage: React.FC = () => {
           {/* App Download Center */}
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#27272A">
+              <IosSquircleIcon bg="#007AFF">
                 <Download className="w-4 h-4" />
               </IosSquircleIcon>
             }
@@ -502,7 +505,7 @@ export const AuthPage: React.FC = () => {
         <section className="ios-group overflow-hidden">
           <IosListRow
             icon={
-              <IosSquircleIcon bg="#27272A">
+              <IosSquircleIcon bg="#5856D6">
                 <BookOpen className="w-4 h-4" />
               </IosSquircleIcon>
             }

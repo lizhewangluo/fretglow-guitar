@@ -215,8 +215,8 @@ export const TunerPage: React.FC = () => {
     : '0¢';
 
   return (
-    <div className="space-y-4 max-w-4xl mx-auto">
-      {/* Vernier-Caliper Precision Studio Tuner (2-Column Bench on Tablet & Phone Landscape) */}
+    <div className="space-y-4 max-w-xl landscape-expand mx-auto">
+      {/* Vernier-Caliper Precision Studio Tuner (2-Column Bench in Compact Phone Landscape) */}
       <section className="surface-card rounded-[20px] p-4 sm:p-6 text-center space-y-4">
         {/* Top Calibration Micro-Status Strip */}
         <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
@@ -233,9 +233,9 @@ export const TunerPage: React.FC = () => {
           </span>
         </div>
 
-        <div className="landscape-instrument-split space-y-4 md:space-y-0 md:grid md:grid-cols-12 md:gap-6 md:items-center">
-          {/* Left Bench: Vernier Arc Gauge + Big Note Readout */}
-          <div className="md:col-span-6 relative flex flex-col items-center">
+        <div className="landscape-instrument-split space-y-4">
+          {/* Vernier Arc Gauge + Big Note Readout */}
+          <div className="relative flex flex-col items-center">
             <svg
               viewBox="0 0 320 170"
               className="w-full max-w-[290px] sm:max-w-[320px] h-auto overflow-visible select-none"
@@ -368,8 +368,8 @@ export const TunerPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Bench: Telemetry, Action Cue, Mic Button & 6 Reference Pegs */}
-          <div className="md:col-span-6 space-y-3.5 text-center">
+          {/* Telemetry, Action Cue, Mic Button & 6 Reference Pegs */}
+          <div className="space-y-3.5 text-center">
             {/* Precision 3-Column Instrument Telemetry */}
             <div className="grid grid-cols-3 gap-2 max-w-sm mx-auto text-center">
               <div className="rounded-[10px] bg-[var(--bg-soft)] py-1.5 px-2">
