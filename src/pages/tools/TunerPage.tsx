@@ -216,8 +216,28 @@ export const TunerPage: React.FC = () => {
 
   return (
     <div className="space-y-4 max-w-xl landscape-expand mx-auto">
-      {/* Vernier-Caliper Precision Studio Tuner (2-Column Bench in Compact Phone Landscape) */}
-      <section className="surface-card rounded-[20px] p-4 sm:p-6 text-center space-y-4">
+      {/* Vernier-Caliper Precision Apple Music Tuner */}
+      <section
+        className="surface-card rounded-[24px] p-5 sm:p-6 text-center space-y-4 relative overflow-hidden transition-shadow duration-300"
+        style={
+          isInTune
+            ? {
+                boxShadow:
+                  '0 14px 36px -10px rgba(52, 199, 89, 0.32), 0 0 0 1px rgba(52, 199, 89, 0.35)',
+              }
+            : undefined
+        }
+      >
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-64 h-40 rounded-full blur-3xl transition-opacity duration-500 ${
+            isInTune
+              ? 'bg-[#34C759]/22 opacity-100'
+              : listening
+                ? 'bg-[#007AFF]/14 opacity-100'
+                : 'opacity-0'
+          }`}
+        />
         {/* Top Calibration Micro-Status Strip */}
         <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
           <span className="inline-flex items-center gap-1.5">

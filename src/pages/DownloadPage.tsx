@@ -263,12 +263,23 @@ export const DownloadPage: React.FC = () => {
       )}
 
       {/* Brand Hero */}
-      <section className="ios-group p-5 sm:p-6 text-center space-y-3.5">
-        <img
-          src="/pwa-192.png"
-          alt="指板光 FretGlow"
-          className="w-16 h-16 mx-auto rounded-[16px] border border-[var(--border-subtle)]"
-        />
+      <section
+        className="ios-group p-5 sm:p-6 text-center space-y-3.5 relative overflow-hidden"
+        style={{
+          backgroundImage: 'radial-gradient(circle at 50% 0%, rgba(250,45,72,0.11) 0%, transparent 65%)',
+        }}
+      >
+        <div className="relative inline-flex">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-2 rounded-[24px] bg-[#FA2D48]/22 blur-xl"
+          />
+          <img
+            src="/pwa-192.png"
+            alt="指板光 FretGlow"
+            className="relative w-[72px] h-[72px] mx-auto rounded-[18px] shadow-lg border border-white/40"
+          />
+        </div>
         <div className="space-y-1">
           <h1 className="text-[24px] font-bold tracking-tight text-[var(--text-primary)]">
             {t('指板光 · FretGlow', 'FretGlow Guitar')}

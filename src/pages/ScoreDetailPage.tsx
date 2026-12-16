@@ -146,13 +146,28 @@ export const ScoreDetailPage: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Apple Music Album-Style Header Card */}
-      <section className="ios-group p-5 space-y-4">
+      <section className="ios-group p-5 space-y-4 relative overflow-hidden">
         <div className="flex items-center gap-4">
-          {/* Studio Key Tile */}
-          <div className="w-20 h-20 rounded-[16px] shrink-0 flex flex-col items-center justify-center bg-[#161619] text-white border border-white/10 relative overflow-hidden font-readout">
-            <span className="absolute top-0 left-0 right-0 h-[2.5px] bg-[var(--accent)]" aria-hidden="true" />
-            <span className="text-[26px] font-bold leading-none tracking-tight">{song.key}</span>
-            <span className="text-[11px] font-medium text-zinc-400 mt-1">{song.timeSig}</span>
+          {/* Vibrant Apple Music Album Cover Artwork */}
+          <div
+            className="w-[84px] h-[84px] rounded-[20px] shrink-0 flex flex-col items-center justify-center text-white relative overflow-hidden font-readout"
+            style={{
+              background: 'linear-gradient(145deg, #1E102B 0%, #6D143C 45%, #FA2D48 92%, #FF6B4A 100%)',
+              boxShadow: '0 12px 26px -8px rgba(250, 45, 72, 0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-5 -right-5 w-16 h-16 rounded-full border border-white/25"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-2 -right-2 w-10 h-10 rounded-full border border-white/20"
+            />
+            <span className="relative text-[28px] font-black leading-none tracking-tight drop-shadow-xs">
+              {song.key}
+            </span>
+            <span className="relative text-[11px] font-semibold text-white/85 mt-1">{song.timeSig}</span>
           </div>
 
           <div className="min-w-0 flex-1">
@@ -185,14 +200,18 @@ export const ScoreDetailPage: React.FC = () => {
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             to={`/practice/${song.id}${capo !== song.capo ? `?capo=${capo}` : ''}`}
-            className="h-11 rounded-[12px] bg-[var(--accent)] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-80 transition-opacity"
+            className="h-11 rounded-[13px] text-white text-[15px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+            style={{
+              background: 'linear-gradient(135deg, #FA2D48 0%, #FF5E3A 100%)',
+              boxShadow: '0 8px 18px -6px rgba(250, 45, 72, 0.5)',
+            }}
           >
             <Play className="w-4 h-4 fill-current" />
             {t('开始跟弹', 'Play Along')}
           </Link>
           <Link
             to={`/score/${song.id}/live`}
-            className="h-11 rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent)] text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-70 transition-opacity"
+            className="h-11 rounded-[13px] bg-[var(--accent-soft)] text-[var(--accent)] text-[15px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
           >
             <Compass className="w-4 h-4" />
             {t('现场讲解', 'Live Guide')}

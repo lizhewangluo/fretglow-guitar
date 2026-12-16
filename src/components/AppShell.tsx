@@ -198,8 +198,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     <div
       className={`min-h-[100dvh] flex flex-col pt-[calc(var(--nav-h)+env(safe-area-inset-top,0px))] ${
         showBottomTabs
-          ? 'pb-[calc(var(--tab-h)+14px+env(safe-area-inset-bottom,0px))]'
-          : 'pb-[calc(20px+env(safe-area-inset-bottom,0px))]'
+          ? 'pb-[calc(var(--tab-h)+28px+env(safe-area-inset-bottom,0px))]'
+          : 'pb-[calc(24px+env(safe-area-inset-bottom,0px))]'
       }`}
     >
       {/* Crisp Adaptive Translucent iOS Navigation Bar */}
@@ -246,7 +246,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             {!isNativeApp && path !== '/download' && (
               <Link
                 to="/download"
-                className="h-8 px-2.5 rounded-full bg-[var(--bg-soft)] text-[var(--text-primary)] hover:text-[var(--accent)] text-[12px] font-semibold inline-flex items-center gap-1 active:scale-95 transition whitespace-nowrap"
+                className="h-8 px-3 rounded-full bg-[var(--bg-card)]/85 border border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)] text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-xs active:scale-95 transition whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                 <span>{t('下载 App', 'App')}</span>
@@ -309,131 +309,85 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </footer>
       )}
 
-      {/* Full-Width Translucent Bottom TabBar (Compact Horizontal Pills in Phone Landscape) */}
+      {/* Apple Music iOS 26 Floating Liquid-Glass Pill TabBar */}
       {showBottomTabs && (
         <nav
           aria-label="主导航"
-          className="fixed bottom-0 left-0 right-0 z-40 ios-tab-glass pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)]"
+          className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none px-3 pb-[max(10px,env(safe-area-inset-bottom,0px))] pl-[max(12px,env(safe-area-inset-left,0px))] pr-[max(12px,env(safe-area-inset-right,0px))]"
         >
-          <div className="max-w-xl mx-auto h-[var(--tab-h)] grid grid-cols-5 items-center">
+          <div className="pointer-events-auto max-w-[440px] mx-auto h-[var(--tab-h)] p-1.5 rounded-[28px] am-floating-dock grid grid-cols-5 items-center gap-0.5">
             <NavLink
               to="/"
               end
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && !coachOpen && (
-                    <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Music2 className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] font-medium leading-none">{t('曲谱', 'Library')}</span>
-                </>
-              )}
+              <Music2 className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="text-[10px] font-semibold leading-none">{t('曲谱', 'Library')}</span>
             </NavLink>
 
             <NavLink
               to="/training"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && !coachOpen && (
-                    <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Flame className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] font-medium leading-none">{t('练习', 'Practice')}</span>
-                </>
-              )}
+              <Flame className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="text-[10px] font-semibold leading-none">{t('练习', 'Practice')}</span>
             </NavLink>
 
             <NavLink
               to="/tools"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && !coachOpen && (
-                    <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <SlidersHorizontal className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] font-medium leading-none">{t('工具', 'Tools')}</span>
-                </>
-              )}
+              <SlidersHorizontal className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="text-[10px] font-semibold leading-none">{t('工具', 'Tools')}</span>
             </NavLink>
 
             <button
               type="button"
               onClick={() => (coachOpen ? closeCoach() : openCoach({ page: location.pathname }))}
-              className={`landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+              className={`landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
                 coachOpen
-                  ? 'text-[var(--accent)]'
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              {coachOpen && (
-                <span
-                  className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
-                  aria-hidden="true"
-                />
-              )}
-              <Headphones className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-              <span className="text-[10px] font-medium leading-none">{t('AI 陪练', 'AI Coach')}</span>
+              <Headphones className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="text-[10px] font-semibold leading-none">{t('AI 陪练', 'AI Coach')}</span>
             </button>
 
             <NavLink
               to="/auth"
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
-                `landscape-tab-item relative flex flex-col items-center justify-center gap-[3px] h-full transition-colors active:scale-95 ${
+                `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
                   isActive && !coachOpen
-                    ? 'text-[var(--accent)]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`
               }
             >
-              {({ isActive }) => (
-                <>
-                  {isActive && !coachOpen && (
-                    <span
-                      className="landscape-tab-indicator absolute top-0 w-5 h-[2px] rounded-full bg-[var(--accent)]"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <UserCircle2 className="w-[21px] h-[21px] stroke-[1.9] shrink-0" />
-                  <span className="text-[10px] font-medium leading-none">{t('我的', 'Account')}</span>
-                </>
-              )}
+              <UserCircle2 className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="text-[10px] font-semibold leading-none">{t('我的', 'Account')}</span>
             </NavLink>
           </div>
         </nav>

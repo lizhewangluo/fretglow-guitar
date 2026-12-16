@@ -239,7 +239,23 @@ export const MetronomePage: React.FC = () => {
 
   return (
     <div className="space-y-4 max-w-xl landscape-expand mx-auto">
-      <section className="surface-card rounded-[20px] p-4 sm:p-6 text-center space-y-4">
+      <section
+        className="surface-card rounded-[24px] p-5 sm:p-6 text-center space-y-4 relative overflow-hidden transition-shadow duration-300"
+        style={
+          playing
+            ? {
+                boxShadow:
+                  '0 14px 36px -10px rgba(250, 45, 72, 0.25), 0 0 0 1px rgba(250, 45, 72, 0.22)',
+              }
+            : undefined
+        }
+      >
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-64 h-40 rounded-full blur-3xl transition-opacity duration-500 ${
+            playing ? 'bg-[#FA2D48]/18 opacity-100' : 'opacity-0'
+          }`}
+        />
         {/* Top Precision Telemetry Row */}
         <div className="flex items-center justify-between text-[11px] font-readout text-[var(--text-muted)]">
           <span>

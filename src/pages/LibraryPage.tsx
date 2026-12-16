@@ -38,6 +38,45 @@ const KEY_TILE_GRADIENTS = [
   'linear-gradient(145deg, #5856D6 0%, #007AFF 100%)',
 ];
 
+const FEATURED_SHELF_IDS = [
+  {
+    id: 'sunny-day-1645',
+    tagZh: '黄金 1645',
+    tagEn: 'Pop Classic',
+    grad: 'linear-gradient(145deg, #0A84FF 0%, #38BDF8 55%, #5E5CE6 100%)',
+  },
+  {
+    id: 'chengdu-folk',
+    tagZh: '民谣必弹',
+    tagEn: 'Folk Favorite',
+    grad: 'linear-gradient(145deg, #FF6B35 0%, #FA2D48 60%, #9D174D 100%)',
+  },
+  {
+    id: 'ordinary-road',
+    tagZh: '4 和弦全曲',
+    tagEn: '4-Chord Hit',
+    grad: 'linear-gradient(145deg, #1E293B 0%, #3B82F6 60%, #06B6D4 100%)',
+  },
+  {
+    id: 'lanlianhua',
+    tagZh: '热血扫弦',
+    tagEn: 'Rock Strum',
+    grad: 'linear-gradient(145deg, #F59E0B 0%, #EA580C 58%, #BE123C 100%)',
+  },
+  {
+    id: 'moon-heart',
+    tagZh: '温暖弹唱',
+    tagEn: 'Warm Ballad',
+    grad: 'linear-gradient(145deg, #7C3AED 0%, #EC4899 65%, #FB7185 100%)',
+  },
+  {
+    id: 'romanza-classical',
+    tagZh: '古典指弹',
+    tagEn: 'Classical',
+    grad: 'linear-gradient(145deg, #059669 0%, #0D9488 58%, #0284C7 100%)',
+  },
+];
+
 export const LibraryPage: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -184,25 +223,41 @@ export const LibraryPage: React.FC = () => {
   ];
 
   const completedCount = dailyTasks.filter((d) => stats.completedDailyTasks.includes(d.id)).length;
+  const masteredCurriculumCount = CURRICULUM_LESSONS.filter((l) =>
+    stats.masteredLessons.includes(l.id)
+  ).length;
+  const curriculumPct = Math.round((masteredCurriculumCount / Math.max(1, CURRICULUM_LESSONS.length)) * 100);
+
+  const featuredShelfSongs = useMemo(() => {
+    return FEATURED_SHELF_IDS.map((cfg) => {
+      const song = CURATED_SONGS.find((s) => s.id === cfg.id);
+      return song ? { ...cfg, song } : null;
+    }).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, []);
 
   return (
     <div className="space-y-5">
-      {/* Native iOS Large Title Header */}
+      {/* Apple Music Editorial Large Title Header */}
       <div className="flex items-end justify-between gap-2 pt-0.5">
-        <h1 className="ios-large-title">{t('曲谱库', 'Library')}</h1>
+        <div>
+          <div className="text-[11px] font-semibold tracking-wider uppercase text-[var(--accent)]">
+            {t(`佳茵乐器 · ${CURATED_SONGS.length} 首交互曲谱`, `JIAYIN STUDIO · ${CURATED_SONGS.length} CHARTS`)}
+          </div>
+          <h1 className="ios-large-title mt-0.5">{t('曲谱库', 'Library')}</h1>
+        </div>
         <button
           type="button"
           onClick={() => setPosterOpen(true)}
-          className="inline-flex items-center gap-1 text-[14px] font-medium text-[var(--accent)] pb-1 active:opacity-50"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent)] mb-0.5 active:scale-95 transition"
         >
-          <Award className="w-4 h-4" />
+          <Award className="w-3.5 h-3.5" />
           <span>{t('打卡战报', 'Card')}</span>
         </button>
       </div>
 
-      {/* Native iOS UISearchBar */}
+      {/* Elevated Apple Music Pill SearchBar */}
       <div className="relative">
-        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -210,87 +265,155 @@ export const LibraryPage: React.FC = () => {
             `搜索 ${CURATED_SONGS.length} 首完整曲谱（曲名、歌手、和弦或调性）`,
             `Search ${CURATED_SONGS.length} full interactive charts...`
           )}
-          className="w-full h-10 pl-9 pr-9 ios-search-field text-[15px] placeholder:text-[var(--text-muted)] focus:outline-none"
+          className="w-full h-11 pl-10 pr-10 rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] shadow-xs text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
         />
         {query && (
           <button
             type="button"
             onClick={() => setQuery('')}
             aria-label="清除搜索"
-            className="w-5 h-5 rounded-full bg-[var(--text-muted)]/30 text-[var(--bg-card)] inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2"
+            className="w-5 h-5 rounded-full bg-[var(--text-muted)]/30 text-[var(--bg-card)] inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2"
           >
             <X className="w-3 h-3" />
           </button>
         )}
       </div>
 
-      {/* 1-Tap Essential Quick Dock (Vibrant Apple iOS 4-Color Icons) */}
+      {/* 1-Tap Glossy Apple iOS Control-Center Quick Dock */}
       {!query.trim() && (
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-4 gap-2.5">
           {[
-            { to: '/tools/tuner', icon: Gauge, bg: '#007AFF', label: t('调音器', 'Tuner') },
-            { to: '/tools/metronome', icon: Activity, bg: '#FF9500', label: t('节拍器', 'Beat') },
-            { to: '/tools/chords', icon: BookOpen, bg: '#FA2D48', label: t('查和弦', 'Chords') },
-            { to: '/studio', icon: Clapperboard, bg: '#5856D6', label: t('AI 讲题', 'AI Studio') },
+            {
+              to: '/tools/tuner',
+              icon: Gauge,
+              bg: 'linear-gradient(145deg, #0A84FF 0%, #38BDF8 100%)',
+              glow: 'rgba(10, 132, 255, 0.34)',
+              label: t('调音器', 'Tuner'),
+              sub: t('秒调准', 'Tune'),
+            },
+            {
+              to: '/tools/metronome',
+              icon: Activity,
+              bg: 'linear-gradient(145deg, #FF9500 0%, #FFB800 100%)',
+              glow: 'rgba(255, 149, 0, 0.34)',
+              label: t('节拍器', 'Beat'),
+              sub: t('稳节奏', 'Tempo'),
+            },
+            {
+              to: '/tools/chords',
+              icon: BookOpen,
+              bg: 'linear-gradient(145deg, #FA2D48 0%, #FF5E7E 100%)',
+              glow: 'rgba(250, 45, 72, 0.34)',
+              label: t('查和弦', 'Chords'),
+              sub: t('看指法', 'Shapes'),
+            },
+            {
+              to: '/studio',
+              icon: Clapperboard,
+              bg: 'linear-gradient(145deg, #5856D6 0%, #8B5CF6 100%)',
+              glow: 'rgba(88, 86, 214, 0.34)',
+              label: t('AI 讲题', 'AI Studio'),
+              sub: t('拍题讲', 'Tutor'),
+            },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.to}
                 to={item.to}
-                className="ios-group py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform"
+                className="ios-group am-card-lift py-3 px-1.5 flex flex-col items-center justify-center gap-1.5 active:scale-95"
               >
                 <span
-                  className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shadow-xs"
-                  style={{ background: item.bg }}
+                  className="w-11 h-11 rounded-[14px] text-white inline-flex items-center justify-center relative overflow-hidden"
+                  style={{
+                    background: item.bg,
+                    boxShadow: `0 7px 15px -4px ${item.glow}, inset 0 1px 0 rgba(255,255,255,0.4)`,
+                  }}
                 >
-                  <Icon className="w-5 h-5" />
+                  <Icon className="w-[21px] h-[21px] stroke-[2.1]" />
                 </span>
-                <span className="text-[12px] font-semibold text-[var(--text-primary)] truncate">
-                  {item.label}
-                </span>
+                <div className="text-center leading-tight">
+                  <div className="text-[12.5px] font-bold text-[var(--text-primary)] truncate">
+                    {item.label}
+                  </div>
+                  <div className="text-[10px] font-medium text-[var(--text-muted)] mt-0.5 truncate">
+                    {item.sub}
+                  </div>
+                </div>
               </Link>
             );
           })}
         </div>
       )}
 
-      {/* Compact Featured Card (Vibrant Apple Music Gradient + Instant Acoustic Preview) */}
+      {/* Apple Music Vinyl Editorial Hero Card (Canon + Live Spinning Record & EQ Bars) */}
       {!query.trim() && (
         <section
-          className="rounded-[20px] p-4 sm:p-5 text-white shadow-sm relative overflow-hidden space-y-3"
+          className="rounded-[24px] p-4 sm:p-5 text-white relative overflow-hidden space-y-3.5"
           style={{
-            background: 'linear-gradient(135deg, #1E1B2E 0%, #5B1A33 52%, #FA2D48 100%)',
+            background: 'linear-gradient(135deg, #1E102B 0%, #6D143C 48%, #FA2D48 92%, #FF6B4A 100%)',
+            boxShadow: '0 16px 36px -10px rgba(250, 45, 72, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
           }}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold text-white/80">
-                {t('新手第一首 · 跟着红线就能弹', 'START HERE · FOLLOW THE LIGHTS')}
+          {/* Ambient radial specular glow */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-12 -right-8 w-44 h-44 rounded-full bg-white/15 blur-2xl"
+          />
+
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[10.5px] font-bold tracking-wide text-white/95">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FFD60A]" aria-hidden="true" />
+                {t('新手第一首 · 跟着红线就能弹', 'START HERE · PLAY ALONG')}
               </div>
-              <h2 className="text-[20px] sm:text-[22px] font-bold tracking-tight mt-0.5 leading-tight text-white">
+              <h2 className="text-[22px] sm:text-[24px] font-extrabold tracking-tight leading-tight text-white truncate">
                 {canon.title}
               </h2>
-              <p className="text-[12px] text-white/80 font-readout mt-0.5 truncate">
-                {canon.key} 调 · {canon.bpm} BPM{canon.capo > 0 ? ` · Capo ${canon.capo}` : ''}
+              <p className="text-[12px] text-white/80 font-readout truncate">
+                {canon.key} 调 · {canon.bpm} BPM{canon.capo > 0 ? ` · Capo ${canon.capo}` : ''} · 经典分解入门
               </p>
             </div>
+
+            {/* Interactive Spinning Apple Music Vinyl Disc */}
             <button
               type="button"
-              onClick={() => setUploadOpen(true)}
-              className="shrink-0 h-8 px-3 rounded-full bg-white/15 backdrop-blur-md text-[12px] font-semibold text-white inline-flex items-center gap-1 active:bg-white/25 transition"
+              onClick={toggleHeroPreview}
+              aria-label={previewPlaying ? '暂停黑胶试听' : '点击黑胶试听卡农'}
+              className="relative w-[76px] h-[76px] sm:w-[84px] sm:h-[84px] shrink-0 active:scale-95 transition-transform"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span>{t('拍谱导入', 'Import')}</span>
+              <svg
+                viewBox="0 0 88 88"
+                className={`w-full h-full drop-shadow-lg ${previewPlaying ? 'am-vinyl-spinning' : ''}`}
+              >
+                <defs>
+                  <radialGradient id="fgVinylGrad" cx="38%" cy="32%" r="70%">
+                    <stop offset="0%" stopColor="#3F3F46" />
+                    <stop offset="48%" stopColor="#18181B" />
+                    <stop offset="100%" stopColor="#09090B" />
+                  </radialGradient>
+                </defs>
+                <circle cx="44" cy="44" r="42" fill="url(#fgVinylGrad)" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+                <circle cx="44" cy="44" r="34" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="0.7" />
+                <circle cx="44" cy="44" r="27" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="0.7" />
+                <circle cx="44" cy="44" r="20" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="0.7" />
+                {/* Specular light sweep on vinyl */}
+                <path d="M 18 24 A 34 34 0 0 1 56 12" fill="none" stroke="rgba(255,255,255,0.26)" strokeWidth="2.4" strokeLinecap="round" />
+                <circle cx="44" cy="44" r="15" fill="#FA2D48" stroke="rgba(255,255,255,0.5)" strokeWidth="1" />
+                <text x="44" y="48.5" textAnchor="middle" fill="#FFFFFF" fontSize="12" fontWeight="800">
+                  C
+                </text>
+              </svg>
             </button>
           </div>
 
-          <div className="rounded-[14px] bg-black/25 backdrop-blur-md p-2.5 flex items-center gap-3">
+          {/* Frosted Glass Acoustic Preview Bar */}
+          <div className="relative rounded-[16px] bg-black/25 backdrop-blur-md border border-white/15 p-2.5 flex items-center gap-3">
             <button
               type="button"
               onClick={toggleHeroPreview}
               aria-label={previewPlaying ? '暂停试听' : '试听原声卡农'}
-              className="w-9 h-9 rounded-full bg-white text-[#FA2D48] inline-flex items-center justify-center shrink-0 active:scale-95 transition-transform shadow-sm"
+              className="w-9 h-9 rounded-full bg-white text-[#FA2D48] inline-flex items-center justify-center shrink-0 active:scale-95 transition-transform shadow-md"
             >
               {previewPlaying ? (
                 <Pause className="w-4 h-4 fill-current" />
@@ -300,39 +423,150 @@ export const LibraryPage: React.FC = () => {
             </button>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between text-[12px] font-medium">
-                <span className="truncate text-white/95">
-                  {previewPlaying
-                    ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
-                    : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
+                <span className="truncate text-white/95 inline-flex items-center gap-1.5">
+                  {previewPlaying && (
+                    <span className="inline-flex items-end gap-[2px] h-3 shrink-0" aria-hidden="true">
+                      <span className="w-[2.5px] h-3 rounded-full bg-white am-eq-bar" />
+                      <span className="w-[2.5px] h-2 rounded-full bg-white am-eq-bar" style={{ animationDelay: '0.18s' }} />
+                      <span className="w-[2.5px] h-2.5 rounded-full bg-white am-eq-bar" style={{ animationDelay: '0.35s' }} />
+                    </span>
+                  )}
+                  <span className="truncate">
+                    {previewPlaying
+                      ? `${t('正在示范', 'Playing')} · ${canonMeasures[Math.max(0, previewStep - 1)]?.chord ?? 'C'} 和弦`
+                      : t('点一下，先听原声《卡农》', 'Tap to hear Acoustic Canon')}
+                  </span>
                 </span>
                 <span className="shrink-0 whitespace-nowrap text-white/75 font-readout ml-2 text-[11px]">
                   {previewStep}/{canonMeasures.length}
                 </span>
               </div>
-              <div className="mt-1.5 h-1 w-full rounded-full bg-white/20 overflow-hidden">
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
                 <div
-                  className="h-full bg-white transition-all duration-300"
-                  style={{ width: `${(previewStep / canonMeasures.length) * 100}%` }}
+                  className="h-full rounded-full bg-white transition-all duration-300"
+                  style={{ width: `${Math.max(6, (previewStep / canonMeasures.length) * 100)}%` }}
                 />
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="shrink-0 h-8 px-2.5 rounded-full bg-white/15 hover:bg-white/25 text-[11.5px] font-semibold text-white inline-flex items-center gap-1 transition"
+            >
+              <Upload className="w-3 h-3" />
+              <span className="hidden sm:inline">{t('拍谱导入', 'Import')}</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="relative grid grid-cols-2 gap-2.5">
             <Link
               to="/practice/canon-c"
-              className="h-10 rounded-[11px] bg-white text-[#FA2D48] text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:opacity-85 transition"
+              className="h-10 rounded-[13px] bg-white text-[#FA2D48] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 shadow-md active:scale-[0.98] transition"
             >
               <Play className="w-4 h-4 fill-current" />
               {t('直接跟弹', 'Play Along')}
             </Link>
             <Link
               to="/score/canon-c/live"
-              className="h-10 rounded-[11px] bg-white/18 backdrop-blur-md hover:bg-white/25 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition"
+              className="h-10 rounded-[13px] bg-white/18 backdrop-blur-md border border-white/20 hover:bg-white/25 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
             >
               <Compass className="w-4 h-4" />
               {t('1 分钟看懂谱', 'Quick Guide')}
             </Link>
+          </div>
+        </section>
+      )}
+
+      {/* Apple Music Editorial Album Shelf (精选热门唱片墙) */}
+      {!query.trim() && featuredShelfSongs.length > 0 && (
+        <section className="space-y-2.5">
+          <div className="flex items-baseline justify-between px-1">
+            <h2 className="text-[18px] font-bold tracking-tight text-[var(--text-primary)]">
+              {t('精选热门 · 点封面直接弹', 'Top Picks for Guitarists')}
+            </h2>
+            <span className="text-[12px] font-medium text-[var(--text-muted)]">
+              {t('左右滑看更多', 'Swipe')}
+            </span>
+          </div>
+
+          <div className="flex items-stretch gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1 -mx-1 px-1">
+            {featuredShelfSongs.map(({ song, tagZh, tagEn, grad }) => {
+              const shortTitle = song.title.split('（')[0].trim();
+              return (
+                <div
+                  key={song.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/score/${song.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      navigate(`/score/${song.id}`);
+                    }
+                  }}
+                  className="w-[144px] sm:w-[156px] shrink-0 snap-start cursor-pointer group space-y-2"
+                >
+                  {/* Square Apple Music Album Artwork */}
+                  <div
+                    className="aspect-square rounded-[20px] p-3 text-white relative overflow-hidden flex flex-col justify-between am-card-lift"
+                    style={{
+                      background: grad,
+                      boxShadow: '0 10px 24px -8px rgba(15, 23, 42, 0.28), inset 0 1px 0 rgba(255,255,255,0.32)',
+                    }}
+                  >
+                    {/* Subtle SVG fretboard & vinyl geometry overlay */}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 140 140"
+                      className="pointer-events-none absolute inset-0 w-full h-full opacity-20"
+                    >
+                      <circle cx="118" cy="118" r="56" fill="none" stroke="white" strokeWidth="1.2" />
+                      <circle cx="118" cy="118" r="38" fill="none" stroke="white" strokeWidth="0.9" />
+                      <line x1="0" y1="34" x2="140" y2="34" stroke="white" strokeWidth="0.6" />
+                      <line x1="0" y1="54" x2="140" y2="54" stroke="white" strokeWidth="0.6" />
+                      <line x1="0" y1="74" x2="140" y2="74" stroke="white" strokeWidth="0.6" />
+                    </svg>
+
+                    <div className="relative flex items-center justify-between gap-1">
+                      <span className="px-2 py-0.5 rounded-full bg-black/22 backdrop-blur-md text-[10px] font-bold">
+                        {lang === 'zh' ? tagZh : tagEn}
+                      </span>
+                      <span className="text-[10.5px] font-bold font-readout text-white/85">
+                        {song.bpm} BPM
+                      </span>
+                    </div>
+
+                    <div className="relative flex items-end justify-between gap-1">
+                      <div className="leading-none">
+                        <div className="text-[28px] font-black tracking-tight font-readout drop-shadow-xs">
+                          {song.key}
+                        </div>
+                        <div className="text-[10px] font-semibold text-white/80 mt-0.5">
+                          {song.timeSig} · {song.capo > 0 ? `Capo ${song.capo}` : t('原调', 'Open')}
+                        </div>
+                      </div>
+                      <Link
+                        to={`/practice/${song.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={t(`直接跟弹 ${shortTitle}`, `Play ${shortTitle}`)}
+                        className="w-9 h-9 rounded-full bg-white/92 text-[#FA2D48] inline-flex items-center justify-center shadow-md group-hover:scale-105 active:scale-95 transition-transform"
+                      >
+                        <Play className="w-4 h-4 fill-current ml-0.5" />
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="px-0.5 min-w-0">
+                    <div className="text-[13.5px] font-bold text-[var(--text-primary)] truncate">
+                      {shortTitle}
+                    </div>
+                    <div className="text-[11.5px] text-[var(--text-muted)] truncate">
+                      {song.artist} · {'★'.repeat(song.difficulty)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
@@ -418,35 +652,52 @@ export const LibraryPage: React.FC = () => {
         </section>
       )}
 
-      {/* Zero-Basis Guided Curriculum Entry Banner */}
+      {/* Zero-Basis Guided Curriculum Station Banner (Apple Music Course Card) */}
       {!query.trim() && (
         <Link
           to="/training"
-          className="ios-group px-4 py-3.5 flex items-center gap-3 active:bg-[var(--ios-fill)] transition-colors"
+          className="ios-group am-card-lift p-4 flex items-center gap-3.5 relative overflow-hidden active:scale-[0.99]"
+          style={{
+            backgroundImage: 'linear-gradient(120deg, rgba(250,45,72,0.06) 0%, rgba(255,149,0,0.05) 55%, transparent 100%)',
+          }}
         >
           <span
-            className="w-10 h-10 rounded-[12px] text-white inline-flex items-center justify-center shrink-0 shadow-xs"
-            style={{ background: 'linear-gradient(135deg, #FA2D48 0%, #FF9500 100%)' }}
+            className="w-12 h-12 rounded-[15px] text-white inline-flex items-center justify-center shrink-0"
+            style={{
+              background: 'linear-gradient(145deg, #FA2D48 0%, #FF9500 100%)',
+              boxShadow: '0 8px 18px -5px rgba(250, 45, 72, 0.42), inset 0 1px 0 rgba(255,255,255,0.4)',
+            }}
           >
-            <GraduationCap className="w-5 h-5" />
+            <GraduationCap className="w-6 h-6" />
           </span>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex items-center gap-1.5">
-              <span className="text-[14.5px] font-bold text-[var(--text-primary)] truncate">
+              <span className="text-[15px] font-bold text-[var(--text-primary)] truncate">
                 {t('零基础从头学 · 42 关系统教程', 'Zero-to-Fluent · 42 Guided Lessons')}
               </span>
-              <span className="px-1.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-bold shrink-0">
+              <span className="px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-bold shrink-0">
                 {t('民谣+电吉', '2 Tracks')}
               </span>
             </div>
-            <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">
-              {t(
-                `手把手一关一关学，带真琴节拍跟练（已通关 ${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length}）`,
-                `Step-by-step interactive lessons (${CURRICULUM_LESSONS.filter((l) => stats.masteredLessons.includes(l.id)).length}/${CURRICULUM_LESSONS.length} done)`
-              )}
+            <div className="flex items-center gap-2">
+              <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-soft)] overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-300"
+                  style={{
+                    width: `${Math.max(4, curriculumPct)}%`,
+                    background: 'linear-gradient(90deg, #FA2D48 0%, #FF9500 100%)',
+                  }}
+                />
+              </div>
+              <span className="text-[11px] font-semibold font-readout text-[var(--text-muted)] shrink-0">
+                {masteredCurriculumCount}/{CURRICULUM_LESSONS.length} {t('关', 'done')}
+              </span>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-[var(--ios-chevron)] shrink-0" />
+          <span className="shrink-0 h-8 px-3 rounded-full bg-[var(--accent)] text-white text-[12px] font-semibold inline-flex items-center gap-0.5 shadow-xs">
+            <span>{masteredCurriculumCount > 0 ? t('继续', 'Resume') : t('开练', 'Start')}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </span>
         </Link>
       )}
 
@@ -618,13 +869,20 @@ export const LibraryPage: React.FC = () => {
                     }}
                     className="flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--bg-soft)]/50 active:bg-[var(--ios-fill)] transition-colors cursor-pointer relative"
                   >
-                    {/* Vibrant Apple Music Artwork Key Tile */}
+                    {/* Vibrant Apple Music Artwork Key Tile with Subtle Vinyl Ring Sheen */}
                     <div
-                      className="w-11 h-11 rounded-[10px] shrink-0 flex flex-col items-center justify-center text-white shadow-xs font-readout"
-                      style={{ background: tileGrad }}
+                      className="w-12 h-12 rounded-[13px] shrink-0 flex flex-col items-center justify-center text-white relative overflow-hidden font-readout"
+                      style={{
+                        background: tileGrad,
+                        boxShadow: '0 6px 14px -5px rgba(15, 23, 42, 0.25), inset 0 1px 0 rgba(255,255,255,0.35)',
+                      }}
                     >
-                      <span className="text-[15px] font-bold leading-none">{song.key}</span>
-                      <span className="text-[9px] font-semibold opacity-85 mt-0.5">{song.timeSig}</span>
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -bottom-3 -right-3 w-9 h-9 rounded-full border border-white/25"
+                      />
+                      <span className="relative text-[15.5px] font-extrabold leading-none">{song.key}</span>
+                      <span className="relative text-[9px] font-semibold opacity-90 mt-0.5">{song.timeSig}</span>
                     </div>
 
                     <div className="flex-1 min-w-0">

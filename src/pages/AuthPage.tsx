@@ -55,6 +55,7 @@ export const AuthPage: React.FC = () => {
     voice,
     setVoice,
     user,
+    stats,
     authLoading,
     registerEmailCloud,
     loginEmailCloud,
@@ -302,44 +303,75 @@ export const AuthPage: React.FC = () => {
         <h1 className="ios-large-title">{t('我的', 'Account')}</h1>
       </div>
 
-      {/* Apple ID-Style Profile Banner */}
-      <section className="ios-group p-4 flex items-center gap-3.5">
-        <div
-          className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white shadow-xs"
-          style={{
-            background: user.loggedIn
-              ? 'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)'
-              : 'linear-gradient(145deg, #8E8E93 0%, #636366 100%)',
-          }}
-        >
-          <User className="w-7 h-7" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[19px] font-semibold text-[var(--text-primary)] truncate">
-              {user.loggedIn ? user.displayName : t('未登录琴友', 'Guest Guitarist')}
-            </span>
-            {user.loggedIn && (user.ambassadorLevel || 0) >= 1 ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
-                <Crown className="w-3 h-3" /> 推广大使
-              </span>
-            ) : user.loggedIn && user.isFriend ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[11px] font-semibold">
-                <CheckCircle2 className="w-3 h-3" /> 佳茵好友
-              </span>
-            ) : user.isPro ? (
-              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
-                <Crown className="w-3 h-3" /> Pro
-              </span>
-            ) : null}
+      {/* Apple ID / Apple Music Profile Card with Live Practice Stats */}
+      <section
+        className="ios-group p-4 sm:p-5 space-y-4 relative overflow-hidden"
+        style={{
+          backgroundImage: 'linear-gradient(135deg, rgba(250,45,72,0.06) 0%, rgba(255,149,0,0.04) 48%, transparent 100%)',
+        }}
+      >
+        <div className="flex items-center gap-3.5">
+          <div
+            className="w-14 h-14 rounded-full shrink-0 flex items-center justify-center text-white"
+            style={{
+              background: user.loggedIn
+                ? 'linear-gradient(145deg, #FA2D48 0%, #FF6B5B 100%)'
+                : 'linear-gradient(145deg, #8E8E93 0%, #636366 100%)',
+              boxShadow: user.loggedIn
+                ? '0 8px 20px -5px rgba(250, 45, 72, 0.48), inset 0 1px 0 rgba(255,255,255,0.4)'
+                : undefined,
+            }}
+          >
+            <User className="w-7 h-7" />
           </div>
-          <p className="text-[13px] text-[var(--text-muted)] truncate mt-0.5">
-            {user.loggedIn
-              ? user.email
-                ? `${user.email} · ${user.reviveStatus?.badgeText || '已验证邮箱'}`
-                : user.reviveStatus?.badgeText || '佳茵统一账号'
-              : t('用 QQ 邮箱/常用邮箱真验证码注册，与《词海擂台》双端互通', 'Verify with email to sync FretGlow & Word PK')}
-          </p>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[19px] font-bold text-[var(--text-primary)] truncate">
+                {user.loggedIn ? user.displayName : t('未登录琴友', 'Guest Guitarist')}
+              </span>
+              {user.loggedIn && (user.ambassadorLevel || 0) >= 1 ? (
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
+                  <Crown className="w-3 h-3" /> 推广大使
+                </span>
+              ) : user.loggedIn && user.isFriend ? (
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-ok-soft)] text-[var(--color-ok)] text-[11px] font-semibold">
+                  <CheckCircle2 className="w-3 h-3" /> 佳茵好友
+                </span>
+              ) : user.isPro ? (
+                <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[var(--color-warn-soft)] text-[var(--color-warn)] text-[11px] font-semibold">
+                  <Crown className="w-3 h-3" /> Pro
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[13px] text-[var(--text-muted)] truncate mt-0.5">
+              {user.loggedIn
+                ? user.email
+                  ? `${user.email} · ${user.reviveStatus?.badgeText || '已验证邮箱'}`
+                  : user.reviveStatus?.badgeText || '佳茵统一账号'
+                : t('用 QQ 邮箱/常用邮箱真验证码注册，与《词海擂台》双端互通', 'Verify with email to sync FretGlow & Word PK')}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[var(--ios-separator)]">
+          <div className="rounded-[12px] bg-[var(--bg-soft)]/70 py-2 px-2 text-center">
+            <div className="text-[17px] font-extrabold font-readout text-[var(--accent)] leading-none">
+              {stats.streakDays}
+            </div>
+            <div className="text-[10.5px] text-[var(--text-muted)] mt-1">{t('连续打卡(天)', 'Day Streak')}</div>
+          </div>
+          <div className="rounded-[12px] bg-[var(--bg-soft)]/70 py-2 px-2 text-center">
+            <div className="text-[17px] font-extrabold font-readout text-[var(--text-primary)] leading-none">
+              {Math.round(Object.values(stats.minutesByCategory).reduce((a, b) => a + b, 0))}
+            </div>
+            <div className="text-[10.5px] text-[var(--text-muted)] mt-1">{t('累计练琴(分)', 'Practice Min')}</div>
+          </div>
+          <div className="rounded-[12px] bg-[var(--bg-soft)]/70 py-2 px-2 text-center">
+            <div className="text-[17px] font-extrabold font-readout text-[#34C759] leading-none">
+              {stats.masteredLessons.length}
+            </div>
+            <div className="text-[10.5px] text-[var(--text-muted)] mt-1">{t('已通关关卡', 'Lessons')}</div>
+          </div>
         </div>
       </section>
 

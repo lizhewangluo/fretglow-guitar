@@ -47,29 +47,9 @@ export const ToolsHubPage: React.FC = () => {
 
   const essentialTools: ToolDef[] = [
     {
-      to: '/tools/tuner',
-      icon: Gauge,
-      bg: '#007AFF',
-      titleZh: '调音器',
-      titleEn: 'Tuner',
-      subZh: '打开麦克风拨弦，看游标刻度秒把吉他调准',
-      subEn: 'Pluck any string with vernier gauge precision',
-      valueZh: '最常用',
-      valueEn: 'Top',
-    },
-    {
-      to: '/tools/metronome',
-      icon: Activity,
-      bg: '#FF9500',
-      titleZh: '节拍器',
-      titleEn: 'Metronome',
-      subZh: 'Web Audio 硬件时钟稳节奏，支持连点测歌速与反拍',
-      subEn: 'Hardware-clock tempo, tap BPM & backbeat',
-    },
-    {
       to: '/tools/chords',
       icon: BookOpen,
-      bg: '#FA2D48',
+      bg: 'linear-gradient(145deg, #FA2D48 0%, #FF5E7E 100%)',
       titleZh: '和弦速查',
       titleEn: 'Chord Finder',
       subZh: '点一下直接看手指按哪格、听真琴原声',
@@ -80,7 +60,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/tools/checkup',
       icon: ShieldCheck,
-      bg: '#34C759',
+      bg: 'linear-gradient(145deg, #34C759 0%, #10B981 100%)',
       titleZh: '吉他声音体检',
       titleEn: 'Guitar Checkup',
       subZh: '10 秒逐弦听诊，查出打品或哑音',
@@ -89,7 +69,7 @@ export const ToolsHubPage: React.FC = () => {
     {
       to: '/studio',
       icon: Clapperboard,
-      bg: 'linear-gradient(135deg, #FA2D48 0%, #5856D6 100%)',
+      bg: 'linear-gradient(145deg, #FA2D48 0%, #5856D6 100%)',
       titleZh: 'AI 名师白板讲题',
       titleEn: 'AI Step-by-Step Tutor',
       subZh: '拍作业题或吉他问题，分步图文拆解讲透',
@@ -188,14 +168,76 @@ export const ToolsHubPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div className="pt-0.5">
-        <h1 className="ios-large-title">{t('工具箱', 'Tools')}</h1>
-        <p className="text-[13.5px] text-[var(--text-muted)] mt-1">
+        <div className="text-[11px] font-semibold tracking-wider uppercase text-[var(--accent)]">
+          {t('佳茵乐器 · 免费练琴套件', 'JIAYIN STUDIO · TOOLKIT')}
+        </div>
+        <h1 className="ios-large-title mt-0.5">{t('工具箱', 'Tools')}</h1>
+        <p className="text-[13px] text-[var(--text-muted)] mt-1">
           {t('挑你现在要用的点进去，全部永久免费', 'Studio utilities for daily practice — always free')}
         </p>
       </div>
 
+      {/* Apple Control-Center Style Featured 2-Card Instrument Hero Row */}
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => navigate('/tools/tuner')}
+          className="rounded-[22px] p-4 text-left text-white relative overflow-hidden am-card-lift active:scale-[0.97]"
+          style={{
+            background: 'linear-gradient(145deg, #007AFF 0%, #0EA5E9 62%, #38BDF8 100%)',
+            boxShadow: '0 12px 26px -8px rgba(0, 122, 255, 0.44), inset 0 1px 0 rgba(255,255,255,0.35)',
+          }}
+        >
+          <Gauge className="pointer-events-none absolute -right-3 -bottom-3 w-24 h-24 text-white/15" />
+          <div className="relative space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="w-10 h-10 rounded-[13px] bg-white/20 backdrop-blur-md inline-flex items-center justify-center">
+                <Gauge className="w-5 h-5 text-white" />
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold">
+                {t('最常用', 'TOP')}
+              </span>
+            </div>
+            <div>
+              <div className="text-[17px] font-extrabold tracking-tight">{t('调音器', 'Tuner')}</div>
+              <div className="text-[11.5px] text-white/85 mt-0.5 leading-snug">
+                {t('游标指针 · 拨弦秒准', 'Vernier gauge · Instant')}
+              </div>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/tools/metronome')}
+          className="rounded-[22px] p-4 text-left text-white relative overflow-hidden am-card-lift active:scale-[0.97]"
+          style={{
+            background: 'linear-gradient(145deg, #FF9500 0%, #FF6B35 62%, #FA2D48 100%)',
+            boxShadow: '0 12px 26px -8px rgba(255, 107, 53, 0.44), inset 0 1px 0 rgba(255,255,255,0.35)',
+          }}
+        >
+          <Activity className="pointer-events-none absolute -right-3 -bottom-3 w-24 h-24 text-white/15" />
+          <div className="relative space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="w-10 h-10 rounded-[13px] bg-white/20 backdrop-blur-md inline-flex items-center justify-center">
+                <Activity className="w-5 h-5 text-white" />
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-bold font-readout">
+                BPM
+              </span>
+            </div>
+            <div>
+              <div className="text-[17px] font-extrabold tracking-tight">{t('节拍器', 'Metronome')}</div>
+              <div className="text-[11.5px] text-white/85 mt-0.5 leading-snug">
+                {t('硬件时钟 · 连点测速', 'Web Audio · Tap BPM')}
+              </div>
+            </div>
+          </div>
+        </button>
+      </div>
+
       <div>
-        <div className="ios-section-header">{t('每天练琴必用', 'EVERYDAY ESSENTIALS')}</div>
+        <div className="ios-section-header">{t('练琴常用助手', 'PRACTICE ESSENTIALS')}</div>
         {renderGroup(essentialTools)}
       </div>
 
