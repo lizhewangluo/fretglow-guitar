@@ -30,7 +30,12 @@ const copyIfExists = (sourceCandidates, destName) => {
   return false;
 };
 
+const versionTag = String(manifest.version || '').replace(/[^a-zA-Z0-9._-]/g, '');
 copyIfExists([manifest.apk?.fileName, 'FretGlow-Android.apk'], 'FretGlow-Android.apk');
 copyIfExists([manifest.ipa?.fileName, 'FretGlow-iOS.ipa'], 'FretGlow-iOS.ipa');
+if (versionTag) {
+  copyIfExists([manifest.apk?.fileName, 'FretGlow-Android.apk'], `FretGlow-${versionTag}-Android.apk`);
+  copyIfExists([manifest.ipa?.fileName, 'FretGlow-iOS.ipa'], `FretGlow-${versionTag}-iOS.ipa`);
+}
 fs.copyFileSync(manifestPath, path.join(distDownloadsDir, 'version.json'));
 console.log(`[stage-downloads] staged version.json (${manifest.version || 'unknown'}) -> dist/downloads/`);
