@@ -16,6 +16,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { GuestTrialBanner } from './MandatoryAuthGate';
+import {
+  getNavHistoryStack,
+  syncNavHistory,
+  type NavHistoryEntry,
+} from '../utils/navHistory';
 
 const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
   '/tools/checkup': { zh: '吉他声音体检', en: 'Guitar Checkup' },
@@ -30,11 +35,6 @@ const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
 };
 
 const ROOT_TAB_PATHS = new Set(['/', '/training', '/tools', '/auth']);
-
-interface HistoryEntry {
-  key: string;
-  pathname: string;
-}
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const {
@@ -53,36 +53,26 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const navigate = useNavigate();
   const navType = useNavigationType();
   const [scrolled, setScrolled] = useState(false);
-  const [historyStack, setHistoryStack] = useState<HistoryEntry[]>(() => [
-    { key: location.key, pathname: location.pathname },
-  ]);
+  const [historyStack, setHistoryStack] = useState<NavHistoryEntry[]>(() => {
+    const existing = getNavHistoryStack();
+    return existing.length > 0
+      ? existing
+      : [{ key: location.key, pathname: location.pathname, search: location.search }];
+  });
 
   const isNativeApp = Capacitor.isNativePlatform();
 
-  // Track real in-app navigation stack so Back ALWAYS returns to the actual source page
-  // (e.g. 曲谱库 -> 调音器 -> Back returns to 曲谱库, NOT hardcoded 工具箱!)
+  // Synchronize the universal in-app navigation stack so Back ALWAYS returns to the exact source page
+  // (including when entering /training, /tools, or /auth from an in-page card instead of the bottom TabBar!)
   useEffect(() => {
-    const cur: HistoryEntry = { key: location.key, pathname: location.pathname };
-    setHistoryStack((prev) => {
-      if (ROOT_TAB_PATHS.has(cur.pathname)) {
-        return [cur];
-      }
-      if (navType === 'POP') {
-        const idx = prev.findIndex((e) => e.key === cur.key);
-        if (idx >= 0) return prev.slice(0, idx + 1);
-        const lastSamePath = [...prev].reverse().findIndex((e) => e.pathname === cur.pathname);
-        if (lastSamePath >= 0) return prev.slice(0, prev.length - lastSamePath);
-        return prev.length > 1 ? prev.slice(0, -1) : [cur];
-      }
-      if (navType === 'REPLACE') {
-        return prev.length > 0 ? [...prev.slice(0, -1), cur] : [cur];
-      }
-      // PUSH
-      const top = prev[prev.length - 1];
-      if (top && top.key === cur.key && top.pathname === cur.pathname) return prev;
-      return [...prev, cur];
-    });
-  }, [location.key, location.pathname, navType]);
+    const isTabSwitch = Boolean((location.state as { tabSwitch?: boolean } | null)?.tabSwitch);
+    const next = syncNavHistory(
+      { key: location.key, pathname: location.pathname, search: location.search },
+      navType,
+      isTabSwitch
+    );
+    setHistoryStack(next);
+  }, [location.key, location.pathname, location.search, location.state, navType]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -95,15 +85,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isRootTab = ROOT_TAB_PATHS.has(path);
   const isPracticeImmersive = path.startsWith('/practice/') || path.endsWith('/live');
 
-  const getShortLabel = (p: string): string => {
+  const getShortLabel = (p: string, s = ''): string => {
     if (p === '/') return t('曲谱库', 'Library');
-    if (p === '/training') return t('学琴', 'Learn');
+    if (p === '/training') {
+      if (s.includes('drill=')) return t('专项练习', 'Drills');
+      if (s.includes('lesson=')) return t('当前关卡', 'Lesson');
+      return t('学琴', 'Learn');
+    }
     if (p === '/curriculum' || p.startsWith('/curriculum/')) return t('系统教程', 'Curriculum');
     if (p === '/tools') return t('工具箱', 'Tools');
     if (p === '/auth') return t('我的', 'Account');
-    if (p === '/courses') return t('选课', 'Courses');
-    if (p === '/rewards') return t('积分', 'Rewards');
-    if (p === '/download') return t('下载', 'Download');
+    if (p === '/courses') return t('选课中心', 'Courses');
+    if (p === '/rewards') return t('积分收益', 'Rewards');
+    if (p === '/download') return t('下载页', 'Download');
     if (p === '/studio' || p.startsWith('/lesson/')) return t('AI 讲题', 'AI Studio');
     if (p.startsWith('/practice/')) return t('动态跟弹', 'Play Along');
     if (p.endsWith('/live')) return t('现场解析', 'Live Guide');
@@ -159,12 +153,18 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const navMeta = getNavMeta();
   const prevEntry = historyStack.length >= 2 ? historyStack[historyStack.length - 2] : null;
+  const isDifferentPrev = Boolean(
+    prevEntry && (prevEntry.pathname !== path || prevEntry.search !== location.search)
+  );
   const canHistoryBack =
-    !isRootTab &&
-    Boolean(prevEntry && prevEntry.pathname !== path) &&
+    isDifferentPrev &&
     ((typeof window !== 'undefined' && (window.history.state?.idx ?? 0) > 0) || historyStack.length >= 2);
 
-  const resolvedBackLabel = canHistoryBack && prevEntry ? getShortLabel(prevEntry.pathname) : navMeta.backLabel;
+  // Show Back button whenever there is a real previous in-app entry (even if current page is /training, /tools, or /auth reached via an in-page link!)
+  // or when on any non-root sub-page opened directly via URL.
+  const showBackButton = canHistoryBack || (!isRootTab && Boolean(navMeta.backTo));
+  const resolvedBackLabel =
+    canHistoryBack && prevEntry ? getShortLabel(prevEntry.pathname, prevEntry.search) : navMeta.backLabel;
 
   const handleBackClick = () => {
     if (canHistoryBack) {
@@ -178,8 +178,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const isAuthenticated = Boolean(user.loggedIn && user.userId);
   const showBottomTabs = isAuthenticated;
-  const showBarGlass = !isRootTab || scrolled || path === '/auth';
-  const showCenterTitle = !isRootTab || scrolled;
+  const showBarGlass = showBackButton || scrolled || path === '/auth';
+  const showCenterTitle = showBackButton || scrolled;
 
   // Keep standard browsing pages crisp & well-proportioned (max-w-3xl);
   // expand wide horizontal music-stand pages (TAB / Fretboard / CAGED / Chords) to max-w-5xl on tablets
@@ -211,9 +211,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <div
           className={`${containerMaxCls} mx-auto h-[var(--nav-h)] grid grid-cols-[1fr_auto_1fr] gap-2 items-center px-[max(14px,env(safe-area-inset-left,0px))]`}
         >
-          {/* Left: History-Aware Back Chevron on sub-pages, or brand mark on root */}
+          {/* Left: History-Aware Back Chevron on sub-pages or drill-downs, brand mark on clean root tab */}
           <div className="flex items-center justify-start min-w-0">
-            {!isRootTab && (canHistoryBack || navMeta.backTo) ? (
+            {showBackButton ? (
               <button
                 type="button"
                 onClick={handleBackClick}
@@ -319,6 +319,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <NavLink
               to="/"
               end
+              state={{ tabSwitch: true }}
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
                 `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
@@ -334,6 +335,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <NavLink
               to="/training"
+              state={{ tabSwitch: true }}
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
                 `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
@@ -349,6 +351,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <NavLink
               to="/tools"
+              state={{ tabSwitch: true }}
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
                 `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${
@@ -377,6 +380,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <NavLink
               to="/auth"
+              state={{ tabSwitch: true }}
               onClick={() => coachOpen && closeCoach()}
               className={({ isActive }) =>
                 `landscape-tab-item relative flex flex-col items-center justify-center gap-[2px] h-full rounded-[22px] transition-all duration-200 active:scale-95 ${

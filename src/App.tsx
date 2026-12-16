@@ -1,10 +1,15 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { RefreshCw } from 'lucide-react';
 import { AppProvider, useApp } from './services/appState';
 import { AppShell } from './components/AppShell';
+import {
+  canPopNavHistory,
+  getSavedScrollPosition,
+  saveScrollPosition,
+} from './utils/navHistory';
 import { MandatoryAuthGate } from './components/MandatoryAuthGate';
 import { AICoachDrawer } from './components/AICoachDrawer';
 import { ScoreUploadModal } from './components/ScoreUploadModal';
@@ -86,10 +91,34 @@ class RouteErrorBoundary extends React.Component<
 }
 
 const ScrollToTop: React.FC = () => {
-  const { pathname } = useLocation();
+  const { key, pathname } = useLocation();
+  const navType = useNavigationType();
+  const prevPathRef = useRef(pathname);
+
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    const onScroll = () => saveScrollPosition(key, window.scrollY);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      saveScrollPosition(key, window.scrollY);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [key]);
+
+  useEffect(() => {
+    const pathChanged = prevPathRef.current !== pathname;
+    prevPathRef.current = pathname;
+    if (navType === 'POP') {
+      const saved = getSavedScrollPosition(key);
+      if (typeof saved === 'number') {
+        requestAnimationFrame(() => window.scrollTo(0, saved));
+        return;
+      }
+    }
+    if (navType === 'PUSH' && pathChanged) {
+      window.scrollTo(0, 0);
+    }
+  }, [key, pathname, navType]);
+
   return null;
 };
 
@@ -145,6 +174,10 @@ const NativeBackHandler: React.FC = () => {
         setStoreModalOpen(false);
         return;
       }
+      if (canPopNavHistory()) {
+        navigate(-1);
+        return;
+      }
       const isRoot =
         st.pathname === '/' ||
         st.pathname === '/training' ||
@@ -159,7 +192,7 @@ const NativeBackHandler: React.FC = () => {
         return;
       }
       if (st.pathname !== '/') {
-        navigate('/', { replace: true });
+        navigate('/', { replace: true, state: { tabSwitch: true } });
         return;
       }
       const now = Date.now();

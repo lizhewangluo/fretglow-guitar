@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Bookmark, Award, X, ChevronLeft } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { ALL_DRILLS, DRILL_CATEGORIES, type DrillItem } from '../data/drills';
 import { DrillWorkspace } from '../components/DrillWorkspaces';
 import { IosListRow, IosSegmentedControl } from '../components/IosPrimitives';
 import { CurriculumView } from '../components/CurriculumView';
+import { getPreviousNavEntry } from '../utils/navHistory';
 
 type TrainingTab = 'roadmap' | 'drills';
 
 export const TrainingPage: React.FC = () => {
+  const navigate = useNavigate();
   const { lang, t, stats, setPosterOpen } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -37,8 +39,12 @@ export const TrainingPage: React.FC = () => {
     }
     if (urlTab === 'drills') {
       setModeTab('drills');
+      setActiveDrill(null);
     } else if (urlLessonId) {
       setModeTab('roadmap');
+      setActiveDrill(null);
+    } else {
+      setActiveDrill(null);
     }
   }, [urlDrillId, urlTab, urlLessonId]);
 
@@ -116,9 +122,14 @@ export const TrainingPage: React.FC = () => {
           initialLessonId={urlLessonId}
           onLessonChange={(lessonId) => {
             if (lessonId) {
-              setSearchParams({ lesson: lessonId }, { replace: true });
+              setSearchParams({ lesson: lessonId });
             } else {
-              setSearchParams({}, { replace: true });
+              const prev = getPreviousNavEntry();
+              if (prev && prev.pathname === '/training' && !prev.search.includes('lesson=')) {
+                navigate(-1);
+              } else {
+                setSearchParams({}, { replace: true });
+              }
             }
           }}
           onOpenDrill={handleOpenDrillFromLesson}
