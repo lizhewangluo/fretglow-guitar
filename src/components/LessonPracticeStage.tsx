@@ -1,11 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, Square, Volume2 } from 'lucide-react';
+import {
+  Play,
+  Square,
+  Volume2,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useApp } from '../services/appState';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import { findChordByName } from '../data/chords';
 import { FINGER_COLORS, STRING_LABELS } from '../data/musicTheory';
 import { ChordDiagram } from './ChordDiagram';
 import { ScrollingTabJianpu } from './ScrollingTabJianpu';
+import { registerBackInterceptor } from '../utils/navHistory';
+import { tryUnlockOrientation, useViewportOrientation } from '../utils/screenOrientation';
 import type {
   ChordScalePreset,
   CurriculumLesson,
@@ -56,6 +67,35 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const [bpm, setBpm] = useState(() => getDefaultBpm(lesson, 0));
   const [loopVoice, setLoopVoice] = useState<GuitarVoice>(lesson.recommendedVoice || voice);
   const [withClick, setWithClick] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const { isLandscape, isCompactLandscape } = useViewportOrientation();
+
+  useEffect(() => {
+    if (!focusMode) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFocusMode(false);
+        tryUnlockOrientation();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    const unregisterBack = registerBackInterceptor({
+      labelZh: '退出全屏',
+      labelEn: 'Exit Focus',
+      onBack: () => {
+        setFocusMode(false);
+        tryUnlockOrientation();
+      },
+    });
+    return () => {
+      unregisterBack();
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [focusMode]);
 
   // Live playback cursors
   const [activeBeat, setActiveBeat] = useState(0);
@@ -498,42 +538,79 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     return arr;
   }, [ex.kind, currentPreset]);
 
+  const sectionCls = focusMode
+    ? 'fixed inset-0 z-50 bg-[var(--bg-page)] overflow-y-auto safe-stage flex flex-col justify-between gap-2.5'
+    : 'ios-group p-3 sm:p-4 space-y-2.5 border border-[var(--accent)]/20';
+
+  const voiceShortLabel =
+    loopVoice === 'acoustic'
+      ? t('民谣', 'Acoustic')
+      : loopVoice === 'classical'
+        ? t('古典', 'Classical')
+        : t('电琴', 'Electric');
+
   return (
-    <section className="ios-group p-4 sm:p-5 space-y-4 border border-[var(--accent)]/20">
-      {/* Header + Live Beat Pulse Dots */}
+    <section data-testid="lesson-practice-stage" data-focus={focusMode ? 'true' : 'false'} className={sectionCls}>
+      <div className={focusMode ? 'space-y-2.5 flex-1 flex flex-col min-h-0' : 'space-y-2.5'}>
+      {/* Compact Header + Live Beat Pulse Dots + Focus Fullscreen Toggle */}
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-            {t('互动真琴练习台 · 零流量离线可用', 'INTERACTIVE LIVE PRACTICE STAGE')}
-          </div>
-          <div className="text-[14.5px] font-bold text-[var(--text-primary)] mt-0.5 truncate">
-            {lang === 'zh' ? lesson.badgeTagZh : lesson.badgeTagEn}
+        <div className="min-w-0 flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-[var(--accent)] shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="text-[13px] font-bold text-[var(--text-primary)] truncate leading-tight">
+              {lang === 'zh' ? lesson.badgeTagZh : lesson.badgeTagEn}
+            </div>
+            {focusMode && (
+              <div className="text-[10.5px] font-semibold text-[var(--text-muted)] truncate">
+                {lang === 'zh' ? lesson.titleZh : lesson.titleEn}
+              </div>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0" aria-label="节拍指示灯">
-          {Array.from({ length: totalBeatsCount }).map((_, b) => {
-            const hot = playing && activeBeat === b;
-            return (
-              <span
-                key={b}
-                className={`w-6 h-6 rounded-full text-[11px] font-bold inline-flex items-center justify-center transition-all ${
-                  hot
-                    ? b === 0
-                      ? 'bg-[var(--accent)] text-white scale-110 shadow-sm'
-                      : 'bg-[#FF9500] text-white scale-105'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
-                }`}
-              >
-                {b + 1}
-              </span>
-            );
-          })}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1" aria-label="节拍指示灯">
+            {Array.from({ length: totalBeatsCount }).map((_, b) => {
+              const hot = playing && activeBeat === b;
+              return (
+                <span
+                  key={b}
+                  className={`w-5 h-5 rounded-full text-[10px] font-bold inline-flex items-center justify-center transition-all ${
+                    hot
+                      ? b === 0
+                        ? 'bg-[var(--accent)] text-white scale-110 shadow-sm'
+                        : 'bg-[#FF9500] text-white scale-105'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {b + 1}
+                </span>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFocusMode((v) => {
+                if (v) tryUnlockOrientation();
+                return !v;
+              });
+            }}
+            aria-label={focusMode ? t('退出全屏练琴', 'Exit focus mode') : t('全屏专注练琴', 'Focus fullscreen mode')}
+            className={`h-7 px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition active:scale-95 ${
+              focusMode
+                ? 'bg-[var(--accent)] text-white shadow-xs'
+                : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            {focusMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            <span>{focusMode ? t('退出', 'Exit') : t('全屏', 'Focus')}</span>
+          </button>
         </div>
       </div>
 
-      {/* Preset Selector Pills */}
+      {/* Single-Row Horizontal Scrollable Preset Pills (never wraps into multiple lines) */}
       {ex.presets.length > 1 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-0.5 px-0.5">
           {ex.presets.map((p, idx) => {
             const active = idx === safePresetIdx;
             return (
@@ -541,7 +618,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                 key={p.id}
                 type="button"
                 onClick={() => setPresetIdx(idx)}
-                className={`px-3 py-1.5 rounded-full text-[12px] font-bold transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? 'bg-[var(--accent)] text-white shadow-xs'
                     : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -554,9 +631,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         </div>
       )}
 
-      {/* One-Line Preset Pedagogical Hint */}
-      {currentPreset && (
-        <div className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed bg-[var(--bg-soft)]/70 rounded-[12px] px-3 py-2">
+      {/* Compact One-Line Pedagogical Hint */}
+      {currentPreset && !isCompactLandscape && (
+        <div className="text-[11.5px] text-[var(--text-secondary)] leading-snug bg-[var(--bg-soft)]/70 rounded-[10px] px-2.5 py-1.5">
           {lang === 'zh' ? currentPreset.hintZh : currentPreset.hintEn}
         </div>
       )}
@@ -568,23 +645,23 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         const preset = currentPreset as TabMelodyPreset;
         const activeEv = preset.events[tabIdx] || preset.events[0];
         return (
-          <div className="space-y-3">
-            {/* Live Interactive Mini 6-String Fretboard */}
-            <div className="rounded-[16px] bg-slate-900 text-white p-3.5 space-y-1.5 overflow-x-auto">
-              <div className="flex items-center justify-between text-[11px] text-slate-300 pb-1">
-                <span>
-                  {t('实时亮灯指板（点任意品格直接听音）', 'Live Fretboard (Tap any fret to hear)')}
+          <div className={focusMode && isLandscape ? 'grid grid-cols-12 gap-3 items-start' : 'space-y-2'}>
+            {/* Compact Proportioned Live Interactive 6-String Fretboard */}
+            <div className={`${focusMode && isLandscape ? 'col-span-5' : ''} rounded-[14px] bg-slate-900 text-white px-2.5 py-2 space-y-1 overflow-x-auto`}>
+              <div className="flex items-center justify-between text-[10.5px] text-slate-300 pb-0.5">
+                <span className="truncate">
+                  {t('实时亮灯指板（点品格听音）', 'Live Fretboard (Tap to Hear)')}
                 </span>
-                <span className="font-bold text-cyan-300">
+                <span className="font-bold text-cyan-300 shrink-0 ml-2">
                   {activeEv ? `${activeEv.label}${activeEv.sub ? ` · ${activeEv.sub}` : ''}` : ''}
                 </span>
               </div>
               {/* Fret Number Header */}
-              <div className="flex items-center gap-1.5 pl-8">
+              <div className="flex items-center gap-1 pl-7">
                 {fretNumbers.map((f) => (
                   <div
                     key={`fh-${f}`}
-                    className="flex-1 min-w-[34px] text-center text-[10px] font-bold text-slate-400"
+                    className="flex-1 min-w-[32px] text-center text-[9.5px] font-bold text-slate-400 leading-none"
                   >
                     {f === 0 ? t('空弦', 'Open') : `${f}品`}
                   </div>
@@ -592,8 +669,8 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
               </div>
               {/* 6 Strings (1e top -> 6E bottom, matching TAB reading!) */}
               {[5, 4, 3, 2, 1, 0].map((sIdx) => (
-                <div key={`str-${sIdx}`} className="flex items-center gap-1.5">
-                  <span className="w-7 text-[10.5px] font-bold text-slate-400 text-right pr-1">
+                <div key={`str-${sIdx}`} className="flex items-center gap-1">
+                  <span className="w-6 text-[10px] font-bold text-slate-400 text-right pr-0.5 leading-none">
                     {6 - sIdx}弦
                   </span>
                   <div className="flex-1 flex items-center gap-1">
@@ -619,9 +696,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                               guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
                             }
                           }}
-                          className={`flex-1 min-w-[34px] h-7 rounded-lg border text-[11px] font-extrabold flex items-center justify-center transition-all ${
+                          className={`flex-1 min-w-[32px] h-[22px] sm:h-6 rounded-[6px] border text-[10.5px] font-extrabold flex items-center justify-center transition-all ${
                             hit
-                              ? 'text-white border-white scale-105 shadow-md'
+                              ? 'text-white border-white scale-[1.03] shadow-sm'
                               : f === 0
                                 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/75 hover:bg-emerald-500/20'
                                 : 'bg-white/5 border-white/10 text-slate-500 hover:bg-white/10'
@@ -637,27 +714,30 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
               ))}
             </div>
 
-            {/* Synchronized Jianpu + 6-Line TAB with Smooth Moving Playhead + Solfège Bar */}
-            <ScrollingTabJianpu
-              events={preset.events}
-              activeIdx={tabIdx}
-              playing={playing}
-              bpm={bpm}
-              timeSig={preset.timeSig}
-              voice={loopVoice}
-              lang={lang}
-              playEpoch={playEpoch}
-              manualNote={manualTapNote}
-              onSelectEvent={(idx) => {
-                guitarSynth.unlock();
-                setManualTapNote(null);
-                setTabIdx(idx);
-                playTabEvent(preset.events[idx], loopVoice);
-                if (playing) {
-                  setSeekSeq((s) => s + 1);
-                }
-              }}
-            />
+            {/* Synchronized Jianpu + 6-Line TAB with Smooth Moving Playhead + Compact Solfège Bar */}
+            <div className={focusMode && isLandscape ? 'col-span-7' : ''}>
+              <ScrollingTabJianpu
+                events={preset.events}
+                activeIdx={tabIdx}
+                playing={playing}
+                bpm={bpm}
+                timeSig={preset.timeSig}
+                voice={loopVoice}
+                lang={lang}
+                playEpoch={playEpoch}
+                manualNote={manualTapNote}
+                compact={!focusMode || isCompactLandscape}
+                onSelectEvent={(idx) => {
+                  guitarSynth.unlock();
+                  setManualTapNote(null);
+                  setTabIdx(idx);
+                  playTabEvent(preset.events[idx], loopVoice);
+                  if (playing) {
+                    setSeekSeq((s) => s + 1);
+                  }
+                }}
+              />
+            </div>
           </div>
         );
       })()}
@@ -1080,7 +1160,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
           <div className="space-y-3">
             {/* Optional Interactive Fretboard Overlay (CAGED / Scales / Intervals / Extensions) */}
             {preset.dots && preset.dots.length > 0 && (
-              <div className="rounded-[16px] bg-slate-900 text-white p-3.5 space-y-1.5 overflow-x-auto">
+              <div className="rounded-[14px] bg-slate-900 text-white px-2.5 py-2 space-y-1 overflow-x-auto">
                 <div className="flex items-center justify-between gap-2 pb-1">
                   <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-300">
                     <span className="inline-flex items-center gap-1">
@@ -1147,7 +1227,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                               guitarSynth.unlock();
                               guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
                             }}
-                            className={`flex-1 min-w-[30px] h-7 rounded-lg border text-[10.5px] font-extrabold flex items-center justify-center transition-transform active:scale-90 ${
+                            className={`flex-1 min-w-[30px] h-[22px] sm:h-6 rounded-[6px] border text-[10px] font-extrabold flex items-center justify-center transition-transform active:scale-90 ${
                               dot
                                 ? 'text-white border-white/60 shadow-xs'
                                 : 'bg-white/[0.04] border-white/[0.07] text-slate-600'
@@ -1232,97 +1312,165 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
 
       {/* ================================================================= */}
       {/* SHARED FOOTER: TEMPO SLIDER + VOICE + CLICK + MAIN PLAY BUTTON    */}
+      </div>
+
       {/* ================================================================= */}
-      <div className="space-y-3 pt-2 border-t border-[var(--ios-separator)]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12.5px] font-bold text-[var(--text-primary)] whitespace-nowrap">
-            {t('速度', 'Tempo')}: <span className="text-[var(--accent)] font-readout">{bpm} BPM</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            {[
-              { label: t('慢练', 'Slow'), val: Math.max(48, basePresetBpm - 14) },
-              { label: t('标准', 'Std'), val: basePresetBpm },
-              { label: t('提速', 'Fast'), val: Math.min(136, basePresetBpm + 16) },
-            ].map((pr) => (
+      {/* STICKY ONE-THUMB TRANSPORT DOCK (Play/Pause + BPM + Settings)     */}
+      {/* Always visible right above the TabBar — zero scrolling to play!   */}
+      {/* ================================================================= */}
+      <div
+        data-testid="lesson-transport-dock"
+        className={
+          focusMode
+            ? 'shrink-0 space-y-2 pt-1'
+            : 'sticky bottom-[calc(var(--tab-h)+14px+env(safe-area-inset-bottom,0px))] z-20 space-y-2 pt-1'
+        }
+      >
+        {/* Expandable Fine-Tune Settings Tray (Tempo Presets, BPM Slider, Voice, Click) */}
+        {controlsOpen && (
+          <div className="am-floating-dock rounded-[16px] p-3 space-y-2.5 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-bold text-[var(--text-primary)] whitespace-nowrap">
+                {t('速度', 'Tempo')}: <span className="text-[var(--accent)] font-readout">{bpm} BPM</span>
+              </span>
+              <div className="flex items-center gap-1">
+                {[
+                  { label: t('慢练', 'Slow'), val: Math.max(48, basePresetBpm - 14) },
+                  { label: t('标准', 'Std'), val: basePresetBpm },
+                  { label: t('提速', 'Fast'), val: Math.min(136, basePresetBpm + 16) },
+                ].map((pr) => (
+                  <button
+                    key={pr.label}
+                    type="button"
+                    onClick={() => setBpm(pr.val)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      bpm === pr.val
+                        ? 'bg-[var(--text-primary)] text-[var(--bg-card)]'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {pr.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={44}
+              max={140}
+              step={2}
+              value={bpm}
+              onChange={(e) => setBpm(Number(e.target.value))}
+              aria-label="练琴速度 BPM"
+              className="w-full accent-[var(--accent)] cursor-pointer"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1">
+                {VOICE_OPTIONS.map((vo) => (
+                  <button
+                    key={vo.value}
+                    type="button"
+                    onClick={() => setLoopVoice(vo.value)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                      loopVoice === vo.value
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lang === 'zh' ? vo.zh : vo.en}
+                  </button>
+                ))}
+              </div>
+
               <button
-                key={pr.label}
                 type="button"
-                onClick={() => setBpm(pr.val)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                  bpm === pr.val
-                    ? 'bg-[var(--text-primary)] text-[var(--bg-card)]'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                onClick={() => setWithClick((v) => !v)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                  withClick
+                    ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
                 }`}
               >
-                {pr.label}
+                {withClick ? t('节拍声：开', 'Click: ON') : t('节拍声：关', 'Click: OFF')}
               </button>
-            ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        <input
-          type="range"
-          min={44}
-          max={140}
-          step={2}
-          value={bpm}
-          onChange={(e) => setBpm(Number(e.target.value))}
-          aria-label="练琴速度 BPM"
-          className="w-full accent-[var(--accent)] cursor-pointer"
-        />
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            {VOICE_OPTIONS.map((vo) => (
-              <button
-                key={vo.value}
-                type="button"
-                onClick={() => setLoopVoice(vo.value)}
-                className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
-                  loopVoice === vo.value
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {lang === 'zh' ? vo.zh : vo.en}
-              </button>
-            ))}
-          </div>
-
+        {/* Primary Single-Row Liquid-Glass Transport Bar */}
+        <div className="am-floating-dock rounded-[16px] p-1.5 flex items-center gap-1.5 shadow-lg">
           <button
             type="button"
-            onClick={() => setWithClick((v) => !v)}
-            className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold ${
-              withClick
-                ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
-                : 'bg-[var(--bg-soft)] text-[var(--text-muted)]'
+            data-testid="lesson-play-toggle"
+            onClick={togglePlay}
+            className={`flex-1 min-w-0 h-10 px-3 rounded-[12px] text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+              playing
+                ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+                : 'bg-[var(--accent)] text-white shadow-sm'
             }`}
           >
-            {withClick ? t('节拍声：开', 'Click: ON') : t('节拍声：关', 'Click: OFF')}
+            {playing ? (
+              <>
+                <Square className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">{t('停止跟练', 'Stop')}</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+                <span className="truncate">{t('开始跟练', 'Play')}</span>
+              </>
+            )}
+          </button>
+
+          {/* Compact BPM Stepper (- 64 +) */}
+          <div className="h-10 rounded-[12px] bg-[var(--bg-soft)] px-1 inline-flex items-center gap-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setBpm((v) => Math.max(44, v - 4))}
+              aria-label={t('降低速度', 'Decrease BPM')}
+              className="w-7 h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-[var(--bg-card)]"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setControlsOpen((v) => !v)}
+              aria-label={t('调整速度预设', 'Tempo presets')}
+              className="px-1.5 h-8 rounded-[8px] flex flex-col items-center justify-center leading-none"
+            >
+              <span className="text-[12.5px] font-extrabold font-readout text-[var(--accent)] tabular-nums">
+                {bpm}
+              </span>
+              <span className="text-[8.5px] font-bold text-[var(--text-muted)]">BPM</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBpm((v) => Math.min(140, v + 4))}
+              aria-label={t('提高速度', 'Increase BPM')}
+              className="w-7 h-8 rounded-[8px] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] active:bg-[var(--bg-card)]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Settings Drawer Toggle (Voice / Click / Presets) */}
+          <button
+            type="button"
+            data-testid="lesson-controls-toggle"
+            onClick={() => setControlsOpen((v) => !v)}
+            aria-label={t('音色与节拍设置', 'Voice & metronome settings')}
+            className={`h-10 px-2.5 rounded-[12px] inline-flex items-center gap-1 text-[11.5px] font-bold shrink-0 transition-all active:scale-95 ${
+              controlsOpen
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xs:inline sm:inline">{voiceShortLabel}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={togglePlay}
-          className={`w-full h-11 rounded-[12px] text-[14.5px] font-bold inline-flex items-center justify-center gap-2 transition-opacity active:opacity-80 ${
-            playing
-              ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-              : 'bg-[var(--accent)] text-white'
-          }`}
-        >
-          {playing ? (
-            <>
-              <Square className="w-4 h-4 fill-current" />
-              <span>{t('停止跟练', 'Stop Practice')}</span>
-            </>
-          ) : (
-            <>
-              <Play className="w-4 h-4 fill-current" />
-              <span>{t(`开始真琴跟练（${bpm} BPM）`, `Start Play-Along (${bpm} BPM)`)}</span>
-            </>
-          )}
-        </button>
       </div>
     </section>
   );

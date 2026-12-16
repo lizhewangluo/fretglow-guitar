@@ -103,6 +103,8 @@ interface ScrollingTabJianpuProps {
   loopRange?: [number, number] | null;
   /** Show bottom interactive 哆来咪发唆拉西 solfège key bar (default true) */
   showSolfegeBar?: boolean;
+  /** Optional compact geometry + 1-row Solfège strip for 1-screen mobile lesson practice */
+  compact?: boolean;
   /** Optional custom header title */
   titleZh?: string;
   titleEn?: string;
@@ -112,7 +114,8 @@ interface ScrollingTabJianpuProps {
 const LEFT_PAD = 46;
 const RIGHT_PAD = 64;
 const NOTE_OFFSET_X = 18; // shared horizontal center axis inside each column for Jianpu + 唱名 + TAB + Playhead
-const STRING_Y = [10, 26, 42, 58, 74, 90]; // 1e (top) -> 6E (bottom)
+const STRING_Y_NORMAL = [10, 26, 42, 58, 74, 90]; // 1e (top) -> 6E (bottom)
+const STRING_Y_COMPACT = [8, 22, 36, 50, 64, 78]; // compact 14px string pitch for 1-screen mobile stage
 
 export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   events,
@@ -126,6 +129,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   manualNote,
   loopRange = null,
   showSolfegeBar = true,
+  compact = false,
   titleZh,
   titleEn,
   onSelectEvent,
@@ -143,13 +147,14 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   );
 
   // Pixel-locked vertical geometry shared identically by Sticky Left Column, SVG Strings, and Note Columns
+  const STRING_Y = compact ? STRING_Y_COMPACT : STRING_Y_NORMAL;
   const CHORD_OFFSET = hasChordHeaders ? 28 : 0;
-  const JIANPU_TOP = 14 + CHORD_OFFSET;
-  const SOLFEGE_TOP = 48 + CHORD_OFFSET;
-  const DIVIDER_Y = 79 + CHORD_OFFSET;
-  const TAB_TOP = 88 + CHORD_OFFSET;
-  const STAFF_HEIGHT = 194 + CHORD_OFFSET;
-  const PX_PER_BEAT = hasChordHeaders ? 72 : 64;
+  const JIANPU_TOP = (compact ? 10 : 14) + CHORD_OFFSET;
+  const SOLFEGE_TOP = (compact ? 37 : 48) + CHORD_OFFSET;
+  const DIVIDER_Y = (compact ? 62 : 79) + CHORD_OFFSET;
+  const TAB_TOP = (compact ? 70 : 88) + CHORD_OFFSET;
+  const STAFF_HEIGHT = (compact ? 160 : 194) + CHORD_OFFSET;
+  const PX_PER_BEAT = hasChordHeaders ? 72 : compact ? 58 : 64;
 
   // Precompute exact beat positions and X coordinates on the horizontal timeline
   const layout = useMemo(() => {
@@ -301,22 +306,22 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? 'space-y-2' : 'space-y-3'}>
       {/* Header strip showing active Jianpu + 唱名 live callout */}
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div className="text-[12px] font-bold text-[var(--text-primary)] flex items-center gap-1.5 min-w-0">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <div className={`${compact ? 'text-[11.5px]' : 'text-[12px]'} font-bold text-[var(--text-primary)] flex items-center gap-1.5 min-w-0`}>
           <span className="truncate">
             {lang === 'zh'
               ? titleZh || '简谱 + 六线谱（跟着红线走）'
               : titleEn || 'Live Jianpu + 6-Line TAB'}
           </span>
-          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[10.5px] font-bold text-[var(--text-muted)] shrink-0">
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[10px] font-bold text-[var(--text-muted)] shrink-0">
             {timeSig}
           </span>
         </div>
 
         {activeSolfege ? (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--accent)] text-white text-[12px] font-extrabold shadow-xs">
+          <div className={`inline-flex items-center gap-1 rounded-full bg-[var(--accent)] text-white font-extrabold shadow-xs shrink-0 ${compact ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12px]'}`}>
             <span>
               {activeSolfege.accidental}
               {activeSolfege.degreeNum}
@@ -326,17 +331,17 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
               {activeSolfege.octaveShift !== 0 ? `${activeSolfege.registerLabelZh}` : ''}
               {activeSolfege.zh}
             </span>
-            <span className="opacity-85 text-[11px]">{activeSolfege.en}</span>
+            <span className="opacity-85 text-[10.5px]">{activeSolfege.en}</span>
           </div>
         ) : (
-          <span className="text-[11.5px] font-semibold text-[var(--text-muted)]">
+          <span className="text-[11px] font-semibold text-[var(--text-muted)] shrink-0">
             {activeCol?.ev.rest ? '0 · 休止' : `${activeIdx + 1}/${events.length}`}
           </span>
         )}
       </div>
 
       {/* Synchronized Horizontal Scrolling Jianpu + 6-Line TAB Staff */}
-      <div className="rounded-[16px] border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-inner overflow-hidden relative">
+      <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-inner overflow-hidden relative">
         <div
           ref={scrollRef}
           className="overflow-x-auto no-scrollbar relative select-none"
@@ -346,9 +351,9 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
             className="relative"
             style={{ width: `${layout.totalWidth}px`, height: `${STAFF_HEIGHT}px` }}
           >
-            {/* Sticky Left Clef Labels — Pixel-Locked to Exact SVG Row Coordinates */}
+            {/* Solid Opaque Sticky Left Clef Labels — prevents scrolled notes from bleeding behind labels */}
             <div
-              className="sticky left-0 top-0 w-[38px] z-20 bg-[var(--bg-card)]/95 border-r border-[var(--border-subtle)] pointer-events-none"
+              className="sticky left-0 top-0 w-[40px] z-30 bg-[var(--bg-card)] border-r border-[var(--border-subtle)] shadow-[6px_0_12px_-6px_rgba(0,0,0,0.16)] pointer-events-none"
               style={{ height: `${STAFF_HEIGHT}px` }}
             >
               {hasChordHeaders && (
@@ -628,7 +633,11 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                             backgroundColor: isCur ? '#FA2D48' : dotColor,
                             boxShadow: isCur ? '0 0 10px rgba(250,45,72,0.75)' : undefined,
                           }}
-                          className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[20px] h-[19px] px-1 rounded-full text-[10.5px] font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
+                          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
+                            compact
+                              ? 'min-w-[17px] h-[16px] px-1 text-[9.5px]'
+                              : 'min-w-[20px] h-[19px] px-1 text-[10.5px]'
+                          } ${
                             isCur ? 'scale-115 ring-2 ring-white dark:ring-slate-900 z-10' : 'opacity-95'
                           }`}
                         >
@@ -644,7 +653,51 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
       </div>
 
       {/* Bottom Interactive "哆 来 咪 发 唆 拉 西" Live Glowing Solfège Bar */}
-      {showSolfegeBar && (
+      {showSolfegeBar && compact && (
+        <div className="rounded-[12px] bg-[var(--bg-soft)] p-1.5 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              setSolfegeOctave((prev) => (prev === 'low' ? 'mid' : prev === 'mid' ? 'high' : 'low'))
+            }
+            aria-label={lang === 'zh' ? '切换唱名八度音区' : 'Cycle solfège octave'}
+            className="h-9 px-2 rounded-[9px] bg-[var(--text-primary)] text-[var(--bg-card)] text-[10.5px] font-bold shrink-0 inline-flex flex-col items-center justify-center leading-tight active:scale-95 transition"
+          >
+            <span>{solfegeOctave === 'low' ? '低音' : solfegeOctave === 'mid' ? '中音' : '高音'}</span>
+            <span className="text-[8.5px] opacity-75">点切换</span>
+          </button>
+          <div className="flex-1 grid grid-cols-7 gap-1">
+            {SOLFEGE_KEYS.map((k) => {
+              const isLit = activeSolfege?.degreeNum === k.deg;
+              return (
+                <button
+                  key={k.deg}
+                  type="button"
+                  onClick={() => playSolfegeKey(k.pc)}
+                  className={`h-9 rounded-[9px] border flex flex-col items-center justify-center leading-none transition-all active:scale-95 ${
+                    isLit
+                      ? 'text-white border-white shadow-sm scale-[1.04]'
+                      : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-primary)]'
+                  }`}
+                  style={
+                    isLit
+                      ? { backgroundColor: k.color, boxShadow: `0 3px 10px ${k.color}66` }
+                      : undefined
+                  }
+                >
+                  <span className="text-[9.5px] font-black opacity-80">
+                    {isLit && activeSolfege?.accidental ? activeSolfege.accidental : ''}
+                    {k.deg}
+                  </span>
+                  <span className="text-[13px] font-black mt-0.5">{k.zh}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {showSolfegeBar && !compact && (
         <div className="rounded-[14px] bg-[var(--bg-soft)]/85 p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span className="text-[11.5px] font-bold text-[var(--text-secondary)] inline-flex items-center gap-1">
