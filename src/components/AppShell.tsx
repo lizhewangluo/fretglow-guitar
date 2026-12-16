@@ -100,7 +100,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   };
 
   const isAuthenticated = Boolean(user.loggedIn && user.userId);
-  const showBottomTabs = isAuthenticated;
+  // Always display the floating 5-tab navigation dock (including Guest Trial mode)
+  // so visitors can freely switch across 曲谱 / 练习 / 工具 / AI 陪练 / 我的.
+  const showBottomTabs = true;
   const showBarGlass = showBackButton || scrolled || path === '/auth';
   const showCenterTitle = showBackButton || scrolled;
 
@@ -313,7 +315,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 }`
               }
             >
-              <UserCircle2 className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+              <span className="relative inline-flex">
+                <UserCircle2 className="w-[20px] h-[20px] stroke-[2] shrink-0" />
+                {!isAuthenticated && (
+                  <span
+                    className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]"
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
               <span className="text-[10px] font-semibold leading-none">{t('我的', 'Account')}</span>
             </NavLink>
           </div>
