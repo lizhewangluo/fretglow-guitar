@@ -44,6 +44,7 @@ import {
   tryUnlockOrientation,
   useViewportOrientation,
 } from '../utils/screenOrientation';
+import { registerBackInterceptor } from '../utils/navHistory';
 
 interface WakeLockSentinelLike {
   release: () => Promise<void>;
@@ -560,6 +561,18 @@ export const PracticePlayerPage: React.FC = () => {
     setPerformanceMode(false);
     tryUnlockOrientation();
   };
+
+  useEffect(() => {
+    if (!performanceMode) return;
+    return registerBackInterceptor({
+      labelZh: '退出全屏',
+      labelEn: 'Exit Stage',
+      onBack: () => {
+        setPerformanceMode(false);
+        tryUnlockOrientation();
+      },
+    });
+  }, [performanceMode]);
 
   const wrapperCls = performanceMode
     ? `fixed inset-0 z-50 bg-[var(--bg-page)] overflow-y-auto safe-stage flex flex-col justify-between ${

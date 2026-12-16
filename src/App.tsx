@@ -5,8 +5,11 @@ import { App as CapApp } from '@capacitor/app';
 import { RefreshCw } from 'lucide-react';
 import { AppProvider, useApp } from './services/appState';
 import { AppShell } from './components/AppShell';
+import { EdgeSwipeBack } from './components/EdgeSwipeBack';
 import {
   canPopNavHistory,
+  claimBackAction,
+  getActiveBackInterceptor,
   getSavedScrollPosition,
   saveScrollPosition,
 } from './utils/navHistory';
@@ -157,6 +160,12 @@ const NativeBackHandler: React.FC = () => {
     let handle: { remove: () => Promise<void> } | null = null;
 
     void CapApp.addListener('backButton', ({ canGoBack }) => {
+      if (!claimBackAction()) return;
+      const interceptor = getActiveBackInterceptor();
+      if (interceptor) {
+        interceptor.onBack();
+        return;
+      }
       const st = stateRef.current;
       if (st.coachOpen) {
         closeCoach();
@@ -324,6 +333,7 @@ export const App: React.FC = () => {
       <BrowserRouter>
         <ScrollToTop />
         <NativeBackHandler />
+        <EdgeSwipeBack />
         <AppContent />
       </BrowserRouter>
     </AppProvider>

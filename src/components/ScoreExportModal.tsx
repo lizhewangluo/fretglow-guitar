@@ -5,6 +5,7 @@ import { findChordByName } from '../data/chords';
 import { IosSheetGrabber } from './IosPrimitives';
 import { FINGER_COLORS, transposeChordName } from '../data/musicTheory';
 import { useApp } from '../services/appState';
+import { registerBackInterceptor } from '../utils/navHistory';
 
 interface ScoreExportModalProps {
   song: SongItem;
@@ -29,6 +30,15 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
   const [pngUrl, setPngUrl] = useState<string>('');
   const [showWatermark, setShowWatermark] = useState<boolean>(!user.isPro);
   const [includeTab, setIncludeTab] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!open) return;
+    return registerBackInterceptor({
+      labelZh: '关闭导出',
+      labelEn: 'Close Export',
+      onBack: onClose,
+    });
+  }, [open, onClose]);
 
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();

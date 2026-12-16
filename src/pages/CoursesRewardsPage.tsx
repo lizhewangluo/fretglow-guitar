@@ -23,6 +23,7 @@ import { useApp } from '../services/appState';
 import { requestGuestAuth } from '../services/guestTrial';
 import { compressPhotoForOcr } from '../services/apiBase';
 import { IosSegmentedControl } from '../components/IosPrimitives';
+import { registerBackInterceptor } from '../utils/navHistory';
 import {
   cancelCourseOrder,
   createCourseOrder,
@@ -139,14 +140,25 @@ export const CoursesRewardsPage: React.FC = () => {
 
   useEffect(() => {
     if (!checkoutCourse && !activeOrder) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !submitting) {
+    const closeCheckout = () => {
+      if (!submitting) {
         setCheckoutCourse(null);
         setActiveOrder(null);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeCheckout();
+    };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const unregisterBack = registerBackInterceptor({
+      labelZh: '关闭报名',
+      labelEn: 'Close',
+      onBack: closeCheckout,
+    });
+    return () => {
+      unregisterBack();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [checkoutCourse, activeOrder, submitting]);
 
   const copyText = async (text: string, label: string) => {

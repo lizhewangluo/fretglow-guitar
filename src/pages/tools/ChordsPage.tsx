@@ -5,6 +5,7 @@ import { ALL_CHORDS, CHORD_CATEGORIES, type ChordCategory, type ChordItem } from
 import { guitarSynth } from '../../audio/guitarSynth';
 import { ChordDiagram } from '../../components/ChordDiagram';
 import { IosSheetGrabber } from '../../components/IosPrimitives';
+import { registerBackInterceptor } from '../../utils/navHistory';
 
 export const ChordsPage: React.FC = () => {
   const { lang, t, openCoach } = useApp();
@@ -19,7 +20,15 @@ export const ChordsPage: React.FC = () => {
       if (e.key === 'Escape') setSelected(null);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    const unregisterBack = registerBackInterceptor({
+      labelZh: '关闭和弦',
+      labelEn: 'Close Chord',
+      onBack: () => setSelected(null),
+    });
+    return () => {
+      unregisterBack();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [selected]);
 
   const counts = useMemo(() => {

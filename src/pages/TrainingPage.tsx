@@ -52,13 +52,18 @@ export const TrainingPage: React.FC = () => {
     setActiveDrill(drill);
     setModeTab('drills');
     if (fromLessonId) setReturnLessonId(fromLessonId);
-    setSearchParams({ drill: drill.id }, { replace: true });
+    setSearchParams({ drill: drill.id });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const closeDrill = () => {
     setActiveDrill(null);
-    setSearchParams(modeTab === 'drills' ? { tab: 'drills' } : {}, { replace: true });
+    const prev = getPreviousNavEntry();
+    if (prev && prev.pathname === '/training' && !prev.search.includes('drill=')) {
+      navigate(-1);
+    } else {
+      setSearchParams(modeTab === 'drills' ? { tab: 'drills' } : {}, { replace: true });
+    }
   };
 
   const handleOpenDrillFromLesson = (drillId: string) => {

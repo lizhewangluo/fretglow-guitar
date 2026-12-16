@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { guitarSynth } from '../audio/guitarSynth';
 import type { BoardLesson } from '../types/boardLesson';
+import { registerBackInterceptor } from '../utils/navHistory';
 
 interface InteractiveTheaterFrameProps {
   lesson: BoardLesson;
@@ -67,7 +68,7 @@ export const InteractiveTheaterFrame: React.FC<InteractiveTheaterFrameProps> = (
     };
   }, [lesson.id, lesson.title]);
 
-  // Lock body scroll and bind Escape key while fullscreen
+  // Lock body scroll and bind Escape key + edge-swipe back while fullscreen
   useEffect(() => {
     if (!isFullscreen) return;
     const prevOverflow = document.body.style.overflow;
@@ -76,7 +77,13 @@ export const InteractiveTheaterFrame: React.FC<InteractiveTheaterFrameProps> = (
       if (e.key === 'Escape') setIsFullscreen(false);
     };
     window.addEventListener('keydown', onKeyDown);
+    const unregisterBack = registerBackInterceptor({
+      labelZh: '退出全屏',
+      labelEn: 'Exit Fullscreen',
+      onBack: () => setIsFullscreen(false),
+    });
     return () => {
+      unregisterBack();
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
