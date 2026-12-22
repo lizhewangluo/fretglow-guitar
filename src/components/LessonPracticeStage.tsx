@@ -15,6 +15,11 @@ import { findChordByName } from '../data/chords';
 import { FINGER_COLORS, STRING_LABELS } from '../data/musicTheory';
 import { ChordDiagram } from './ChordDiagram';
 import { ScrollingTabJianpu } from './ScrollingTabJianpu';
+import {
+  CartoonGuitaristStage,
+  type ActiveGuitarNote,
+  type RightHandActionKind,
+} from './CartoonGuitaristStage';
 import { registerBackInterceptor } from '../utils/navHistory';
 import { tryUnlockOrientation, useViewportOrientation } from '../utils/screenOrientation';
 import type {
@@ -107,6 +112,10 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const [manualTapNote, setManualTapNote] = useState<{ s: number; f: number; harmonic?: 5 | 7 | 12 } | null>(null);
   const [playEpoch, setPlayEpoch] = useState(0);
   const [seekSeq, setSeekSeq] = useState(0);
+  const [rightAction, setRightAction] = useState<RightHandActionKind>('idle');
+  const [actionTrigger, setActionTrigger] = useState(0);
+  const [pluckedStrings, setPluckedStrings] = useState<number[]>([]);
+  const [teacherCueZh, setTeacherCueZh] = useState<string>('');
 
   const timerRef = useRef<number | null>(null);
   const stepRef = useRef(0);
@@ -136,6 +145,8 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     setPlaying(false);
     setActiveBeat(0);
     setLitStrings([]);
+    setPluckedStrings([]);
+    setRightAction('idle');
   };
 
   // Reset cleanly on lesson change
@@ -149,6 +160,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     setChordIdx(0);
     setLitNotes([]);
     setManualTapNote(null);
+    setTeacherCueZh('');
   }, [lesson.id]);
 
   // Reset cursor & default tempo when user switches preset inside the same lesson
@@ -172,6 +184,17 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const basePresetBpm = currentPreset?.bpm ?? 72;
 
   // Helpers to play each mode's individual events
+  const fireCartoonAction = (
+    action: RightHandActionKind,
+    strings: number[],
+    cueZh?: string
+  ) => {
+    setRightAction(action);
+    setPluckedStrings(strings);
+    if (cueZh !== undefined) setTeacherCueZh(cueZh);
+    setActionTrigger((n) => n + 1);
+  };
+
   const playTabEvent = (ev: TabNoteEvent, targetVoice: GuitarVoice) => {
     setManualTapNote(null);
     if (ev.rest || ev.notes.length === 0) {
@@ -179,6 +202,25 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       return;
     }
     setLitNotes(ev.notes.map((n) => ({ s: n.s, f: n.f, finger: n.finger })));
+    const strList = ev.notes.map((n) => n.s);
+    const first = ev.notes[0];
+    const actKind: RightHandActionKind =
+      ev.strumDir === 'D'
+        ? 'strum-down'
+        : ev.strumDir === 'U'
+          ? 'strum-up'
+          : ev.strumDir === 'X'
+            ? 'chuck'
+            : ev.notes.length >= 2
+              ? 'pinch'
+              : first.s <= 2
+                ? 'pick-bass'
+                : 'pick-finger';
+    const cue =
+      first.f === 0
+        ? `拨响 ${6 - first.s} 弦空弦（${ev.label}），左手放松～`
+        : `${6 - first.s} 弦 ${first.f} 品${first.finger ? `用 ${first.finger} 指` : ''}按稳靠近品丝！`;
+    fireCartoonAction(actKind, strList, cue);
     ev.notes.forEach((n, idx) => {
       if (n.harmonic) {
         guitarSynth.playHarmonic(n.s, n.harmonic, { volume: 0.72, delaySec: idx * 0.008 });
@@ -206,12 +248,14 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     }
     if (token.kind === 'slap') {
       setLitStrings([0, 1, 2]);
+      fireCartoonAction('slap', [0, 1, 2], `${chordName} · 大拇指轻拍低音弦打节奏！`);
       guitarSynth.playPercussiveSlap(0.68);
       return;
     }
     if (token.kind === 'bass') {
       const f = Math.max(0, ch.frets[bassIdx]);
       setLitStrings([bassIdx]);
+      fireCartoonAction('pick-bass', [bassIdx], `${chordName} · 拇指 P 拨 ${6 - bassIdx} 弦根音`);
       guitarSynth.playStringFret(bassIdx, f, { volume: 0.72, voice: targetVoice });
       return;
     }
@@ -219,12 +263,18 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       const sIdx = strNumToIdx(token.stringNum);
       const f = ch.frets[sIdx] >= 0 ? ch.frets[sIdx] : 0;
       setLitStrings([sIdx]);
+      fireCartoonAction(
+        token.finger === 'P' ? 'pick-bass' : 'pick-finger',
+        [sIdx],
+        `${chordName} · ${token.finger} 指拨 ${token.stringNum} 弦`
+      );
       guitarSynth.playStringFret(sIdx, f, { volume: 0.64, voice: targetVoice });
       return;
     }
     if (token.kind === 'pinch') {
       const indices = token.strings.map((st) => (st === 'bass' ? bassIdx : strNumToIdx(st)));
       setLitStrings(indices);
+      fireCartoonAction('pinch', indices, `${chordName} · ${token.finger} 同时齐拨！`);
       indices.forEach((sIdx, i) => {
         const f = ch.frets[sIdx] >= 0 ? ch.frets[sIdx] : 0;
         guitarSynth.playStringFret(sIdx, f, {
@@ -243,8 +293,16 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     targetVoice: GuitarVoice
   ) => {
     const ch = findChordByName(chordName);
+    const activeStrs = ch.frets
+      .map((f, s) => (f >= 0 ? s : -1))
+      .filter((s) => s >= 0);
     if (code === '.' || code === '~') return;
     if (code === 'D' || code === 'D>') {
+      fireCartoonAction(
+        code === 'D>' ? 'strum-down-accent' : 'strum-down',
+        activeStrs,
+        code === 'D>' ? `${chordName} · 强拍手腕画弧果断下扫 ↓` : `${chordName} · 放松手腕自然下扫 ↓`
+      );
       guitarSynth.strumChord(ch.frets, {
         direction: 'down',
         spreadSec: 0.018,
@@ -252,6 +310,12 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         voice: targetVoice,
       });
     } else if (code === 'U' || code === 'U>') {
+      const hiStrs = activeStrs.filter((s) => s >= 3);
+      fireCartoonAction(
+        code === 'U>' ? 'strum-up-accent' : 'strum-up',
+        hiStrs.length > 0 ? hiStrs : activeStrs,
+        `${chordName} · 轻扫高音 3 根弦回勾 ↑`
+      );
       guitarSynth.strumChord(ch.frets, {
         direction: 'up',
         spreadSec: 0.014,
@@ -259,6 +323,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         voice: targetVoice,
       });
     } else if (code === 'C') {
+      fireCartoonAction('chuck', activeStrs, `${chordName} · 右手掌外侧顺势切音 ×`);
       guitarSynth.playMutedStrum(ch.frets, {
         direction: 'down',
         volume: 0.68,
@@ -266,6 +331,11 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         style: 'chuck',
       });
     } else if (code === 'X') {
+      fireCartoonAction(
+        preset.palmMuteStyle ? 'palm-mute' : 'chuck',
+        activeStrs.slice(0, 3),
+        preset.palmMuteStyle ? `${chordName} · 掌根轻贴琴桥闷音 PM` : `${chordName} · 左手微松哑音闷扫 ×`
+      );
       guitarSynth.playMutedStrum(ch.frets, {
         direction: 'down',
         volume: preset.palmMuteStyle ? 0.58 : 0.46,
@@ -273,6 +343,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         style: preset.palmMuteStyle ? 'palm' : 'chuck',
       });
     } else if (code === 'S') {
+      fireCartoonAction('slide', activeStrs, `顺滑推进至 ${chordName} ↗`);
       const fromCh = findChordByName(preset.slideFromChord || 'Eb9');
       guitarSynth.strumChord(fromCh.frets, {
         direction: 'down',
@@ -290,6 +361,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
     } else if (code === 'B') {
       const bassIdx = getBassStringIdx(ch.frets);
       const fret = Math.max(0, ch.frets[bassIdx]);
+      fireCartoonAction('pick-bass', [bassIdx], `${chordName} · 稳稳拨响 ${6 - bassIdx} 弦根音`);
       guitarSynth.playStringFret(bassIdx, fret, { volume: 0.76, voice: targetVoice });
     }
   };
@@ -450,14 +522,19 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         }
         const item = chords[cIdx];
         const ch = findChordByName(item.chord);
+        const activeStrs = ch.frets
+          .map((f, s) => (f >= 0 ? s : -1))
+          .filter((s) => s >= 0);
         if (beatInBar === 0) {
           if (item.playMode === 'arpeggio') {
+            fireCartoonAction('pick-finger', activeStrs, `${item.label} · 均匀分解拨响每根弦`);
             guitarSynth.arpeggioChord(ch.frets, {
               stepSec: Math.min(0.18, (curBeatMs / 1000) * 0.36),
               volume: 0.64,
               voice: loopVoiceRef.current,
             });
           } else {
+            fireCartoonAction('strum-down-accent', activeStrs, `${item.label} · 饱满下扫感受色彩`);
             guitarSynth.strumChord(ch.frets, {
               direction: 'down',
               spreadSec: 0.022,
@@ -466,6 +543,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
             });
           }
         } else if (beatInBar === 2 && item.playMode !== 'arpeggio') {
+          fireCartoonAction('strum-down', activeStrs, `${item.label} · 稳住第三拍律动`);
           guitarSynth.strumChord(ch.frets, {
             direction: 'down',
             spreadSec: 0.02,
@@ -473,6 +551,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
             voice: loopVoiceRef.current,
           });
         } else if (beatInBar === 3 && item.playMode !== 'arpeggio') {
+          fireCartoonAction('strum-up', activeStrs.slice(-3), `${item.label} · 轻扫上勾准备换和弦`);
           guitarSynth.strumChord(ch.frets, {
             direction: 'up',
             spreadSec: 0.016,
@@ -541,6 +620,51 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
   const sectionCls = focusMode
     ? 'fixed inset-0 z-50 bg-[var(--bg-page)] overflow-y-auto safe-stage flex flex-col justify-between gap-2.5'
     : 'ios-group p-3 sm:p-4 space-y-2.5 border border-[var(--accent)]/20';
+
+  // Derive unified live left-hand fingering & active chord for XiaoYin Anime Guitarist Stage (all 42 lessons!)
+  const cartoonState = useMemo((): {
+    notes: ActiveGuitarNote[];
+    chordName?: string;
+    isBarre: boolean;
+  } => {
+    if (ex.kind === 'tab-melody') {
+      const preset = currentPreset as TabMelodyPreset;
+      const activeEv = preset.events[tabIdx] || preset.events[0];
+      const notes: ActiveGuitarNote[] =
+        litNotes.length > 0
+          ? litNotes
+          : activeEv && !activeEv.rest
+            ? activeEv.notes.map((n) => ({ s: n.s, f: n.f, finger: n.finger, harmonic: n.harmonic }))
+            : [];
+      return { notes, chordName: activeEv?.chordName, isBarre: false };
+    }
+    if (ex.kind === 'picking-grid') {
+      const preset = currentPreset as PickingPreset;
+      const cName = preset.chords[chordIdx % preset.chords.length];
+      const ch = findChordByName(cName);
+      const notes: ActiveGuitarNote[] = ch.frets
+        .map((f, s) => ({ s, f, finger: ch.fingers[s] || undefined }))
+        .filter((n) => n.f > 0);
+      return { notes, chordName: cName, isBarre: Boolean(ch.barre) };
+    }
+    if (ex.kind === 'strum-groove') {
+      const preset = currentPreset as StrumPreset;
+      const cName = preset.chords[chordIdx % preset.chords.length];
+      const ch = findChordByName(cName);
+      const notes: ActiveGuitarNote[] = ch.frets
+        .map((f, s) => ({ s, f, finger: ch.fingers[s] || undefined }))
+        .filter((n) => n.f > 0);
+      return { notes, chordName: cName, isBarre: Boolean(ch.barre) };
+    }
+    const preset = currentPreset as ChordScalePreset;
+    const item = preset.chords[chordIdx % preset.chords.length] || preset.chords[0];
+    if (!item) return { notes: [], isBarre: false };
+    const ch = findChordByName(item.chord);
+    const notes: ActiveGuitarNote[] = ch.frets
+      .map((f, s) => ({ s, f, finger: ch.fingers[s] || undefined }))
+      .filter((n) => n.f > 0);
+    return { notes, chordName: item.chord, isBarre: Boolean(ch.barre) };
+  }, [ex.kind, currentPreset, tabIdx, litNotes, chordIdx]);
 
   const voiceShortLabel =
     loopVoice === 'acoustic'
@@ -638,6 +762,25 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         </div>
       )}
 
+      {/* 60fps Live Anime Girl Guitar Teacher Stage ("小音老师" — synced across all 42 lessons!) */}
+      <CartoonGuitaristStage
+        guitarType={loopVoice}
+        playing={playing}
+        bpm={bpm}
+        activeBeat={activeBeat}
+        activeNotes={cartoonState.notes}
+        pluckedStrings={pluckedStrings}
+        rightAction={rightAction}
+        actionTrigger={actionTrigger}
+        chordName={cartoonState.chordName}
+        coachCueZh={teacherCueZh || (currentPreset ? currentPreset.hintZh : undefined)}
+        coachCueEn={currentPreset?.hintEn}
+        isBarre={cartoonState.isBarre}
+        compact={!focusMode}
+        lang={lang}
+        t={t}
+      />
+
       {/* ================================================================= */}
       {/* MODE 1: TAB / SINGLE-NOTE / TECHNIQUE / FINGERSTYLE FRETBOARD     */}
       {/* ================================================================= */}
@@ -688,6 +831,11 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                           onClick={() => {
                             guitarSynth.unlock();
                             setLitNotes([{ s: sIdx, f }]);
+                            fireCartoonAction(
+                              sIdx <= 2 ? 'pick-bass' : 'pick-finger',
+                              [sIdx],
+                              f === 0 ? `${6 - sIdx} 弦空弦示范` : `按住 ${6 - sIdx} 弦 ${f} 品`
+                            );
                             if (activeEv?.tech === 'HARM' && (f === 5 || f === 7 || f === 12)) {
                               setManualTapNote({ s: sIdx, f, harmonic: f });
                               guitarSynth.playHarmonic(sIdx, f, { volume: 0.72 });
@@ -696,9 +844,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                               guitarSynth.playStringFret(sIdx, f, { volume: 0.7, voice: loopVoice });
                             }
                           }}
-                          className={`flex-1 min-w-[32px] h-[22px] sm:h-6 rounded-[6px] border text-[10.5px] font-extrabold flex items-center justify-center transition-all ${
+                          className={`flex-1 min-w-[32px] h-[20px] sm:h-6 rounded-[6px] border text-[10.5px] font-extrabold flex items-center justify-center transition-none ${
                             hit
-                              ? 'text-white border-white scale-[1.03] shadow-sm'
+                              ? 'text-white border-white shadow-sm'
                               : f === 0
                                 ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/75 hover:bg-emerald-500/20'
                                 : 'bg-white/5 border-white/10 text-slate-500 hover:bg-white/10'

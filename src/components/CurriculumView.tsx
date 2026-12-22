@@ -22,6 +22,7 @@ import { findChordByName } from '../data/chords';
 import { ChordDiagram } from './ChordDiagram';
 import { IosSegmentedControl } from './IosPrimitives';
 import { LessonPracticeStage } from './LessonPracticeStage';
+import { CourseIntroTheater } from './CourseIntroTheater';
 import {
   CURRICULUM_LESSONS,
   CURRICULUM_TRACKS,
@@ -325,7 +326,15 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
           </div>
         </section>
 
-        {/* 4-Mode Real-Audio Interactive Practice Stage */}
+        {/* Stage Opening Anime Intro Theater (方案 2: 小音老师 8 秒动漫导学片头) */}
+        <CourseIntroTheater
+          stageId={activeLesson.stageId}
+          lang={lang}
+          t={t}
+          defaultOpen={false}
+        />
+
+        {/* 4-Mode Real-Audio Interactive Practice Stage + Live Anime Teacher */}
         <LessonPracticeStage lesson={activeLesson} />
 
         {/* All Featured Chord Diagrams (Quick Visual Reference Card) */}
@@ -549,46 +558,55 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             className="pointer-events-none absolute -top-12 -right-8 w-44 h-44 rounded-full bg-white/15 blur-2xl"
           />
 
-          <div className="relative flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[10.5px] font-bold uppercase tracking-wider text-white/95">
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>
-                  {trackMasteredCount === 0
-                    ? t('从零开始 · 不按和弦直接弹响', 'START HERE · ZERO-BASIS')
-                    : t(`下一步推荐 · ${nextStage?.badgeZh || ''}`, `UP NEXT · ${nextStage?.badgeEn || ''}`)}
-                </span>
-              </div>
-              <h2 className="text-[20px] sm:text-[22px] font-extrabold tracking-tight leading-snug">
-                {t(`第 ${nextRecommendedLesson.lessonNumber} 关：`, `Lesson ${nextRecommendedLesson.lessonNumber}: `)}
-                {lang === 'zh' ? nextRecommendedLesson.shortTitleZh : nextRecommendedLesson.shortTitleEn}
-              </h2>
-              <p className="text-[12.5px] text-white/85 leading-relaxed line-clamp-2">
-                {lang === 'zh' ? nextRecommendedLesson.goalZh : nextRecommendedLesson.goalEn}
-              </p>
+          <div className="relative space-y-2.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-[10.5px] font-bold uppercase tracking-wider text-white/95">
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {trackMasteredCount === 0
+                  ? t('小音老师带练 · 零基础直接弹响', 'XIAOYIN LIVE · ZERO-BASIS')
+                  : t(`小音老师推荐 · ${nextStage?.badgeZh || ''}`, `UP NEXT · ${nextStage?.badgeEn || ''}`)}
+              </span>
             </div>
 
-            {/* Apple Fitness-Style Circular Completion Ring */}
-            <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 68 68" className="w-full h-full -rotate-90">
-                <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="5.5" />
-                <circle
-                  cx="34"
-                  cy="34"
-                  r="28"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="5.5"
-                  strokeLinecap="round"
-                  strokeDasharray={2 * Math.PI * 28}
-                  strokeDashoffset={2 * Math.PI * 28 * (1 - Math.max(0.04, trackPct / 100))}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-                <span className="text-[14px] font-black font-readout">{trackPct}%</span>
-                <span className="text-[9px] text-white/80 font-semibold mt-0.5">
-                  {trackMasteredCount}/{trackLessons.length}
-                </span>
+            <div className="flex items-center justify-between gap-3">
+              <img
+                src="/teacher/xiaoyin-avatar.webp"
+                alt="小音老师"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-white/85 shadow-lg shrink-0"
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <h2 className="text-[18.5px] sm:text-[21px] font-extrabold tracking-tight leading-snug">
+                  {t(`第 ${nextRecommendedLesson.lessonNumber} 关：`, `Lesson ${nextRecommendedLesson.lessonNumber}: `)}
+                  {lang === 'zh' ? nextRecommendedLesson.shortTitleZh : nextRecommendedLesson.shortTitleEn}
+                </h2>
+                <p className="text-[12px] text-white/85 leading-relaxed line-clamp-2">
+                  {lang === 'zh' ? nextRecommendedLesson.goalZh : nextRecommendedLesson.goalEn}
+                </p>
+              </div>
+
+              {/* Apple Fitness-Style Circular Completion Ring */}
+              <div className="relative w-[64px] h-[64px] shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 68 68" className="w-full h-full -rotate-90">
+                  <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="5.5" />
+                  <circle
+                    cx="34"
+                    cy="34"
+                    r="28"
+                    fill="none"
+                    stroke="#FFFFFF"
+                    strokeWidth="5.5"
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 28}
+                    strokeDashoffset={2 * Math.PI * 28 * (1 - Math.max(0.04, trackPct / 100))}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                  <span className="text-[13.5px] font-black font-readout">{trackPct}%</span>
+                  <span className="text-[9px] text-white/80 font-semibold mt-0.5">
+                    {trackMasteredCount}/{trackLessons.length}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -609,6 +627,17 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({
             </span>
           </button>
         </section>
+      )}
+
+      {/* Stage Opening Anime Intro Theater on Roadmap (方案 2) */}
+      {nextRecommendedLesson && (
+        <CourseIntroTheater
+          stageId={nextRecommendedLesson.stageId}
+          lang={lang}
+          t={t}
+          defaultOpen={false}
+          onStartPractice={() => openLesson(nextRecommendedLesson)}
+        />
       )}
 
       {/* Calm Guided Stage Accordions — Only Active Stage Expanded by Default */}
