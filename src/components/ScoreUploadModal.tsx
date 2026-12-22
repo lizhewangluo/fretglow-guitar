@@ -6,12 +6,52 @@ import { requestGuestAuth } from '../services/guestTrial';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
 import { compressPhotoForOcr, getApiBase } from '../services/apiBase';
 import { IosSegmentedControl, IosSheetGrabber } from './IosPrimitives';
+import { degreeTokenToChord } from '../utils/musicDegree';
 
 const CHORD_REGEX = /\b([A-G][#b]?(?:maj7|m7b5|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[A-G][#b]?)?)\b/g;
+const BRACKET_CHORDPRO_REGEX = /\[([^\]]+)\]([^[\r\n]*)/g;
+const DEGREE_TOKEN_REGEX = /(?:^|[\s|｜,，])([#b]?[1-7](?:maj7|m7b5|ø7|m7|dim7|dim|aug|sus2|sus4|add9|m|7|6|9|5)?(?:\/[#b]?[1-7])?)(?=$|[\s|｜,，])/g;
 
 function extractChordsFromText(text: string): string[] {
   const matches = text.match(CHORD_REGEX) ?? [];
   return matches.slice(0, 128);
+}
+
+/** Parse chords + optional bar-aligned lyrics from ChordPro `[C]歌词` / `[1]歌词`, degree chart, or chord chart */
+function parseScoreInput(text: string, songKey: string): { chords: string[]; lyrics: string[] } {
+  // 1) ChordPro bracket notation: `[C]长亭外 [Fmaj7]古道边` or `[1]长亭外 [4]古道边`
+  const bracketMatches = Array.from(text.matchAll(BRACKET_CHORDPRO_REGEX));
+  if (bracketMatches.length > 0) {
+    const chords: string[] = [];
+    const lyrics: string[] = [];
+    for (const m of bracketMatches) {
+      const token = m[1].trim();
+      const lyr = (m[2] ?? '').trim();
+      const fromDeg = degreeTokenToChord(token, songKey);
+      const chordHit = fromDeg || token.match(CHORD_REGEX)?.[0];
+      if (chordHit) {
+        chords.push(chordHit);
+        lyrics.push(lyr);
+      }
+      if (chords.length >= 128) break;
+    }
+    if (chords.length > 0) return { chords, lyrics };
+  }
+
+  // 2) Standard letter chord tokens
+  const letterChords = extractChordsFromText(text);
+  if (letterChords.length > 0) {
+    return { chords: letterChords, lyrics: [] };
+  }
+
+  // 3) Plain Arabic degree sequence: `1 5/7 6m 3m 4 1 2m7 57`
+  const degChords: string[] = [];
+  for (const m of text.matchAll(DEGREE_TOKEN_REGEX)) {
+    const conv = degreeTokenToChord(m[1], songKey);
+    if (conv) degChords.push(conv);
+    if (degChords.length >= 128) break;
+  }
+  return { chords: degChords, lyrics: [] };
 }
 
 export const ScoreUploadModal: React.FC = () => {
@@ -23,7 +63,7 @@ export const ScoreUploadModal: React.FC = () => {
   const [artist, setArtist] = useState('');
   const [songKey, setSongKey] = useState('C');
   const [bpmText, setBpmText] = useState('84');
-  const [rawText, setRawText] = useState('C  G/B  Am  Em\nFmaj7  C  Dm7  G7');
+  const [rawText, setRawText] = useState('[1]长亭外，古道边，  [4maj7]芳草碧连天\n[1]晚风拂柳笛声残，  [57]夕阳山外山');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [fileStatus, setFileStatus] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
@@ -48,7 +88,9 @@ export const ScoreUploadModal: React.FC = () => {
 
   if (!uploadOpen) return null;
 
-  const parsedChords = extractChordsFromText(rawText);
+  const parsedScore = parseScoreInput(rawText, songKey);
+  const parsedChords = parsedScore.chords;
+  const parsedLyrics = parsedScore.lyrics;
 
   const handleScoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -185,6 +227,7 @@ export const ScoreUploadModal: React.FC = () => {
       bpm: safeBpm,
       timeSig: '4/4',
       chords,
+      lyrics: parsedLyrics.some((l) => l.length > 0) ? parsedLyrics : undefined,
     });
     setUploadOpen(false);
     navigate(`/practice/${created.id}`);
@@ -327,7 +370,7 @@ export const ScoreUploadModal: React.FC = () => {
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--text-secondary)]">
-              <span>{t('和弦走向（空格或换行分隔，支持带歌词粘贴）', 'Chord Progression (spaces/newlines)')}</span>
+              <span>{t('级数 / 和弦 + 歌词（支持 [1]歌词 或 [C]歌词 或纯级数）', 'Degrees / Chords + Lyrics ([1] or [C])')}</span>
               <span className="text-[var(--color-ok)] font-readout">
                 {parsing ? t('解析中…', 'Parsing…') : t(`已识别 ${parsedChords.length} 小节`, `${parsedChords.length} bars`)}
               </span>

@@ -32,6 +32,7 @@ import { MicPitchListener, type PitchReading } from '../audio/pitchDetector';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { ScrollingTabJianpu } from '../components/ScrollingTabJianpu';
 import { ScoreExportModal } from '../components/ScoreExportModal';
+import { ChordDegreeLyricsSheet } from '../components/ChordDegreeLyricsSheet';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 import {
   buildSongTabTimeline,
@@ -39,6 +40,12 @@ import {
   playTabNoteEvent,
   resolveSectionPlayStyle,
 } from '../utils/songArrangement';
+import {
+  chordToArabicDegree,
+  getKeyShiftSemitones,
+  transposeChordForKey,
+} from '../utils/musicDegree';
+import { resolveSongSectionLyrics } from '../data/songLyrics';
 import {
   tryRequestLandscape,
   tryUnlockOrientation,
@@ -54,7 +61,7 @@ export const PracticePlayerPage: React.FC = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { lang, t, stats, voice, logPractice } = useApp();
+  const { lang, t, stats, voice, logPractice, chartNotationMode, setChartNotationMode } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -81,7 +88,8 @@ export const PracticePlayerPage: React.FC = () => {
 
   const queryBpm = Number(searchParams.get('bpm'));
   const queryCapo = searchParams.get('capo');
-  const [viewMode, setViewMode] = useState<'classic' | 'fretboard' | 'tab'>('tab');
+  const [viewMode, setViewMode] = useState<'lyrics' | 'tab' | 'fretboard' | 'classic'>('lyrics');
+  const [playKey, setPlayKey] = useState(song.key);
   const [bpm, setBpm] = useState(
     Number.isFinite(queryBpm) && queryBpm >= 40 && queryBpm <= 200 ? Math.round(queryBpm) : song.bpm
   );
@@ -135,6 +143,7 @@ export const PracticePlayerPage: React.FC = () => {
   const targetPcsRef = useRef<Set<number>>(new Set());
   const bpmRef = useRef(bpm);
   const capoRef = useRef(capo);
+  const keyShiftRef = useRef(0);
   const voiceRef = useRef(voice);
   const metronomeOnRef = useRef(metronomeOn);
   const guideAudioOnRef = useRef(guideAudioOn);
@@ -142,8 +151,12 @@ export const PracticePlayerPage: React.FC = () => {
   const micOnRef = useRef(micOn);
   const progressiveOnRef = useRef(progressiveOn);
 
+  const keyShift = useMemo(() => getKeyShiftSemitones(song.key, playKey), [song.key, playKey]);
+  const lyricsBySection = useMemo(() => resolveSongSectionLyrics(song), [song]);
+
   useEffect(() => { bpmRef.current = bpm; }, [bpm]);
   useEffect(() => { capoRef.current = capo; }, [capo]);
+  useEffect(() => { keyShiftRef.current = keyShift; }, [keyShift]);
   useEffect(() => { voiceRef.current = voice; }, [voice]);
   useEffect(() => { metronomeOnRef.current = metronomeOn; }, [metronomeOn]);
   useEffect(() => { guideAudioOnRef.current = guideAudioOn; }, [guideAudioOn]);
@@ -155,8 +168,24 @@ export const PracticePlayerPage: React.FC = () => {
   const next = flatMeasures[(curIdx + 1) % flatMeasures.length];
   const curSection = song.sections[cur.sectionIdx] ?? song.sections[0];
   const curStyleMeta = PLAY_STYLE_META[cur.playStyle];
-  const curChordObj = findChordByName(cur.chord);
-  const nextChordObj = findChordByName(next.chord);
+  const curLiveChord = transposeChordForKey(cur.chord, keyShift, playKey);
+  const nextLiveChord = transposeChordForKey(next.chord, keyShift, playKey);
+  const curDegree = chordToArabicDegree(cur.chord, song.key).degree;
+  const nextDegree = chordToArabicDegree(next.chord, song.key).degree;
+  const curChordObj = findChordByName(curLiveChord);
+  const nextChordObj = findChordByName(nextLiveChord);
+
+  const curBarInSectionIdx = useMemo(() => {
+    const idx = curSection?.measures.findIndex((m) => m.bar === cur.bar) ?? 0;
+    return Math.max(0, idx);
+  }, [curSection, cur.bar]);
+  const curLyricLine = lyricsBySection[curSection?.id ?? '']?.[curBarInSectionIdx] ?? '';
+  const nextSectionObj = song.sections[next.sectionIdx] ?? song.sections[0];
+  const nextBarInSectionIdx = Math.max(
+    0,
+    nextSectionObj?.measures.findIndex((m) => m.bar === next.bar) ?? 0
+  );
+  const nextLyricLine = lyricsBySection[nextSectionObj?.id ?? '']?.[nextBarInSectionIdx] ?? '';
 
   const activeLoopRange = useMemo<[number, number] | null>(() => {
     if (loopSectionIdx === null) return null;
@@ -187,6 +216,7 @@ export const PracticePlayerPage: React.FC = () => {
   useEffect(() => {
     const qb = Number(searchParams.get('bpm'));
     const qc = searchParams.get('capo');
+    setPlayKey(song.key);
     setBpm(Number.isFinite(qb) && qb >= 40 && qb <= 200 ? Math.round(qb) : song.bpm);
     setCapo(
       qc !== null && Number.isFinite(Number(qc)) ? Math.max(0, Math.min(9, Math.round(Number(qc)))) : song.capo
@@ -256,7 +286,10 @@ export const PracticePlayerPage: React.FC = () => {
     setPlayEpoch((e) => e + 1);
     if (audition) {
       const m = flatMeasures[clamped];
-      if (m) guitarSynth.strumChord(findChordByName(m.chord).frets, { capo, volume: 0.45, voice });
+      if (m) {
+        const liveCh = transposeChordForKey(m.chord, keyShift, playKey);
+        guitarSynth.strumChord(findChordByName(liveCh).frets, { capo, volume: 0.45, voice });
+      }
     }
   };
 
@@ -271,7 +304,7 @@ export const PracticePlayerPage: React.FC = () => {
     setCurIdx(mIdx);
     setPlayEpoch((e) => e + 1);
     guitarSynth.unlock();
-    playTabNoteEvent(ev, capo, voice);
+    playTabNoteEvent(ev, capo + keyShift, voice);
   };
 
   const stepMeasure = (delta: number) => {
@@ -480,7 +513,7 @@ export const PracticePlayerPage: React.FC = () => {
         guitarSynth.playMetronomeClick(Math.round(beatInBar) === 0 ? 'strong' : 'normal', 'wood', 0.62);
       }
       if (guideAudioOnRef.current) {
-        playTabNoteEvent(ev, capoRef.current, voiceRef.current);
+        playTabNoteEvent(ev, capoRef.current + keyShiftRef.current, voiceRef.current);
       }
 
       const curBeatMs = (60 / Math.max(40, bpmRef.current)) * 1000;
@@ -631,20 +664,20 @@ export const PracticePlayerPage: React.FC = () => {
                   type="button"
                   onClick={() => void enterStageMode(true)}
                   aria-label={t('横屏宽幕谱架', 'Landscape Stage Mode')}
-                  className="h-9 px-3 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 active:opacity-60"
+                  className="h-9 px-2.5 sm:px-3 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[12px] sm:text-[12.5px] font-semibold inline-flex items-center gap-1 active:opacity-60"
                 >
                   <RotateCw className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  <span>{t('横屏谱架', 'Landscape')}</span>
+                  <span>{t('横屏', 'Wide')}<span className="hidden sm:inline">{t('谱架', '')}</span></span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => void enterStageMode(false)}
                 aria-label={t('纯净演奏模式', 'Stage Mode')}
-                className="h-9 px-3 sm:px-3.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12.5px] sm:text-[13px] font-semibold inline-flex items-center gap-1.5 active:opacity-60"
+                className="h-9 px-2.5 sm:px-3.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] sm:text-[13px] font-semibold inline-flex items-center gap-1 active:opacity-60"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
-                <span>{t('全屏谱架', 'Stage')}</span>
+                <span>{t('全屏', 'Stage')}<span className="hidden sm:inline">{t('谱架', '')}</span></span>
               </button>
             </>
           )}
@@ -669,14 +702,15 @@ export const PracticePlayerPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Native iOS UISegmentedControl: 6-String Scrolling TAB | Fretboard | Chords */}
+      {/* Native iOS UISegmentedControl: Degree+Lyrics | 6-String TAB | Fretboard | Chords */}
       <IosSegmentedControl
         value={viewMode}
         onChange={setViewMode}
         options={[
-          { value: 'tab', label: t('六线谱红线', 'Scrolling TAB') },
+          { value: 'lyrics', label: t('级数/歌词', 'Lyrics') },
+          { value: 'tab', label: t('六线谱', 'TAB') },
           { value: 'fretboard', label: t('发光指板', 'Fretboard') },
-          { value: 'classic', label: t('和弦总览', 'Chords') },
+          { value: 'classic', label: t('大字和弦', 'Big Chord') },
         ]}
       />
 
@@ -709,14 +743,16 @@ export const PracticePlayerPage: React.FC = () => {
             );
           })}
         </div>
-        <div className="flex items-center justify-between gap-2 px-1 text-[11.5px] text-[var(--text-muted)]">
-          <span className="truncate font-medium">
-            {lang === 'zh' ? curSection?.nameZh : curSection?.nameEn}
-          </span>
-          <span className="shrink-0 px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[10.5px]">
-            {lang === 'zh' ? curStyleMeta.labelZh : curStyleMeta.labelEn} · {curStyleMeta.patternText}
-          </span>
-        </div>
+        {viewMode !== 'lyrics' && (
+          <div className="flex items-center justify-between gap-2 px-1 text-[11.5px] text-[var(--text-muted)]">
+            <span className="truncate font-medium">
+              {lang === 'zh' ? curSection?.nameZh : curSection?.nameEn}
+            </span>
+            <span className="shrink-0 px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-bold text-[10.5px]">
+              {lang === 'zh' ? curStyleMeta.labelZh : curStyleMeta.labelEn} · {curStyleMeta.patternText}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Subtle Transient Toast (Count-In / Pedal / Progressive) */}
@@ -738,7 +774,7 @@ export const PracticePlayerPage: React.FC = () => {
 
       {/* Apple Music Focal Stage Card */}
       <section
-        className={`ios-group p-4 sm:p-5 space-y-4 ${
+        className={`ios-group ${viewMode === 'lyrics' && !performanceMode ? 'p-3 sm:p-4 space-y-2.5' : 'p-4 sm:p-5 space-y-4'} ${
           performanceMode ? 'flex-1 flex flex-col justify-between' : ''
         }`}
       >
@@ -788,43 +824,114 @@ export const PracticePlayerPage: React.FC = () => {
 
         {/* Central Stage Content */}
         <div className="flex flex-col items-center justify-center py-2">
-          {viewMode === 'classic' ? (
-            <div className="text-center space-y-2 py-4">
+          {viewMode === 'lyrics' ? (
+            <div className="w-full">
+              <ChordDegreeLyricsSheet
+                song={song}
+                notationMode={chartNotationMode}
+                onNotationModeChange={setChartNotationMode}
+                playKey={playKey}
+                onPlayKeyChange={setPlayKey}
+                capo={capo}
+                lang={lang}
+                t={t}
+                activeBarNumber={cur.bar}
+                selectedChord={curLiveChord}
+                loopSectionIdx={loopSectionIdx}
+                onToggleLoopSection={(sIdx) =>
+                  setLoopSectionIdx((prev) => (prev === sIdx ? null : sIdx))
+                }
+                onSelectBar={(barNumber) => {
+                  const idx = flatMeasures.findIndex((fm) => fm.bar === barNumber);
+                  if (idx >= 0) seekToMeasure(idx, true);
+                }}
+                compact
+              />
+            </div>
+          ) : viewMode === 'classic' ? (
+            <div className="text-center space-y-2.5 py-3 w-full">
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChartNotationMode(
+                      chartNotationMode === 'degree'
+                        ? 'chord'
+                        : chartNotationMode === 'chord'
+                          ? 'dual'
+                          : 'degree'
+                    )
+                  }
+                  className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-bold"
+                >
+                  {chartNotationMode === 'degree'
+                    ? t('当前：级数谱（点切和弦）', 'Mode: Degrees')
+                    : chartNotationMode === 'chord'
+                      ? t('当前：和弦谱（点切双显）', 'Mode: Chords')
+                      : t('当前：双显（点切级数）', 'Mode: Dual')}
+                </button>
+              </div>
               <div
-                className={`font-bold tracking-tight text-[var(--text-primary)] leading-none ${
+                className={`font-black tracking-tight font-readout leading-none ${
                   performanceMode ? 'text-[76px]' : 'text-[64px]'
-                }`}
+                } ${chartNotationMode === 'degree' ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'}`}
               >
-                {cur.chord}
+                {chartNotationMode === 'degree' ? curDegree : curLiveChord}
               </div>
               <div className="flex items-center justify-center gap-2 text-[14px]">
-                <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
-                  {cur.roman}
+                <span className="px-2.5 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-bold font-readout">
+                  {chartNotationMode === 'degree' ? curLiveChord : `${t('级数', 'Deg')} ${curDegree}`}
                 </span>
                 <span className="font-mono text-[var(--text-secondary)] font-medium">{cur.jianpu}</span>
               </div>
-              <p className="text-[13px] text-[var(--text-muted)] max-w-xs mx-auto pt-1">
-                {lang === 'zh' ? curChordObj.feelZh : curChordObj.feelEn}
-              </p>
+              {curLyricLine && (
+                <div className="max-w-md mx-auto pt-1 space-y-0.5">
+                  <div className="text-[17px] font-bold text-[var(--text-primary)] leading-snug">
+                    {curLyricLine}
+                  </div>
+                  {nextLyricLine && (
+                    <div className="text-[12.5px] text-[var(--text-muted)] truncate">
+                      {t('下句：', 'Next: ')}
+                      {nextLyricLine}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ) : viewMode === 'tab' ? (
             <div className="w-full space-y-3">
               <div className="flex items-center justify-between gap-2 px-1">
                 <div className="flex items-baseline gap-2 min-w-0">
-                  <span className="text-[28px] font-extrabold tracking-tight text-[var(--text-primary)] leading-none">
-                    {cur.chord}
+                  <span className="text-[28px] font-extrabold tracking-tight text-[var(--text-primary)] leading-none font-readout">
+                    {chartNotationMode === 'degree' ? curDegree : curLiveChord}
                   </span>
-                  <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-bold">
-                    {cur.roman}
+                  <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-bold font-readout">
+                    {chartNotationMode === 'degree' ? curLiveChord : curDegree}
                   </span>
                   <span className="text-[12px] font-mono text-[var(--text-muted)] truncate">
                     m.{cur.bar} · {cur.jianpu}
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-[var(--text-muted)] shrink-0">
-                  {t('点任意品位跳播', 'Tap any note to seek')}
-                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setChartNotationMode(chartNotationMode === 'degree' ? 'chord' : 'degree')
+                  }
+                  className="px-2 py-0.5 rounded-full bg-[var(--bg-soft)] text-[11px] font-bold text-[var(--accent)] shrink-0"
+                >
+                  {chartNotationMode === 'degree' ? t('切和弦', 'Chords') : t('切级数', 'Degrees')}
+                </button>
               </div>
+              {curLyricLine && (
+                <div className="px-3 py-1.5 rounded-[10px] bg-[var(--bg-soft)] flex items-center justify-between gap-2 text-[13px]">
+                  <span className="font-bold text-[var(--text-primary)] truncate">{curLyricLine}</span>
+                  {nextLyricLine && (
+                    <span className="text-[11px] text-[var(--text-muted)] truncate shrink-0 max-w-[40%]">
+                      → {nextLyricLine}
+                    </span>
+                  )}
+                </div>
+              )}
               <ScrollingTabJianpu
                 events={tabTimeline.events}
                 activeIdx={activeEventIdx}
@@ -844,14 +951,21 @@ export const PracticePlayerPage: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center">
               <div className="flex items-baseline gap-2 mb-1">
-                <span className="text-[34px] font-bold tracking-tight text-[var(--text-primary)]">
-                  {cur.chord}
+                <span className="text-[34px] font-bold tracking-tight text-[var(--text-primary)] font-readout">
+                  {chartNotationMode === 'degree' ? curDegree : curLiveChord}
                 </span>
-                <span className="text-[13px] font-semibold text-[var(--accent)]">{cur.roman}</span>
+                <span className="text-[13px] font-bold text-[var(--accent)] font-readout">
+                  {chartNotationMode === 'degree' ? curLiveChord : curDegree}
+                </span>
                 <span className="text-[13px] font-mono text-[var(--text-muted)]">{cur.jianpu}</span>
               </div>
+              {curLyricLine && (
+                <div className="text-[13.5px] font-semibold text-[var(--text-secondary)] mb-1.5 text-center max-w-xs truncate">
+                  {curLyricLine}
+                </div>
+              )}
               <ChordDiagram
-                name={cur.chord}
+                name={curLiveChord}
                 frets={curChordObj.frets}
                 fingers={curChordObj.fingers}
                 barre={curChordObj.barre}
@@ -862,15 +976,20 @@ export const PracticePlayerPage: React.FC = () => {
           )}
         </div>
 
-        {/* Clean Hairline Divider + Compact NEXT Preview Row (hidden in compact phone landscape stage to give TAB max vertical space) */}
-        {!(performanceMode && isCompactLandscape) && (
+        {/* Clean Hairline Divider + Compact NEXT Preview Row (hidden in compact phone landscape stage & in lyrics sheet where upcoming bars are already shown) */}
+        {!(performanceMode && isCompactLandscape) && viewMode !== 'lyrics' && (
           <div className="pt-3 border-t border-[var(--ios-separator)] flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-[var(--text-muted)]">
-                {t('下一个和弦', 'UP NEXT')}
+                {t('下一个和弦 / 级数', 'UP NEXT')}
               </div>
               <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-[22px] font-bold text-[var(--text-primary)]">{next.chord}</span>
+                <span className="text-[22px] font-bold text-[var(--text-primary)] font-readout">
+                  {chartNotationMode === 'degree' ? nextDegree : nextLiveChord}
+                </span>
+                <span className="text-[12px] font-semibold text-[var(--accent)] font-readout">
+                  {chartNotationMode === 'degree' ? nextLiveChord : nextDegree}
+                </span>
                 <span className="text-[12px] text-[var(--text-secondary)]">
                   第 {next.bar} 小节
                 </span>
@@ -1233,6 +1352,8 @@ export const PracticePlayerPage: React.FC = () => {
                         {sec.measures.map((m) => {
                           const globalIdx = flatMeasures.findIndex((fm) => fm.bar === m.bar);
                           const isActive = globalIdx === curIdx;
+                          const degStr = chordToArabicDegree(m.chord, song.key).degree;
+                          const liveCh = transposeChordForKey(m.chord, keyShift, playKey);
                           return (
                             <button
                               key={m.bar}
@@ -1246,8 +1367,12 @@ export const PracticePlayerPage: React.FC = () => {
                                   : 'bg-[var(--bg-soft)] text-[var(--text-primary)] active:opacity-70'
                               }`}
                             >
-                              <div className="text-[14px] font-semibold leading-tight truncate">{m.chord}</div>
-                              <div className="text-[10px] opacity-65 mt-0.5 truncate">{m.roman}</div>
+                              <div className="text-[14px] font-bold font-readout leading-tight truncate">
+                                {chartNotationMode === 'degree' ? degStr : liveCh}
+                              </div>
+                              <div className="text-[10px] opacity-65 mt-0.5 font-readout truncate">
+                                {chartNotationMode === 'degree' ? liveCh : degStr}
+                              </div>
                             </button>
                           );
                         })}

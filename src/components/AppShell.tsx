@@ -213,7 +213,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
       {/* Subtle Grouped Footer (with Web-Only Download App quick link) */}
       {!isPracticeImmersive && (
-        <footer className={`${containerMaxCls} w-full mx-auto px-4 pt-2 pb-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[12px] text-[var(--text-muted)]`}>
+        <footer className={`${containerMaxCls} w-full mx-auto px-4 pt-2 pb-[calc(var(--tab-h)+32px+env(safe-area-inset-bottom,0px))] flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[12px] text-[var(--text-muted)]`}>
           <button
             type="button"
             onClick={() => setStoreModalOpen(true)}

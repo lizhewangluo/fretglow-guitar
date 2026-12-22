@@ -30,6 +30,7 @@ export interface MeasureData {
   roman: string;
   jianpu: string;
   beats: number;
+  lyric?: string;
   tagZh?: string;
   tagEn?: string;
   melodyMidi?: number[]; // optional playable melody guide notes
@@ -908,6 +909,7 @@ export function customSongToSongItem(custom: {
   bpm: number;
   timeSig: '4/4' | '3/4';
   chords: string[];
+  lyrics?: string[];
 }): SongItem {
   const beats = custom.timeSig === '3/4' ? 3 : 4;
   const chunkSize = 8;
@@ -942,6 +944,7 @@ export function customSongToSongItem(custom: {
         roman: computeRomanForKey(ch, custom.key),
         jianpu: buildJianpuGuide(ch, custom.key, beats, idx),
         beats,
+        lyric: custom.lyrics?.[start + idx] || undefined,
       })),
     });
   }

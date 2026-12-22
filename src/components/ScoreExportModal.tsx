@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, Sparkles } from 'lucide-react';
 import type { SongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
-import { IosSheetGrabber } from './IosPrimitives';
+import { IosSegmentedControl, IosSheetGrabber } from './IosPrimitives';
 import { FINGER_COLORS, transposeChordName } from '../data/musicTheory';
+import { chordToArabicDegree, type ChartNotationMode } from '../utils/musicDegree';
+import { resolveSongSectionLyrics } from '../data/songLyrics';
 import { useApp } from '../services/appState';
 import { registerBackInterceptor } from '../utils/navHistory';
 
@@ -25,11 +27,14 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
   open,
   onClose,
 }) => {
-  const { t, user } = useApp();
+  const { t, user, chartNotationMode } = useApp();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [pngUrl, setPngUrl] = useState<string>('');
   const [showWatermark, setShowWatermark] = useState<boolean>(!user.isPro);
   const [includeTab, setIncludeTab] = useState<boolean>(true);
+  const [exportMode, setExportMode] = useState<ChartNotationMode>(chartNotationMode);
+
+  const lyricsBySection = useMemo(() => resolveSongSectionLyrics(song), [song]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,7 +69,7 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
     let sectionsH = 0;
     song.sections.forEach((sec) => {
       const mRows = Math.ceil(sec.measures.length / 4);
-      sectionsH += 56 + mRows * (includeTab ? 148 : 112) + 28;
+      sectionsH += 56 + mRows * (includeTab ? 168 : 134) + 28;
     });
 
     const H = Math.max(1180, 250 + chordBlockH + sectionsH + 120);
@@ -227,13 +232,18 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
 
       const mCols = 4;
       const mW = (contentW - 36) / mCols;
-      const mH = includeTab ? 136 : 100;
+      const mH = includeTab ? 156 : 122;
+      const secLyrics = lyricsBySection[sec.id] ?? [];
 
       sec.measures.forEach((m, mIdx) => {
         const col = mIdx % mCols;
         const row = Math.floor(mIdx / mCols);
         const mx = padX + col * (mW + 12);
         const my = curY + row * (mH + 12);
+        const degStr = chordToArabicDegree(m.chord, song.key).degree;
+        const mainText = exportMode === 'degree' ? degStr : exportMode === 'dual' ? `${degStr} · ${m.chord}` : m.chord;
+        const subBadge = exportMode === 'degree' ? m.chord : degStr;
+        const lyricTxt = (secLyrics[mIdx] ?? '').slice(0, 14);
 
         rRect(mx, my, mW, mH, 14);
         ctx.fillStyle = '#F8FAFC';
@@ -250,23 +260,27 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
         ctx.textAlign = 'right';
         ctx.fillStyle = '#FF2D55';
         ctx.font = '800 14px sans-serif';
-        ctx.fillText(m.roman, mx + mW - 14, my + 24);
+        ctx.fillText(subBadge, mx + mW - 14, my + 24);
 
         ctx.textAlign = 'left';
-        ctx.fillStyle = '#0F172A';
-        ctx.font = '900 30px "Microsoft YaHei", sans-serif';
-        ctx.fillText(m.chord, mx + 14, my + 60);
+        ctx.fillStyle = exportMode === 'degree' ? '#FA2D48' : '#0F172A';
+        ctx.font = exportMode === 'dual' ? '900 24px "Microsoft YaHei", sans-serif' : '900 30px "Microsoft YaHei", sans-serif';
+        ctx.fillText(mainText, mx + 14, my + 58);
 
-        ctx.fillStyle = '#475569';
-        ctx.font = '700 17px monospace';
-        ctx.fillText(`简谱: ${m.jianpu}`, mx + 14, my + 88);
+        ctx.fillStyle = '#1E293B';
+        ctx.font = '700 15px "Microsoft YaHei", sans-serif';
+        ctx.fillText(lyricTxt || `简谱: ${m.jianpu}`, mx + 14, my + 86);
+
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 14px monospace';
+        ctx.fillText(`简谱: ${m.jianpu}`, mx + 14, my + 110);
 
         if (includeTab) {
           const cObj = findChordByName(m.chord);
           const tabStr = cObj.frets.map((f) => (f < 0 ? '×' : String(f))).join('-');
           ctx.fillStyle = '#0284C7';
-          ctx.font = '700 15px monospace';
-          ctx.fillText(`6→1弦: ${tabStr}`, mx + 14, my + 116);
+          ctx.font = '700 14px monospace';
+          ctx.fillText(`6→1弦: ${tabStr}`, mx + 14, my + 136);
         }
       });
 
@@ -305,7 +319,7 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
     ctx.fillText('佳茵乐器教研出品 · 河北临城', W - padX, H - 36);
 
     setPngUrl(canvas.toDataURL('image/png'));
-  }, [open, song, capo, uniqueChords, showWatermark, includeTab]);
+  }, [open, song, capo, uniqueChords, showWatermark, includeTab, exportMode, lyricsBySection]);
 
   if (!open) return null;
 
@@ -352,7 +366,18 @@ export const ScoreExportModal: React.FC<ScoreExportModalProps> = ({
           <span className="w-10" />
         </div>
 
-        {/* Export Options */}
+        {/* Export Notation Mode + Options */}
+        <IosSegmentedControl
+          size="sm"
+          value={exportMode}
+          onChange={setExportMode}
+          options={[
+            { value: 'degree', label: t('级数谱导出', 'Degrees') },
+            { value: 'chord', label: t('和弦歌词谱', 'Chords + Lyrics') },
+            { value: 'dual', label: t('双显导出', 'Dual') },
+          ]}
+        />
+
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <label className="inline-flex items-center gap-1.5 cursor-pointer text-[var(--text-primary)]">
             <input

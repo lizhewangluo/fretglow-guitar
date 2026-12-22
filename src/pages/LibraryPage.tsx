@@ -25,6 +25,12 @@ import { CURATED_SONGS, customSongToSongItem, type SongItem } from '../data/song
 import { findChordByName } from '../data/chords';
 import { guitarSynth } from '../audio/guitarSynth';
 import { IosSegmentedControl } from '../components/IosPrimitives';
+import {
+  buildProgressionSummary,
+  chordToArabicDegree,
+  getKeySignatureLabel,
+} from '../utils/musicDegree';
+import { hasRichLyrics } from '../data/songLyrics';
 
 const WEEK_LABELS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 const WEEK_LABELS_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -85,6 +91,8 @@ export const LibraryPage: React.FC = () => {
     stats,
     user,
     cloudHomework,
+    chartNotationMode,
+    setChartNotationMode,
     setUploadOpen,
     setPosterOpen,
     deleteCustomSong,
@@ -171,12 +179,18 @@ export const LibraryPage: React.FC = () => {
       if (keyFilter !== 'all' && song.key !== keyFilter) return false;
       if (query.trim()) {
         const q = query.trim().toLowerCase();
+        const coreMeasures = song.sections[1]?.measures ?? song.sections[0]?.measures ?? [];
+        const degCompact = coreMeasures
+          .slice(0, 8)
+          .map((m) => chordToArabicDegree(m.chord, song.key).rootNum)
+          .join('');
         return (
           song.title.toLowerCase().includes(q) ||
           song.artist.toLowerCase().includes(q) ||
           song.genreZh.toLowerCase().includes(q) ||
           song.patternNameZh.toLowerCase().includes(q) ||
-          song.key.toLowerCase().includes(q)
+          song.key.toLowerCase().includes(q) ||
+          degCompact.includes(q.replace(/[^0-7b#]/g, ''))
         );
       }
       return true;
@@ -262,10 +276,10 @@ export const LibraryPage: React.FC = () => {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t(
-            `搜索 ${CURATED_SONGS.length} 首完整曲谱（曲名、歌手、和弦或调性）`,
-            `Search ${CURATED_SONGS.length} full interactive charts...`
+            `搜索 ${CURATED_SONGS.length} 首曲谱（曲名 / 歌手 / 级数）`,
+            `Search ${CURATED_SONGS.length} charts (title / artist / key)...`
           )}
-          className="w-full h-11 pl-10 pr-10 rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] shadow-xs text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
+          className="w-full h-11 pl-10 pr-10 rounded-[14px] bg-[var(--bg-card)] border border-[var(--border-subtle)] shadow-xs text-[13.5px] sm:text-[14.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)] transition-colors"
         />
         {query && (
           <button
@@ -703,13 +717,36 @@ export const LibraryPage: React.FC = () => {
 
       {/* Curated Song Library (Apple Music Inset Grouped Track List) */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
+        <div className="flex items-center justify-between gap-2 px-1">
           <h2 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)]">
-            {t('完整交互曲谱库', 'Full Interactive Charts')}
+            {chartNotationMode === 'degree'
+              ? t('级数曲谱库', 'Degree Charts Library')
+              : chartNotationMode === 'chord'
+                ? t('和弦歌词曲谱库', 'Chord & Lyrics Library')
+                : t('级数 + 和弦双显曲库', 'Dual Chart Library')}
           </h2>
-          <span className="text-[13px] font-medium text-[var(--text-muted)] tabular-nums">
+          <span className="text-[13px] font-medium text-[var(--text-muted)] tabular-nums shrink-0">
             {displayedSongs.length} / {CURATED_SONGS.length + customSongItems.length} {t('首', 'songs')}
           </span>
+        </div>
+
+        {/* Global Chart Notation Switcher: 级数谱 ↔ 和弦歌词谱 ↔ 双显 */}
+        <div className="ios-group p-2.5 flex items-center justify-between gap-2.5">
+          <span className="text-[12px] font-bold text-[var(--text-secondary)] pl-1 shrink-0">
+            {t('谱面模式', 'Notation')}
+          </span>
+          <div className="flex-1 max-w-[280px]">
+            <IosSegmentedControl
+              size="sm"
+              value={chartNotationMode}
+              onChange={setChartNotationMode}
+              options={[
+                { value: 'degree', label: t('级数谱', 'Degrees') },
+                { value: 'chord', label: t('和弦歌词', 'Chords') },
+                { value: 'dual', label: t('双显', 'Dual') },
+              ]}
+            />
+          </div>
         </div>
 
         {/* Native iOS Segmented Control */}
@@ -855,6 +892,25 @@ export const LibraryPage: React.FC = () => {
                 const barCount = song.sections.reduce((acc, s) => acc + s.measures.length, 0);
                 const isElec = song.genreZh.includes('电吉他');
                 const tileGrad = KEY_TILE_GRADIENTS[idx % KEY_TILE_GRADIENTS.length];
+                const sampleSection =
+                  song.sections.find((s) => s.id === 'verse1' || s.id === 'verse' || s.id === 'p1') ??
+                  song.sections[0];
+                const sampleChords = (sampleSection?.measures ?? []).slice(0, 6).map((m) => m.chord);
+                const progressionLine =
+                  chartNotationMode === 'dual'
+                    ? sampleChords
+                        .slice(0, 4)
+                        .map((c) => `${chordToArabicDegree(c, song.key).degree}(${c})`)
+                        .join(' · ')
+                    : buildProgressionSummary(
+                        sampleChords,
+                        song.key,
+                        chartNotationMode === 'chord' ? 'chord' : 'degree',
+                        6
+                      );
+                const songHasLyrics =
+                  hasRichLyrics(song.id) ||
+                  song.sections.some((s) => s.measures.some((m) => Boolean(m.lyric)));
                 return (
                   <div
                     key={song.id}
@@ -890,6 +946,11 @@ export const LibraryPage: React.FC = () => {
                         <h3 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                           {song.title}
                         </h3>
+                        {songHasLyrics && (
+                          <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-[#34C759]/14 text-[#15803D] dark:text-[#4ADE80]">
+                            {t('歌词', 'Lyrics')}
+                          </span>
+                        )}
                         <span
                           className={`shrink-0 text-[10px] font-semibold font-readout px-1.5 py-0.5 rounded-[5px] ${
                             isElec
@@ -900,10 +961,24 @@ export const LibraryPage: React.FC = () => {
                           {isElec ? t('电吉全曲', 'Electric') : t(`${barCount}小节`, `${barCount} bars`)}
                         </span>
                       </div>
-                      <div className="text-[12px] text-[var(--text-muted)] truncate mt-0.5 font-readout">
-                        {song.artist} · {song.sections.length}段 · {song.bpm} BPM
-                        {song.capo > 0 ? ` · Capo ${song.capo}` : ''} · {'★'.repeat(song.difficulty)}
+                      <div className="text-[11.5px] text-[var(--text-muted)] truncate mt-0.5 font-readout">
+                        {song.artist} · {getKeySignatureLabel(song.key)} · {song.bpm} BPM
+                        {song.capo > 0 ? ` · Capo ${song.capo}` : ''}
                       </div>
+                      {progressionLine && (
+                        <div className="mt-1 flex items-center gap-1.5 min-w-0">
+                          <span className="shrink-0 text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[var(--bg-soft)] text-[var(--text-secondary)]">
+                            {chartNotationMode === 'degree'
+                              ? t('级数', 'Deg')
+                              : chartNotationMode === 'chord'
+                                ? t('和弦', 'Chd')
+                                : t('双显', 'Dual')}
+                          </span>
+                          <span className="text-[11.5px] font-bold font-readout text-[var(--accent)] truncate">
+                            {progressionLine}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>

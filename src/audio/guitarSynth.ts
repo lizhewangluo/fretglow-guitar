@@ -5,7 +5,8 @@
  */
 
 export type GuitarVoice = 'acoustic' | 'classical' | 'electric';
-export type MetronomeTone = 'wood' | 'beep' | 'rim';
+export type MetronomeTone = 'wood' | 'mech' | 'rim' | 'cowbell' | 'hihat' | 'beep';
+export type MetronomeAccent = 'strong' | 'medium' | 'normal' | 'sub';
 export type BackingStyle = 'pop' | 'rock' | 'blues' | 'jazz';
 
 export const OPEN_STRING_MIDI = [40, 45, 50, 55, 59, 64] as const; // 6E 5A 4D 3G 2B 1E
@@ -587,58 +588,186 @@ class GuitarSynthEngine {
   }
 
   /**
-   * High-clarity metronome clicks tuned to cut cleanly through iPhone/Android speakers.
+   * Studio-grade 6-voice metronome synthesizer tuned to cut cleanly through iPhone/Android speakers.
+   * Supports 4 accent tiers (strong / medium / normal / sub) and 6 percussion voices.
    */
   public playMetronomeClick(
-    accent: 'strong' | 'normal' | 'sub',
+    accent: MetronomeAccent,
     tone: MetronomeTone = 'wood',
     volume = 0.78,
     delaySec = 0
   ): void {
     this.withRunningContext((ctx) => {
       const t = ctx.currentTime + Math.max(0, delaySec);
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
       const target = this.masterGain ?? ctx.destination;
-      const vol = Math.min(1, volume * (accent === 'strong' ? 0.98 : accent === 'normal' ? 0.72 : 0.42));
+      const tierMult =
+        accent === 'strong' ? 1.0 : accent === 'medium' ? 0.82 : accent === 'normal' ? 0.68 : 0.4;
+      const vol = Math.min(1, volume * tierMult);
 
       if (tone === 'wood') {
+        // Warm resonant marimba/clave woodblock with crisp wooden transient
+        const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const f =
+          accent === 'strong' ? 1320 : accent === 'medium' ? 1050 : accent === 'normal' ? 880 : 660;
         osc.type = 'triangle';
-        const f = accent === 'strong' ? 1280 : accent === 'normal' ? 920 : 680;
         osc.frequency.setValueAtTime(f, t);
-        osc.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.045);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.58, t + 0.042);
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(f * 2.42, t);
+        const otGain = ctx.createGain();
+        otGain.gain.setValueAtTime(vol * 0.24, t);
+        otGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.018);
+
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.linearRampToValueAtTime(vol, t + 0.002);
-        gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.062);
+
         osc.connect(gain);
+        overtone.connect(otGain);
+        otGain.connect(gain);
         gain.connect(target);
         osc.start(t);
-        osc.stop(t + 0.065);
+        overtone.start(t);
+        osc.stop(t + 0.068);
+        overtone.stop(t + 0.025);
+      } else if (tone === 'mech') {
+        // Authentic Wittner mechanical wooden pendulum tick-tock click
+        const bufLen = Math.floor(ctx.sampleRate * 0.022);
+        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.0038));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(
+          accent === 'strong' ? 2400 : accent === 'medium' ? 1850 : accent === 'normal' ? 1550 : 1200,
+          t
+        );
+        bp.Q.value = 3.2;
+
+        const body = ctx.createOscillator();
+        body.type = 'triangle';
+        const bf = accent === 'strong' ? 980 : accent === 'medium' ? 760 : accent === 'normal' ? 640 : 520;
+        body.frequency.setValueAtTime(bf, t);
+        body.frequency.exponentialRampToValueAtTime(bf * 0.45, t + 0.025);
+
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol * 0.95, t + 0.0015);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.032);
+
+        noise.connect(bp);
+        bp.connect(g);
+        body.connect(g);
+        g.connect(target);
+        noise.start(t);
+        body.start(t);
+        noise.stop(t + 0.026);
+        body.stop(t + 0.036);
+      } else if (tone === 'cowbell') {
+        // Classic band-rehearsal metallic 808-style dual-square cowbell
+        const baseF = accent === 'strong' ? 587 : accent === 'medium' ? 520 : accent === 'normal' ? 470 : 410;
+        const o1 = ctx.createOscillator();
+        const o2 = ctx.createOscillator();
+        o1.type = 'square';
+        o2.type = 'square';
+        o1.frequency.setValueAtTime(baseF, t);
+        o2.frequency.setValueAtTime(baseF * 1.482, t);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = baseF * 1.5;
+        bp.Q.value = 2.6;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(vol * 0.56, t + 0.002);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + 0.09);
+
+        o1.connect(bp);
+        o2.connect(bp);
+        bp.connect(g);
+        g.connect(target);
+        o1.start(t);
+        o2.start(t);
+        o1.stop(t + 0.095);
+        o2.stop(t + 0.095);
+      } else if (tone === 'hihat') {
+        // Crisp studio closed hi-hat / shaker chick
+        const dur = accent === 'strong' ? 0.068 : 0.042;
+        const bufLen = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * (dur * 0.28)));
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(accent === 'strong' ? 5200 : 6800, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(vol * 0.88, t);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(target);
+        src.start(t);
+        src.stop(t + dur + 0.005);
       } else if (tone === 'beep') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'sine';
-        const f = accent === 'strong' ? 1560 : accent === 'normal' ? 1046 : 784;
+        const f =
+          accent === 'strong' ? 1568 : accent === 'medium' ? 1245 : accent === 'normal' ? 1046 : 784;
         osc.frequency.setValueAtTime(f, t);
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.linearRampToValueAtTime(vol * 0.82, t + 0.003);
-        gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.072);
         osc.connect(gain);
         gain.connect(target);
         osc.start(t);
-        osc.stop(t + 0.075);
+        osc.stop(t + 0.078);
       } else {
-        // Crisp acoustic stick/rim click (high enough to be loud on tiny iPhone speakers!)
+        // Crisp acoustic stick/rimshot click with short crack transient
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'triangle';
-        const f = accent === 'strong' ? 1150 : 820;
+        const f = accent === 'strong' ? 1220 : accent === 'medium' ? 960 : accent === 'normal' ? 820 : 620;
         osc.frequency.setValueAtTime(f, t);
-        osc.frequency.exponentialRampToValueAtTime(340, t + 0.045);
+        osc.frequency.exponentialRampToValueAtTime(320, t + 0.042);
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.linearRampToValueAtTime(vol, t + 0.002);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.058);
         osc.connect(gain);
         gain.connect(target);
         osc.start(t);
-        osc.stop(t + 0.065);
+        osc.stop(t + 0.064);
       }
+    });
+  }
+
+  /** Pleasant warm harmonic chime played when a guitar string locks in tune */
+  public playInTuneChime(volume = 0.36): void {
+    this.withRunningContext((ctx) => {
+      const t = ctx.currentTime;
+      const target = this.masterGain ?? ctx.destination;
+      [880, 1318.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t + idx * 0.055);
+        gain.gain.setValueAtTime(0.001, t + idx * 0.055);
+        gain.gain.linearRampToValueAtTime(volume * (idx === 0 ? 0.55 : 0.42), t + idx * 0.055 + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.055 + 0.34);
+        osc.connect(gain);
+        gain.connect(target);
+        osc.start(t + idx * 0.055);
+        osc.stop(t + idx * 0.055 + 0.36);
+      });
     });
   }
 

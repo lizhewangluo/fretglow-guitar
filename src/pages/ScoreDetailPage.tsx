@@ -21,16 +21,21 @@ import { ChordDiagram } from '../components/ChordDiagram';
 import { TabMeasureView } from '../components/TabMeasureView';
 import { ScrollingTabJianpu } from '../components/ScrollingTabJianpu';
 import { ScoreExportModal } from '../components/ScoreExportModal';
+import { ChordDegreeLyricsSheet } from '../components/ChordDegreeLyricsSheet';
+import { IosSegmentedControl } from '../components/IosPrimitives';
 import {
   buildSongTabTimeline,
-  PLAY_STYLE_META,
   playTabNoteEvent,
-  resolveSectionPlayStyle,
 } from '../utils/songArrangement';
+import {
+  chordToArabicDegree,
+  getKeyShiftSemitones,
+  transposeChordForKey,
+} from '../utils/musicDegree';
 
 export const ScoreDetailPage: React.FC = () => {
   const { id } = useParams();
-  const { lang, t, stats, voice, openCoach } = useApp();
+  const { lang, t, stats, voice, openCoach, chartNotationMode, setChartNotationMode } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -47,6 +52,8 @@ export const ScoreDetailPage: React.FC = () => {
   );
 
   const [capo, setCapo] = useState(song.capo);
+  const [playKey, setPlayKey] = useState(song.key);
+  const [scoreViewTab, setScoreViewTab] = useState<'sheet' | 'tab'>('sheet');
   const [selectedChord, setSelectedChord] = useState<string>(
     song.sections[0]?.measures[0]?.chord ?? 'C'
   );
@@ -58,13 +65,19 @@ export const ScoreDetailPage: React.FC = () => {
   const previewTimerRef = useRef<number | null>(null);
   const previewEvRef = useRef(0);
   const capoRef = useRef(capo);
+  const keyShiftRef = useRef(0);
+  const playKeyRef = useRef(playKey);
   const voiceRef = useRef(voice);
 
+  const keyShift = useMemo(() => getKeyShiftSemitones(song.key, playKey), [song.key, playKey]);
+
   useEffect(() => { capoRef.current = capo; }, [capo]);
+  useEffect(() => { keyShiftRef.current = keyShift; playKeyRef.current = playKey; }, [keyShift, playKey]);
   useEffect(() => { voiceRef.current = voice; }, [voice]);
 
   useEffect(() => {
     setCapo(song.capo);
+    setPlayKey(song.key);
     setSelectedChord(song.sections[0]?.measures[0]?.chord ?? 'C');
     setPreviewPlaying(false);
     setPreviewEvIdx(0);
@@ -106,8 +119,10 @@ export const ScoreDetailPage: React.FC = () => {
       if (!ev) return;
       previewEvRef.current = idx;
       setPreviewEvIdx(idx);
-      if (ev.chordName) setSelectedChord(ev.chordName);
-      playTabNoteEvent(ev, capoRef.current, voiceRef.current);
+      if (ev.chordName) {
+        setSelectedChord(transposeChordForKey(ev.chordName, keyShiftRef.current, playKeyRef.current));
+      }
+      playTabNoteEvent(ev, capoRef.current + keyShiftRef.current, voiceRef.current);
       previewTimerRef.current = window.setTimeout(() => {
         if (cancelled) return;
         step(idx + 1 > maxEv ? minEv : idx + 1);
@@ -126,19 +141,23 @@ export const ScoreDetailPage: React.FC = () => {
 
   const uniqueChords = useMemo(() => {
     const set = new Set<string>();
-    song.sections.forEach((sec) => sec.measures.forEach((m) => set.add(m.chord)));
+    song.sections.forEach((sec) =>
+      sec.measures.forEach((m) => set.add(transposeChordForKey(m.chord, keyShift, playKey)))
+    );
     return Array.from(set);
-  }, [song]);
+  }, [song, keyShift, playKey]);
 
+  const activePreviewBar = previewPlaying ? (tabTimeline.events[previewEvIdx]?.barNumber ?? null) : null;
   const activeChordObj = findChordByName(selectedChord);
 
   const playMeasure = (chordName: string, melodyMidi?: number[]) => {
     setSelectedChord(chordName);
     const ch = findChordByName(chordName);
+    guitarSynth.unlock();
     guitarSynth.strumChord(ch.frets, { capo, volume: 0.56 });
     if (melodyMidi && melodyMidi.length > 0) {
       melodyMidi.forEach((m, idx) => {
-        guitarSynth.playNote(m + capo, { delaySec: 0.14 + idx * 0.24, volume: 0.42 });
+        guitarSynth.playNote(m + capo + keyShift, { delaySec: 0.14 + idx * 0.24, volume: 0.42 });
       });
     }
   };
@@ -268,23 +287,32 @@ export const ScoreDetailPage: React.FC = () => {
         <section className="ios-group p-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              {uniqueChords.map((ch) => (
-                <button
-                  key={ch}
-                  type="button"
-                  onClick={() => {
-                    setSelectedChord(ch);
-                    guitarSynth.strumChord(findChordByName(ch).frets, { capo });
-                  }}
-                  className={`px-3 py-1.5 rounded-[10px] text-[13px] font-semibold transition-colors ${
-                    selectedChord === ch
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
-                  }`}
-                >
-                  {ch}
-                </button>
-              ))}
+              {uniqueChords.map((ch) => {
+                const deg = chordToArabicDegree(ch, playKey).degree;
+                return (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => {
+                      setSelectedChord(ch);
+                      guitarSynth.unlock();
+                      guitarSynth.strumChord(findChordByName(ch).frets, { capo });
+                    }}
+                    className={`px-3 py-1.5 rounded-[10px] text-[13px] font-semibold transition-colors inline-flex items-center gap-1 ${
+                      selectedChord === ch
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {chartNotationMode !== 'chord' && (
+                      <span className={`text-[11px] font-readout ${selectedChord === ch ? 'text-white/85' : 'text-[var(--accent)]'}`}>
+                        {deg}
+                      </span>
+                    )}
+                    <span>{ch}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="shrink-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-[10px] bg-[var(--bg-soft)] text-[12px] font-semibold">
@@ -356,147 +384,128 @@ export const ScoreDetailPage: React.FC = () => {
         </section>
       </div>
 
-      {/* Interactive Full-Song Scrolling 6-Line TAB + Jianpu Preview */}
-      <div>
-        <div className="ios-section-header flex items-center justify-between gap-2">
-          <span>{t(`完整全曲六线谱总谱（${totalBars} 小节）`, `FULL INTERACTIVE 6-LINE TAB (${totalBars} BARS)`)}</span>
+      {/* Primary Score View Switcher: 级数 / 和弦歌词弹唱谱  vs  全曲六线谱总谱 */}
+      <div className="space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex-1 max-w-[300px]">
+            <IosSegmentedControl
+              value={scoreViewTab}
+              onChange={setScoreViewTab}
+              options={[
+                { value: 'sheet', label: t('级数 / 和弦歌词谱', 'Degree & Lyrics') },
+                { value: 'tab', label: t(`六线谱总谱 (${totalBars})`, `6-Line TAB (${totalBars})`) },
+              ]}
+            />
+          </div>
           <button
             type="button"
             onClick={() => setPreviewPlaying((p) => !p)}
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors ${
+            className={`shrink-0 h-9 inline-flex items-center gap-1.5 px-3.5 rounded-full text-[12px] font-bold transition-colors ${
               previewPlaying
-                ? 'bg-[#FA2D48] text-white'
+                ? 'bg-[#FA2D48] text-white shadow-sm'
                 : 'bg-[var(--accent-soft)] text-[var(--accent)]'
             }`}
           >
-            {previewPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-            {previewPlaying ? t('暂停试听', 'Pause') : t('试听红线跟弹', 'Play TAB')}
+            {previewPlaying ? <Pause className="w-3.5 h-3.5 fill-current" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            {previewPlaying ? t('暂停试听', 'Pause') : t('试听跟弹', 'Play')}
           </button>
         </div>
-        <section className="ios-group p-3.5 sm:p-4 space-y-3">
-          {/* Section Filter / Quick Jump Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setPreviewSectionIdx(null);
-                previewEvRef.current = 0;
-                setPreviewEvIdx(0);
-                setPreviewEpoch((e) => e + 1);
-              }}
-              className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
-                previewSectionIdx === null
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
-              }`}
-            >
-              {t(`全曲 ${totalBars} 小节`, `Full (${totalBars})`)}
-            </button>
-            {song.sections.map((sec, sIdx) => {
-              const active = previewSectionIdx === sIdx;
-              const shortLbl = sec.nameZh.split(/[·•]/)[0].trim();
-              return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => {
-                    setPreviewSectionIdx(sIdx);
-                    const startEv = tabTimeline.sectionStartEventIdx[sIdx] ?? 0;
-                    previewEvRef.current = startEv;
-                    setPreviewEvIdx(startEv);
-                    setPreviewEpoch((e) => e + 1);
-                  }}
-                  className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] text-white'
-                      : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {lang === 'zh' ? shortLbl : sec.nameEn.split('·')[0].trim()}
-                </button>
-              );
-            })}
-          </div>
 
-          <ScrollingTabJianpu
-            events={tabTimeline.events}
-            activeIdx={previewEvIdx}
-            playing={previewPlaying}
-            bpm={song.bpm}
-            timeSig={song.timeSig}
-            voice={voice}
-            lang={lang}
-            playEpoch={previewEpoch}
-            loopRange={previewLoopRange}
-            showSolfegeBar={false}
-            titleZh="全曲六线谱 + 简谱（点任意音可试听并跳播）"
-            titleEn="Full Song 6-Line TAB + Jianpu (Tap Any Note)"
-            onSelectEvent={(idx) => {
-              previewEvRef.current = idx;
-              setPreviewEvIdx(idx);
-              setPreviewEpoch((e) => e + 1);
-              const ev = tabTimeline.events[idx];
-              if (ev) {
-                guitarSynth.unlock();
-                playTabNoteEvent(ev, capo, voice);
-                if (ev.chordName) setSelectedChord(ev.chordName);
-              }
+        {scoreViewTab === 'sheet' ? (
+          <ChordDegreeLyricsSheet
+            song={song}
+            notationMode={chartNotationMode}
+            onNotationModeChange={setChartNotationMode}
+            playKey={playKey}
+            onPlayKeyChange={(nextK) => {
+              setPlayKey(nextK);
+              const firstOrig = song.sections[0]?.measures[0]?.chord ?? 'C';
+              setSelectedChord(transposeChordForKey(firstOrig, getKeyShiftSemitones(song.key, nextK), nextK));
             }}
+            capo={capo}
+            lang={lang}
+            t={t}
+            activeBarNumber={activePreviewBar}
+            selectedChord={selectedChord}
+            onSelectBar={(_barNumber, transposedChord, melodyMidi) =>
+              playMeasure(transposedChord, melodyMidi)
+            }
           />
-        </section>
-      </div>
-
-      {/* Measure-by-Measure Sections */}
-      <div className="space-y-4">
-        {song.sections.map((section, sIdx) => {
-          const styleMeta = PLAY_STYLE_META[resolveSectionPlayStyle(section, song, sIdx)];
-          return (
-          <div key={section.id}>
-            <div className="ios-section-header flex items-center justify-between gap-2">
-              <span className="truncate">{lang === 'zh' ? section.nameZh : section.nameEn}</span>
-              <span className="shrink-0 text-[var(--accent)] font-semibold">
-                {lang === 'zh' ? styleMeta.labelZh : styleMeta.labelEn}
-              </span>
-            </div>
-            <section className="ios-group p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12px] text-[var(--text-secondary)]">
-                  {lang === 'zh' ? section.summaryZh : section.summaryEn}
-                </p>
-                <span className="px-2 py-0.5 rounded-md bg-[var(--bg-soft)] text-[11px] font-mono font-bold text-[var(--text-primary)]">
-                  {styleMeta.patternText}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {section.measures.map((m) => (
+        ) : (
+          <section className="ios-group p-3.5 sm:p-4 space-y-3">
+            {/* Section Filter / Quick Jump Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewSectionIdx(null);
+                  previewEvRef.current = 0;
+                  setPreviewEvIdx(0);
+                  setPreviewEpoch((e) => e + 1);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
+                  previewSectionIdx === null
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {t(`全曲 ${totalBars} 小节`, `Full (${totalBars})`)}
+              </button>
+              {song.sections.map((sec, sIdx) => {
+                const active = previewSectionIdx === sIdx;
+                const shortLbl = sec.nameZh.split(/[·•]/)[0].trim();
+                return (
                   <button
-                    key={m.bar}
+                    key={sec.id}
                     type="button"
-                    onClick={() => playMeasure(m.chord, m.melodyMidi)}
-                    className={`text-left p-3 rounded-[12px] transition-colors ${
-                      selectedChord === m.chord
-                        ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]/40'
-                        : 'bg-[var(--bg-soft)] active:opacity-70'
+                    onClick={() => {
+                      setPreviewSectionIdx(sIdx);
+                      const startEv = tabTimeline.sectionStartEventIdx[sIdx] ?? 0;
+                      previewEvRef.current = startEv;
+                      setPreviewEvIdx(startEv);
+                      setPreviewEpoch((e) => e + 1);
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold shrink-0 transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-medium text-[var(--text-muted)]">
-                      <span>m.{m.bar}</span>
-                      <span>{m.roman}</span>
-                    </div>
-                    <div className="text-[20px] font-bold text-[var(--text-primary)] mt-0.5">{m.chord}</div>
-                    <div className="text-[12px] font-mono text-[var(--text-secondary)]">{m.jianpu}</div>
-                    {(m.tagZh || m.tagEn) && (
-                      <div className="text-[11px] text-[var(--accent)] truncate mt-1">
-                        {lang === 'zh' ? m.tagZh : m.tagEn}
-                      </div>
-                    )}
+                    {lang === 'zh' ? shortLbl : sec.nameEn.split('·')[0].trim()}
                   </button>
-                ))}
-              </div>
-            </section>
-          </div>
-          );
-        })}
+                );
+              })}
+            </div>
+
+            <ScrollingTabJianpu
+              events={tabTimeline.events}
+              activeIdx={previewEvIdx}
+              playing={previewPlaying}
+              bpm={song.bpm}
+              timeSig={song.timeSig}
+              voice={voice}
+              lang={lang}
+              playEpoch={previewEpoch}
+              loopRange={previewLoopRange}
+              showSolfegeBar={false}
+              titleZh="全曲六线谱 + 简谱（点任意音可试听并跳播）"
+              titleEn="Full Song 6-Line TAB + Jianpu (Tap Any Note)"
+              onSelectEvent={(idx) => {
+                previewEvRef.current = idx;
+                setPreviewEvIdx(idx);
+                setPreviewEpoch((e) => e + 1);
+                const ev = tabTimeline.events[idx];
+                if (ev) {
+                  guitarSynth.unlock();
+                  playTabNoteEvent(ev, capo + keyShift, voice);
+                  if (ev.chordName) {
+                    setSelectedChord(transposeChordForKey(ev.chordName, keyShift, playKey));
+                  }
+                }
+              }}
+            />
+          </section>
+        )}
       </div>
 
       <ScoreExportModal

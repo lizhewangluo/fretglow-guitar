@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
+import type { ChartNotationMode } from '../utils/musicDegree';
 import type { DrillCategory } from '../data/drills';
 import {
   DEFAULT_STORE_SETTINGS,
@@ -66,6 +67,7 @@ export interface CustomSong {
   bpm: number;
   timeSig: '4/4' | '3/4';
   chords: string[];
+  lyrics?: string[];
   createdAt: string;
 }
 
@@ -93,6 +95,8 @@ interface AppContextValue {
   t: (zh: string, en: string) => string;
   voice: GuitarVoice;
   setVoice: (v: GuitarVoice) => void;
+  chartNotationMode: ChartNotationMode;
+  setChartNotationMode: (mode: ChartNotationMode) => void;
   user: UserProfile;
   authLoading: boolean;
   authInitialized: boolean;
@@ -246,6 +250,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [voice, setVoiceState] = useState<GuitarVoice>('acoustic');
+
+  const [chartNotationMode, setChartNotationModeState] = useState<ChartNotationMode>(() => {
+    try {
+      const saved = localStorage.getItem('fretglow_chart_mode_v1');
+      if (saved === 'degree' || saved === 'chord' || saved === 'dual') return saved;
+    } catch {
+      /* ignore */
+    }
+    return 'degree';
+  });
+
+  const setChartNotationMode = useCallback((mode: ChartNotationMode) => {
+    setChartNotationModeState(mode);
+    try {
+      localStorage.setItem('fretglow_chart_mode_v1', mode);
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const [user, setUser] = useState<UserProfile>(() => {
     try {
@@ -736,6 +759,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         t,
         voice,
         setVoice,
+        chartNotationMode,
+        setChartNotationMode,
         user,
         authLoading,
         authInitialized,
