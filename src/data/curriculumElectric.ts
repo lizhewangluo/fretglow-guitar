@@ -68,7 +68,7 @@ export const ELECTRIC_SYSTEM_LESSONS: CurriculumLesson[] = [
             { notes: [{ s: 1, f: 7, finger: 1 }], label: 'E', sub: '自然半音起', beats: 0.5 },
             { notes: [{ s: 1, f: 8, finger: 2 }], label: 'F', sub: '紧挨E!', beats: 0.5 },
             { notes: [{ s: 1, f: 9, finger: 3 }], label: 'F#/Gb', sub: '+1半音', beats: 0.5 },
-            { notes: [{ s: 1, f: 10, finger: 4 }], label: 'G', sub: '纯五度', beats: 1 },
+            { notes: [{ s: 1, f: 10, finger: 4 }], label: 'G', sub: '纯五度', beats: 0.5 },
           ],
         },
         {

@@ -574,6 +574,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
       };
 
       loop();
+      setPlayEpoch((e) => e + 1);
       return () => {
         if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       };
@@ -732,26 +733,32 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         </div>
       </div>
 
-      {/* Single-Row Horizontal Scrollable Preset Pills (never wraps into multiple lines) */}
+      {/* Single-Row Horizontal Scrollable Preset Pills with subtle right-edge fade */}
       {ex.presets.length > 1 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-0.5 px-0.5">
-          {ex.presets.map((p, idx) => {
-            const active = idx === safePresetIdx;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPresetIdx(idx)}
-                className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
-                    : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {lang === 'zh' ? p.labelZh : p.labelEn}
-              </button>
-            );
-          })}
+        <div className="relative">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-0.5 px-0.5 pr-6">
+            {ex.presets.map((p, idx) => {
+              const active = idx === safePresetIdx;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPresetIdx(idx)}
+                  className={`px-2.5 py-1 rounded-full text-[11.5px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                    active
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'bg-[var(--bg-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lang === 'zh' ? p.labelZh : p.labelEn}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-[var(--bg-card)] to-transparent"
+          />
         </div>
       )}
 
@@ -783,22 +790,56 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
 
       {/* ================================================================= */}
       {/* MODE 1: TAB / SINGLE-NOTE / TECHNIQUE / FINGERSTYLE FRETBOARD     */}
+      {/* Video (Hands Close-Up) -> Scrolling Jianpu -> 6-Line TAB          */}
       {/* ================================================================= */}
       {ex.kind === 'tab-melody' && (() => {
         const preset = currentPreset as TabMelodyPreset;
         const activeEv = preset.events[tabIdx] || preset.events[0];
         return (
           <div className={focusMode && isLandscape ? 'grid grid-cols-12 gap-3 items-start' : 'space-y-2'}>
-            {/* Compact Proportioned Live Interactive 6-String Fretboard */}
-            <div className={`${focusMode && isLandscape ? 'col-span-5' : ''} rounded-[14px] bg-slate-900 text-white px-2.5 py-2 space-y-1 overflow-x-auto`}>
-              <div className="flex items-center justify-between text-[10.5px] text-slate-300 pb-0.5">
-                <span className="truncate">
-                  {t('实时亮灯指板（点品格听音）', 'Live Fretboard (Tap to Hear)')}
+            {/* Directly below the hands video: Synchronized Scrolling Jianpu (top) + 6-Line TAB (bottom)! */}
+            <div className={focusMode && isLandscape ? 'col-span-7 order-2' : ''}>
+              <ScrollingTabJianpu
+                events={preset.events}
+                activeIdx={tabIdx}
+                playing={playing}
+                bpm={bpm}
+                timeSig={preset.timeSig}
+                voice={loopVoice}
+                lang={lang}
+                playEpoch={playEpoch}
+                manualNote={manualTapNote}
+                compact={!focusMode || isCompactLandscape}
+                showSolfegeBar={!playing}
+                titleZh="滚动简谱 + 六线谱（红线同步）"
+                titleEn="Scrolling Jianpu + 6-Line TAB"
+                onSelectEvent={(idx) => {
+                  guitarSynth.unlock();
+                  setManualTapNote(null);
+                  setTabIdx(idx);
+                  playTabEvent(preset.events[idx], loopVoice);
+                  if (playing) {
+                    setSeekSeq((s) => s + 1);
+                  }
+                }}
+              />
+            </div>
+
+            {/* Interactive Tap-to-Hear Fretboard (collapsible when paused on portrait so sticky play dock NEVER covers 5弦/6弦!) */}
+            {(!playing || (focusMode && isLandscape)) && (
+            <details
+              open={focusMode && isLandscape}
+              className={`${focusMode && isLandscape ? 'col-span-5 order-1' : ''} rounded-[14px] bg-slate-900 text-white px-2.5 py-2 overflow-x-auto group`}
+            >
+              <summary className="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer list-none select-none">
+                <span className="font-bold truncate">
+                  {t('点开指板试听单音（演奏时自动切上方左右手特写）', 'Tap-to-Hear Fretboard (Expand)')}
                 </span>
                 <span className="font-bold text-cyan-300 shrink-0 ml-2">
-                  {activeEv ? `${activeEv.label}${activeEv.sub ? ` · ${activeEv.sub}` : ''}` : ''}
+                  {activeEv ? `${activeEv.label}${activeEv.sub ? ` · ${activeEv.sub}` : ''}` : ''} ▾
                 </span>
-              </div>
+              </summary>
+              <div className="space-y-1 pt-2">
               {/* Fret Number Header */}
               <div className="flex items-center gap-1 pl-7">
                 {fretNumbers.map((f) => (
@@ -860,32 +901,9 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                   </div>
                 </div>
               ))}
-            </div>
-
-            {/* Synchronized Jianpu + 6-Line TAB with Smooth Moving Playhead + Compact Solfège Bar */}
-            <div className={focusMode && isLandscape ? 'col-span-7' : ''}>
-              <ScrollingTabJianpu
-                events={preset.events}
-                activeIdx={tabIdx}
-                playing={playing}
-                bpm={bpm}
-                timeSig={preset.timeSig}
-                voice={loopVoice}
-                lang={lang}
-                playEpoch={playEpoch}
-                manualNote={manualTapNote}
-                compact={!focusMode || isCompactLandscape}
-                onSelectEvent={(idx) => {
-                  guitarSynth.unlock();
-                  setManualTapNote(null);
-                  setTabIdx(idx);
-                  playTabEvent(preset.events[idx], loopVoice);
-                  if (playing) {
-                    setSeekSeq((s) => s + 1);
-                  }
-                }}
-              />
-            </div>
+              </div>
+            </details>
+            )}
           </div>
         );
       })()}
@@ -899,9 +917,72 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         const nextChordName = preset.chords[(chordIdx + 1) % preset.chords.length];
         const curCh = findChordByName(curChordName);
         const bassNum = 6 - getBassStringIdx(curCh.frets);
+        const bassIdx = getBassStringIdx(curCh.frets);
+        const stepBeats = preset.subdivision === 16 ? 0.25 : 0.5;
+        const pickingEvents: TabNoteEvent[] = preset.slots.map((tok, i) => {
+          const hdr = i === 0 ? { chordName: curChordName } : {};
+          if (tok.kind === 'tie' || tok.kind === 'rest') {
+            return { ...hdr, notes: [], label: tok.kind === 'tie' ? '~' : '0', beats: stepBeats, rest: true };
+          }
+          if (tok.kind === 'slap') {
+            return { ...hdr, notes: [{ s: 1, f: 0, muted: true }], label: '拍', beats: stepBeats, tech: 'SLAP' };
+          }
+          if (tok.kind === 'bass') {
+            return {
+              ...hdr,
+              notes: [{ s: bassIdx, f: Math.max(0, curCh.frets[bassIdx]), finger: curCh.fingers[bassIdx] || undefined }],
+              label: `${bassNum}`,
+              beats: stepBeats,
+            };
+          }
+          if (tok.kind === 'string') {
+            const sIdx = strNumToIdx(tok.stringNum);
+            return {
+              ...hdr,
+              notes: [{ s: sIdx, f: Math.max(0, curCh.frets[sIdx]), finger: curCh.fingers[sIdx] || undefined }],
+              label: `${tok.stringNum}`,
+              beats: stepBeats,
+            };
+          }
+          const indices = tok.strings.map((st) => (st === 'bass' ? bassIdx : strNumToIdx(st)));
+          return {
+            ...hdr,
+            notes: indices.map((sIdx) => ({
+              s: sIdx,
+              f: Math.max(0, curCh.frets[sIdx]),
+              finger: curCh.fingers[sIdx] || undefined,
+            })),
+            label: tok.label,
+            beats: stepBeats,
+          };
+        });
         return (
-          <div className="space-y-3">
-            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+          <div className="space-y-2.5">
+            {/* Directly below hands video: Scrolling Jianpu (top) -> 6-Line TAB (bottom)! */}
+            <ScrollingTabJianpu
+              events={pickingEvents}
+              activeIdx={slotIdx}
+              playing={playing}
+              bpm={bpm}
+              timeSig="4/4"
+              voice={loopVoice}
+              lang={lang}
+              playEpoch={playEpoch}
+              compact={!focusMode}
+              showSolfegeBar={!playing}
+              titleZh="滚动简谱 + 分解六线谱（红线同步）"
+              titleEn="Scrolling Jianpu + Picking TAB"
+              onSelectEvent={(idx) => {
+                guitarSynth.unlock();
+                stepRef.current = idx;
+                setSlotIdx(idx);
+                setPlayEpoch((e) => e + 1);
+                playPickingToken(preset.slots[idx], curChordName, loopVoice);
+              }}
+            />
+
+            {!playing && (
+            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3 flex flex-col sm:flex-row items-center gap-3.5">
               <ChordDiagram
                 name={curCh.name}
                 frets={curCh.frets}
@@ -1008,69 +1089,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                 </div>
               </div>
             </div>
-
-            {/* Live Synchronized Jianpu + 6-Line TAB + Solfège Bar for Active Picking Bar */}
-            {(() => {
-              const bassIdx = getBassStringIdx(curCh.frets);
-              const stepBeats = preset.subdivision === 16 ? 0.25 : 0.5;
-              const pickingEvents: TabNoteEvent[] = preset.slots.map((tok) => {
-                if (tok.kind === 'tie' || tok.kind === 'rest') {
-                  return { notes: [], label: tok.kind === 'tie' ? '~' : '0', beats: stepBeats, rest: true };
-                }
-                if (tok.kind === 'slap') {
-                  return {
-                    notes: [{ s: 1, f: 0, muted: true }],
-                    label: '拍',
-                    beats: stepBeats,
-                    tech: 'SLAP',
-                  };
-                }
-                if (tok.kind === 'bass') {
-                  return {
-                    notes: [{ s: bassIdx, f: Math.max(0, curCh.frets[bassIdx]), finger: curCh.fingers[bassIdx] || undefined }],
-                    label: `${bassNum}`,
-                    beats: stepBeats,
-                  };
-                }
-                if (tok.kind === 'string') {
-                  const sIdx = strNumToIdx(tok.stringNum);
-                  return {
-                    notes: [{ s: sIdx, f: Math.max(0, curCh.frets[sIdx]), finger: curCh.fingers[sIdx] || undefined }],
-                    label: `${tok.stringNum}`,
-                    beats: stepBeats,
-                  };
-                }
-                const indices = tok.strings.map((st) => (st === 'bass' ? bassIdx : strNumToIdx(st)));
-                return {
-                  notes: indices.map((sIdx) => ({
-                    s: sIdx,
-                    f: Math.max(0, curCh.frets[sIdx]),
-                    finger: curCh.fingers[sIdx] || undefined,
-                  })),
-                  label: tok.label,
-                  beats: stepBeats,
-                };
-              });
-              return (
-                <ScrollingTabJianpu
-                  events={pickingEvents}
-                  activeIdx={slotIdx}
-                  playing={playing}
-                  bpm={bpm}
-                  timeSig="4/4"
-                  voice={loopVoice}
-                  lang={lang}
-                  playEpoch={playEpoch}
-                  onSelectEvent={(idx) => {
-                    guitarSynth.unlock();
-                    stepRef.current = idx;
-                    setSlotIdx(idx);
-                    setPlayEpoch((e) => e + 1);
-                    playPickingToken(preset.slots[idx], curChordName, loopVoice);
-                  }}
-                />
-              );
-            })()}
+            )}
           </div>
         );
       })()}
@@ -1082,9 +1101,60 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         const preset = currentPreset as StrumPreset;
         const curChordName = preset.chords[chordIdx % preset.chords.length];
         const curCh = findChordByName(curChordName);
+        const stepBeats = 4 / preset.subdivision;
+        const playable = curCh.frets
+          .map((f, s) => ({ s, f, finger: curCh.fingers[s] || undefined }))
+          .filter((n) => n.f >= 0);
+        const fullStack = playable.length > 0 ? playable : [{ s: 0, f: 0 }];
+        const highStack = playable.filter((n) => n.s >= 3);
+        const upStack = highStack.length >= 2 ? highStack : fullStack.slice(-Math.min(3, fullStack.length));
+        const lowStack = fullStack.slice(0, Math.min(3, fullStack.length));
+        const bassNote = fullStack[0];
+        const strumEvents: TabNoteEvent[] = preset.slots.map((code, idx) => {
+          const header = idx === 0 ? { chordName: curChordName } : {};
+          if (code === '~') return { ...header, notes: [], label: '~', beats: stepBeats, rest: true, strumDir: '~' };
+          if (code === '.') return { ...header, notes: [], label: '0', beats: stepBeats, rest: true };
+          if (code === 'B') return { ...header, notes: [bassNote], label: 'P', beats: stepBeats, strumDir: 'D' };
+          if (code === 'S') return { ...header, notes: fullStack, label: '↗', beats: stepBeats, strumDir: 'D', tech: '滑' };
+          if (code === 'C') {
+            return { ...header, notes: upStack.map((n) => ({ ...n, muted: true })), label: '↓•', beats: stepBeats, strumDir: 'X', tech: '切' };
+          }
+          if (code === 'X') {
+            const targetStack = preset.palmMuteStyle ? lowStack : upStack;
+            return { ...header, notes: targetStack.map((n) => ({ ...n, muted: true })), label: '×', beats: stepBeats, strumDir: 'X', tech: preset.palmMuteStyle ? 'PM' : '哑' };
+          }
+          if (code === 'U' || code === 'U>') {
+            return { ...header, notes: upStack, label: '↑', beats: stepBeats, strumDir: 'U', tech: code === 'U>' ? '重' : undefined };
+          }
+          return { ...header, notes: preset.palmMuteStyle ? lowStack : fullStack, label: '↓', beats: stepBeats, strumDir: 'D', tech: code === 'D>' ? '重' : undefined };
+        });
         return (
-          <div className="space-y-3">
-            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
+          <div className="space-y-2.5">
+            {/* Directly below hands video: Scrolling Jianpu (top) -> 6-Line Strum TAB (bottom)! */}
+            <ScrollingTabJianpu
+              events={strumEvents}
+              activeIdx={slotIdx}
+              playing={playing}
+              bpm={bpm}
+              timeSig="4/4"
+              voice={loopVoice}
+              lang={lang}
+              playEpoch={playEpoch}
+              compact={!focusMode}
+              showSolfegeBar={false}
+              titleZh="滚动简谱 + 扫弦六线谱（红线同步）"
+              titleEn="Scrolling Jianpu + 6-Line Strum TAB"
+              onSelectEvent={(idx) => {
+                guitarSynth.unlock();
+                stepRef.current = idx;
+                setSlotIdx(idx);
+                setPlayEpoch((e) => e + 1);
+                playStrumToken(preset.slots[idx], curChordName, preset, loopVoice);
+              }}
+            />
+
+            {!playing && (
+            <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3 flex flex-col sm:flex-row items-center gap-3.5">
               <ChordDiagram
                 name={curCh.name}
                 frets={curCh.frets}
@@ -1202,95 +1272,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                 </div>
               </div>
             </div>
-
-            {/* Live 60fps Synchronized 6-Line TAB + Strum Direction Red Playhead */}
-            {(() => {
-              const stepBeats = 4 / preset.subdivision;
-              const playable = curCh.frets
-                .map((f, s) => ({ s, f, finger: curCh.fingers[s] || undefined }))
-                .filter((n) => n.f >= 0);
-              const fullStack = playable.length > 0 ? playable : [{ s: 0, f: 0 }];
-              const highStack = playable.filter((n) => n.s >= 3);
-              const upStack = highStack.length >= 2 ? highStack : fullStack.slice(-Math.min(3, fullStack.length));
-              const lowStack = fullStack.slice(0, Math.min(3, fullStack.length));
-              const bassNote = fullStack[0];
-              const strumEvents: TabNoteEvent[] = preset.slots.map((code, idx) => {
-                const header = idx === 0 ? { chordName: curChordName } : {};
-                if (code === '~') {
-                  return { ...header, notes: [], label: '~', beats: stepBeats, rest: true, strumDir: '~' };
-                }
-                if (code === '.') {
-                  return { ...header, notes: [], label: '0', beats: stepBeats, rest: true };
-                }
-                if (code === 'B') {
-                  return { ...header, notes: [bassNote], label: 'P', beats: stepBeats, strumDir: 'D' };
-                }
-                if (code === 'S') {
-                  return { ...header, notes: fullStack, label: '↗', beats: stepBeats, strumDir: 'D', tech: '滑' };
-                }
-                if (code === 'C') {
-                  return {
-                    ...header,
-                    notes: upStack.map((n) => ({ ...n, muted: true })),
-                    label: '↓•',
-                    beats: stepBeats,
-                    strumDir: 'X',
-                    tech: '切',
-                  };
-                }
-                if (code === 'X') {
-                  const targetStack = preset.palmMuteStyle ? lowStack : upStack;
-                  return {
-                    ...header,
-                    notes: targetStack.map((n) => ({ ...n, muted: true })),
-                    label: '×',
-                    beats: stepBeats,
-                    strumDir: 'X',
-                    tech: preset.palmMuteStyle ? 'PM' : '哑',
-                  };
-                }
-                if (code === 'U' || code === 'U>') {
-                  return {
-                    ...header,
-                    notes: upStack,
-                    label: '↑',
-                    beats: stepBeats,
-                    strumDir: 'U',
-                    tech: code === 'U>' ? '重' : undefined,
-                  };
-                }
-                return {
-                  ...header,
-                  notes: preset.palmMuteStyle ? lowStack : fullStack,
-                  label: '↓',
-                  beats: stepBeats,
-                  strumDir: 'D',
-                  tech: code === 'D>' ? '重' : undefined,
-                };
-              });
-              return (
-                <ScrollingTabJianpu
-                  events={strumEvents}
-                  activeIdx={slotIdx}
-                  playing={playing}
-                  bpm={bpm}
-                  timeSig="4/4"
-                  voice={loopVoice}
-                  lang={lang}
-                  playEpoch={playEpoch}
-                  showSolfegeBar={false}
-                  titleZh="扫弦 / 律动六线谱（跟着红线走）"
-                  titleEn="Live 6-Line Strum TAB Playhead"
-                  onSelectEvent={(idx) => {
-                    guitarSynth.unlock();
-                    stepRef.current = idx;
-                    setSlotIdx(idx);
-                    setPlayEpoch((e) => e + 1);
-                    playStrumToken(preset.slots[idx], curChordName, preset, loopVoice);
-                  }}
-                />
-              );
-            })()}
+            )}
           </div>
         );
       })()}
@@ -1304,10 +1286,78 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
         const nextItem =
           preset.chords.length > 1 ? preset.chords[(chordIdx + 1) % preset.chords.length] : null;
         const curCh = curItem ? findChordByName(curItem.chord) : null;
+        // Synthesize synchronized Scrolling Jianpu + 6-Line TAB directly below the hands video for chord-scale lessons!
+        const chordLabEvents: TabNoteEvent[] = preset.chords.flatMap<TabNoteEvent>((item, cI) => {
+          const ch = findChordByName(item.chord);
+          const playable = ch.frets
+            .map((f, s) => ({ s, f, finger: ch.fingers[s] || undefined }))
+            .filter((n) => n.f >= 0);
+          const fullStack = playable.length > 0 ? playable : [{ s: 0, f: 0 }];
+          const upStack = playable.filter((n) => n.s >= 3);
+          const hi = upStack.length >= 2 ? upStack : fullStack.slice(-Math.min(3, fullStack.length));
+          if (item.playMode === 'arpeggio') {
+            return [0, 1, 2, 3].map((bIdx) => {
+              const note = fullStack[Math.min(bIdx, fullStack.length - 1)];
+              return {
+                chordName: bIdx === 0 ? item.chord : undefined,
+                barNumber: cI + 1,
+                notes: [note],
+                label: bIdx === 0 ? 'P' : `${6 - note.s}`,
+                beats: 1,
+              };
+            });
+          }
+          return [
+            { chordName: item.chord, barNumber: cI + 1, notes: fullStack, label: '↓', beats: 2, strumDir: 'D' as const },
+            { barNumber: cI + 1, notes: fullStack, label: '↓', beats: 1, strumDir: 'D' as const },
+            { barNumber: cI + 1, notes: hi, label: '↑', beats: 1, strumDir: 'U' as const },
+          ];
+        });
+        // Map active chordIdx + activeBeat into chordLabEvents index
+        let chordLabActiveIdx = 0;
+        let accEv = 0;
+        for (let i = 0; i < preset.chords.length; i++) {
+          const isArp = preset.chords[i].playMode === 'arpeggio';
+          const count = isArp ? 4 : 3;
+          if (i === chordIdx % preset.chords.length) {
+            chordLabActiveIdx = accEv + (isArp ? activeBeat % 4 : activeBeat < 2 ? 0 : activeBeat === 2 ? 1 : 2);
+            break;
+          }
+          accEv += count;
+        }
         return (
-          <div className="space-y-3">
-            {/* Optional Interactive Fretboard Overlay (CAGED / Scales / Intervals / Extensions) */}
-            {preset.dots && preset.dots.length > 0 && (
+          <div className="space-y-2.5">
+            {/* Directly below hands video: Scrolling Jianpu (top) -> 6-Line TAB (bottom)! */}
+            {chordLabEvents.length > 0 && (
+              <ScrollingTabJianpu
+                events={chordLabEvents}
+                activeIdx={chordLabActiveIdx}
+                playing={playing}
+                bpm={bpm}
+                timeSig="4/4"
+                voice={loopVoice}
+                lang={lang}
+                playEpoch={playEpoch}
+                compact={!focusMode}
+                showSolfegeBar={false}
+                titleZh="滚动简谱 + 和弦六线谱（红线同步）"
+                titleEn="Scrolling Jianpu + Chord 6-Line TAB"
+                onSelectEvent={(idx) => {
+                  const targetBar = (chordLabEvents[idx]?.barNumber ?? 1) - 1;
+                  const targetItem = preset.chords[targetBar];
+                  if (!targetItem) return;
+                  guitarSynth.unlock();
+                  setChordIdx(targetBar);
+                  const chObj = findChordByName(targetItem.chord);
+                  const strs = chObj.frets.map((f, s) => (f >= 0 ? s : -1)).filter((s) => s >= 0);
+                  fireCartoonAction('strum-down', strs, `${targetItem.label} · 点播示范`);
+                  guitarSynth.strumChord(chObj.frets, { spreadSec: 0.02, volume: 0.65, voice: loopVoice });
+                }}
+              />
+            )}
+
+            {/* Optional Interactive Fretboard Overlay (CAGED / Scales / Intervals / Extensions — shown cleanly when paused) */}
+            {!playing && preset.dots && preset.dots.length > 0 && (
               <div className="rounded-[14px] bg-slate-900 text-white px-2.5 py-2 space-y-1 overflow-x-auto">
                 <div className="flex items-center justify-between gap-2 pb-1">
                   <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-slate-300">
@@ -1392,8 +1442,8 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
               </div>
             )}
 
-            {/* Active Chord Visual + Next Preview */}
-            {curCh && curItem && (
+            {/* Active Chord Visual + Next Preview (hidden while playing so Hands -> Jianpu -> TAB stays 1-screen!) */}
+            {!playing && curCh && curItem && (
               <div className="rounded-[16px] bg-[var(--bg-soft)]/80 p-3.5 flex flex-col sm:flex-row items-center gap-4">
                 <ChordDiagram
                   name={curCh.name}

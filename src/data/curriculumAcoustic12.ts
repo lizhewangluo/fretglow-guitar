@@ -57,7 +57,7 @@ export const ACOUSTIC_SET_1_AND_2_LESSONS: CurriculumLesson[] = [
       {
         titleZh: '开 60 BPM 跟着亮灯上行再下行',
         titleEn: 'Play up and down at 60 BPM',
-        bodyZh: '按下方「开始跟弹」，眼睛盯住亮的指板格子，嘴里跟着唱 1-2-3-4-5-6-7-1̇，连贯走完 3 遍！',
+        bodyZh: '按下方「开始跟练」，眼睛盯住亮的指板格子，嘴里跟着唱 1-2-3-4-5-6-7-1̇，连贯走完 3 遍！',
         bodyEn: 'Follow the glowing fret dots up and back down at 60 BPM while singing the scale degrees.',
       },
     ],
@@ -76,7 +76,7 @@ export const ACOUSTIC_SET_1_AND_2_LESSONS: CurriculumLesson[] = [
           bpm: 64,
           timeSig: '4/4',
           fretRange: [0, 3],
-          hintZh: '点击任意方块听单音，或点「开始跟弹」逐音亮灯练习（5弦3品→2弦1品）。',
+          hintZh: '点击任意音符听单音，或点「开始跟练」自动切左右手特写与滚动简谱六线谱。',
           hintEn: 'Tap any note tile to audition or press Play to follow the glowing frets.',
           events: [
             { notes: [{ s: 1, f: 3, finger: 3 }], label: '1', sub: '5弦3', beats: 1 },

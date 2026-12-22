@@ -147,6 +147,10 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   );
 
   // Pixel-locked vertical geometry shared identically by Sticky Left Column, SVG Strings, and Note Columns
+  const hasEighths = useMemo(
+    () => events.some((ev) => ev.beats <= 0.55),
+    [events]
+  );
   const STRING_Y = compact ? STRING_Y_COMPACT : STRING_Y_NORMAL;
   const CHORD_OFFSET = hasChordHeaders ? 28 : 0;
   const JIANPU_TOP = (compact ? 10 : 14) + CHORD_OFFSET;
@@ -154,7 +158,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   const DIVIDER_Y = (compact ? 62 : 79) + CHORD_OFFSET;
   const TAB_TOP = (compact ? 70 : 88) + CHORD_OFFSET;
   const STAFF_HEIGHT = (compact ? 160 : 194) + CHORD_OFFSET;
-  const PX_PER_BEAT = hasChordHeaders ? 72 : compact ? 58 : 64;
+  const PX_PER_BEAT = hasChordHeaders ? 76 : hasEighths ? 76 : compact ? 62 : 66;
 
   // Precompute exact beat positions and X coordinates on the horizontal timeline
   const layout = useMemo(() => {
@@ -183,7 +187,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
       const firstInBar = cols.find((c) => Math.abs(c.startBeat - b) < 0.05);
       barLines.push({
         beat: b,
-        x: LEFT_PAD + b * PX_PER_BEAT - 8,
+        x: LEFT_PAD + b * PX_PER_BEAT - 2,
         barNum: firstInBar?.ev.barNumber ?? Math.round(b / beatsPerBar) + 1,
       });
     }
@@ -306,7 +310,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
   };
 
   return (
-    <div className={compact ? 'space-y-2' : 'space-y-3'}>
+    <div data-testid="scrolling-tab-jianpu" className={compact ? 'space-y-2' : 'space-y-3'}>
       {/* Header strip showing active Jianpu + 唱名 live callout */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div className={`${compact ? 'text-[11.5px]' : 'text-[12px]'} font-bold text-[var(--text-primary)] flex items-center gap-1.5 min-w-0`}>
@@ -342,6 +346,12 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
 
       {/* Synchronized Horizontal Scrolling Jianpu + 6-Line TAB Staff */}
       <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-card)] shadow-inner overflow-hidden relative">
+        {/* Soft right-edge fade mask so scrolled notes dissolve cleanly instead of hard-clipping */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute right-0 top-0 bottom-0 w-7 z-[25]"
+          style={{ background: 'linear-gradient(to left, var(--bg-card) 24%, transparent 100%)' }}
+        />
         <div
           ref={scrollRef}
           className="overflow-x-auto no-scrollbar relative select-none"
@@ -387,31 +397,50 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
               ))}
             </div>
 
-            {/* Smooth 60fps Vertical Glowing Red Playhead Line ("跟着线走") */}
+            {/* Smooth 60fps Vertical Glowing Red Playhead Line: subtle tint through Jianpu band (zero digit collision), full vivid line across 6-Line TAB */}
             <div
               ref={playheadRef}
-              className="absolute top-0 bottom-0 left-0 z-10 pointer-events-none will-change-transform"
+              className="absolute top-0 bottom-0 left-0 z-[5] pointer-events-none will-change-transform"
               style={{ transform: `translate3d(${LEFT_PAD + NOTE_OFFSET_X}px, 0, 0)` }}
             >
-              <div className="w-[2.5px] -ml-[1.25px] h-full bg-[#FA2D48] shadow-[0_0_10px_rgba(250,45,72,0.85)] relative">
-                <span className="absolute -top-0.5 -left-[4.5px] w-[11px] h-[11px] rounded-full bg-[#FA2D48] border-2 border-white dark:border-slate-900 shadow-sm" />
-              </div>
+              {/* Top anchor dot */}
+              <span className="absolute top-[2px] -left-[4.5px] w-[9px] h-[9px] rounded-full bg-[#FA2D48] border-[1.5px] border-white dark:border-slate-900 shadow-sm z-10" />
+              {/* Whisper-soft guide through upper Jianpu/Solfege region so digits & underlines stay 100% crisp */}
+              <div
+                className="absolute left-[-1px] w-[2px] bg-[#FA2D48]/18"
+                style={{ top: '10px', height: `${Math.max(0, DIVIDER_Y - 10)}px` }}
+              />
+              {/* Vivid glowing red playhead line spanning the entire 6-Line TAB */}
+              <div
+                className="absolute left-[-1.25px] bottom-0 w-[2.5px] bg-[#FA2D48] shadow-[0_0_8px_rgba(250,45,72,0.7)]"
+                style={{ top: `${DIVIDER_Y}px` }}
+              />
             </div>
 
-            {/* SVG Backdrop: 6 Horizontal TAB String Lines + Measure Barlines */}
+            {/* SVG Backdrop: Tinted Jianpu Band + 6 Horizontal TAB String Lines + Measure Barlines */}
             <svg
-              className="absolute inset-0 pointer-events-none"
+              className="absolute inset-0 z-[1] pointer-events-none"
               width={layout.totalWidth}
               height={STAFF_HEIGHT}
             >
-              {/* Soft divider between Jianpu header and 6-line TAB */}
+              {/* Soft tinted backdrop separating upper Scrolling Jianpu band from lower 6-Line TAB */}
+              <rect
+                x={38}
+                y={0}
+                width={layout.totalWidth - 38}
+                height={DIVIDER_Y}
+                fill="var(--accent)"
+                opacity={0.035}
+              />
+
+              {/* Clear solid divider between Jianpu (above) and 6-line TAB (below) */}
               <line
                 x1={38}
                 y1={DIVIDER_Y}
                 x2={layout.totalWidth}
                 y2={DIVIDER_Y}
-                stroke="var(--ios-separator)"
-                strokeDasharray="3 3"
+                stroke="var(--border-subtle)"
+                strokeWidth={1.2}
               />
 
               {/* 6 Guitar Strings (1e top -> 6E bottom) */}
@@ -472,7 +501,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                   type="button"
                   onClick={() => onSelectEvent(col.idx)}
                   style={{ left: `${col.x}px`, width: `${col.w}px` }}
-                  className={`absolute top-0 bottom-0 text-left transition-colors focus:outline-none ${
+                  className={`absolute top-0 bottom-0 z-20 text-left transition-none focus:outline-none ${
                     isCur ? 'bg-[#FA2D48]/[0.08]' : 'hover:bg-black/[0.02] dark:hover:bg-white/[0.03]'
                   }`}
                 >
@@ -518,9 +547,9 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                       )}
 
                       <span
-                        className={`text-[15px] font-black leading-tight tabular-nums transition-transform ${
+                        className={`text-[16px] font-black leading-tight tabular-nums transition-none px-1 rounded ${
                           isCur
-                            ? 'text-[#FA2D48] scale-115'
+                            ? 'text-[#FA2D48] scale-110'
                             : col.ev.rest
                               ? 'text-[var(--text-muted)]'
                               : 'text-[var(--text-primary)]'
@@ -584,7 +613,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                     style={{ top: `${SOLFEGE_TOP}px`, left: `${NOTE_OFFSET_X}px` }}
                   >
                     <span
-                      className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded leading-none transition-all ${
+                      className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded leading-none transition-none ${
                         isCur
                           ? 'bg-[#FA2D48] text-white shadow-xs'
                           : col.ev.strumDir === 'D'
@@ -595,7 +624,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                                 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                 : col.ev.rest
                                   ? 'text-[var(--text-muted)]'
-                                  : 'text-[var(--text-secondary)]'
+                                  : 'bg-[var(--bg-card)]/85 text-[var(--text-secondary)]'
                       }`}
                     >
                       {col.ev.strumDir
@@ -633,7 +662,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
                             backgroundColor: isCur ? '#FA2D48' : dotColor,
                             boxShadow: isCur ? '0 0 10px rgba(250,45,72,0.75)' : undefined,
                           }}
-                          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full font-black text-white inline-flex items-center justify-center leading-none transition-transform ${
+                          className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full font-black text-white inline-flex items-center justify-center leading-none transition-none ${
                             compact
                               ? 'min-w-[17px] h-[16px] px-1 text-[9.5px]'
                               : 'min-w-[20px] h-[19px] px-1 text-[10.5px]'
