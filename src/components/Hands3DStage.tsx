@@ -9,12 +9,22 @@ import {
   fret3DToX,
   fret3DPressX,
   fret3DCenterX,
-  createHoloHandMaterials,
-  buildHoloHand3D,
   buildGuitar3D,
-  solveLeftFingerIK3D,
-  type FingerJointAngles,
 } from './hands3d/hand3DBuilder';
+import {
+  fetchRealHandsPack,
+  createCrystalContourMaterials,
+  createRealHumanHandRig,
+  createSharedLedGlowTexture,
+  createFretLedAssembly,
+  basisQuatFromBoneDir,
+  setBoneBlend,
+  setFingerHealthyFK,
+  solveFingerHealthyFK,
+  type RealHumanHandRig,
+  type RealFingerName,
+  type HealthyFKPose,
+} from './hands3d/realHumanHandRig';
 
 export interface Hands3DStageProps {
   guitarType: GuitarVoice;
@@ -29,9 +39,24 @@ export interface Hands3DStageProps {
   t: (zh: string, en: string) => string;
 }
 
-type AngleMode = 'holo3d' | 'top';
+type AngleMode = 'holo3d' | 'headstock45' | 'top';
 
 const FRETS_0_TO_12 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
+const LEFT_FINGER_NAMES: readonly Exclude<RealFingerName, 'thumb'>[] = [
+  'index-finger',
+  'middle-finger',
+  'ring-finger',
+  'pinky-finger',
+];
+
+const METACARPAL_BONES = [
+  'wrist',
+  'index-finger-metacarpal',
+  'middle-finger-metacarpal',
+  'ring-finger-metacarpal',
+  'pinky-finger-metacarpal',
+] as const;
 
 function projSubPct(v: THREE.Vector3, cam: THREE.Camera, out: { xPct: number; yPct: number }) {
   const p = v.clone().project(cam);
@@ -55,7 +80,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
   const [angleMode, setAngleMode] = useState<AngleMode>('holo3d');
   const [webglError, setWebglError] = useState(false);
 
-  // Direct 60fps DOM refs for ZERO-LAG, ZERO-DRIFT HUD alignment right inside requestAnimationFrame!
+  // Direct 60fps DOM refs for ZERO-LAG, ZERO-DRIFT HUD alignment inside requestAnimationFrame
   const fretPillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const stringLblRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const openBadgeRefs = useRef<(HTMLSpanElement | null)[]>([]);
@@ -64,7 +89,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
 
   const isElectric = guitarType === 'electric';
   // Acoustic & Classical guitars ALWAYS play with bare fingers (P-i-m-a plucking & natural finger strumming);
-  // only Electric guitar uses the 3D crimson pick!
+  // only Electric guitar uses the sculpted 351 coral cross-pinch pick!
   const usesPick = isElectric;
   const isStrumAction =
     rightAction === 'strum-down' ||
@@ -87,17 +112,20 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     angleMode,
     stringAmp: [0, 0, 0, 0, 0, 0],
     stringPhase: [0, 1.1, 2.2, 3.3, 4.4, 5.5],
-    // Smooth left-hand camera pan & rig state (Left hand enters from 1弦 TOP +Y side!)
+    // Smooth left-hand camera pan & 21-bone FK state
     leftCamX: 7.4,
     leftPalmX: 5.2,
-    leftPalmY: 7.0,
-    leftAngles: Array.from({ length: 4 }, () => ({ mcpZ: 0, mcpX: 0.45, pipX: -0.95, dipX: -0.6 })) as FingerJointAngles[],
+    leftPalmY: 3.15,
+    leftFkSolved: Array.from({ length: 4 }, () => ({ wM: 0.36, wP: 0.72, wD: 0.56, sp: 0 })) as HealthyFKPose[],
+    leftFkCur: Array.from({ length: 4 }, () => ({ wM: 0.36, wP: 0.72, wD: 0.56, sp: 0 })) as HealthyFKPose[],
+    lastSolveSig: '',
     // Smooth right-hand kinematics
     rightCurY: 0,
     rightTargetY: 0,
     rightRestY: 0,
     rightStrumRot: 0,
     rightStrumTargetRot: 0,
+    pickEnergy: 0,
     thumbStroke: 0,
     fingerCurl: [0, 0, 0],
     activeRightDigit: '' as '' | 'P' | 'i' | 'm' | 'a',
@@ -129,6 +157,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     const isAccent = rightAction === 'strum-down-accent' || rightAction === 'strum-up-accent';
     const isMuted = rightAction === 'chuck' || rightAction === 'palm-mute';
     const amp = isMuted ? 0.1 : isAccent ? 0.28 : 0.2;
+    a.pickEnergy = isMuted ? 0.45 : isAccent ? 1.0 : 0.85;
 
     strings.forEach((s) => {
       if (s >= 0 && s < 6) {
@@ -149,8 +178,8 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       a.rightStrumRot = -0.2;
       a.rightStrumTargetRot = 0.2;
       if (!a.usesPick) {
-        a.fingerCurl[0] = 0.72;
-        a.fingerCurl[1] = 0.58;
+        a.fingerCurl[0] = 0.78;
+        a.fingerCurl[1] = 0.64;
         a.thumbStroke = 0.45;
       }
       a.activeRightDigit = '';
@@ -161,8 +190,8 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       a.rightStrumRot = 0.2;
       a.rightStrumTargetRot = -0.2;
       if (!a.usesPick) {
-        a.thumbStroke = 0.75;
-        a.fingerCurl[0] = 0.42;
+        a.thumbStroke = 0.78;
+        a.fingerCurl[0] = 0.45;
       }
       a.activeRightDigit = '';
     } else if (rightAction === 'chuck' || rightAction === 'palm-mute' || rightAction === 'slap') {
@@ -199,7 +228,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     }
   }, [actionTrigger, rightAction, pluckedStrings, activeNotes]);
 
-  // Dual-Macro Scissor WebGL 3D Engine
+  // Dual-Macro Scissor WebGL 3D Engine (21-Bone Real Human Crystal Contour Hands + 3D Fretboard LEDs)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -220,7 +249,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     renderer.setPixelRatio(dpr);
     renderer.setScissorTest(true);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.15;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     const canvas = renderer.domElement;
@@ -234,61 +263,67 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(isElectric ? '#070e1d' : '#0b0e18');
 
-    const hemi = new THREE.HemisphereLight('#fff3e0', '#1e293b', 0.92);
+    const hemi = new THREE.HemisphereLight('#fff3e0', '#1e293b', 0.96);
     scene.add(hemi);
-    const keyLight = new THREE.DirectionalLight('#ffedd5', 2.05);
+    const keyLight = new THREE.DirectionalLight('#ffedd5', 2.0);
     keyLight.position.set(16, 10, 22);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight('#7dd3fc', 0.95);
+    const rimLight = new THREE.DirectionalLight('#7dd3fc', 0.92);
     rimLight.position.set(8, -12, 14);
     scene.add(rimLight);
 
-    const holoMats = createHoloHandMaterials();
+    // Real dynamic LED bounce light illuminating the rosewood fretboard & frets around the active pressed note!
+    const activeLedBounceLight = new THREE.PointLight('#fbbf24', 0, 9.5, 1.8);
+    activeLedBounceLight.position.set(4, 0, 1.45);
+    scene.add(activeLedBounceLight);
+
     const guitar = buildGuitar3D(isElectric);
     scene.add(guitar.group);
 
-    const leftHand = buildHoloHand3D('left', holoMats);
-    scene.add(leftHand.root);
-
-    const rightHand = buildHoloHand3D('right', holoMats);
-    // Exact 0.90x scale matches 0.80cm string spacing 1:1 when angled at +47° across the soundhole!
-    rightHand.root.scale.setScalar(0.9);
-    scene.add(rightHand.root);
-
-    // Exact Pick Tip Marker attached directly to the sharp tip of the 3D pick for 0.00cm string alignment!
-    const pickTipMarker = new THREE.Object3D();
-    pickTipMarker.position.set(0, 0.72, 0);
-    if (rightHand.pickMesh) {
-      rightHand.pickMesh.add(pickTipMarker);
-    }
-
-    // Crisp Localized Contact Halo Rings directly under pressed 3D fingertips
-    const ringGeo = new THREE.RingGeometry(0.34, 0.56, 28);
-    const coreDotGeo = new THREE.CircleGeometry(0.24, 20);
-    const contactMarkers = [0, 1, 2, 3].map((i) => {
-      const col = FINGER_COLORS[i + 1]?.hex || '#fbbf24';
-      const rMat = new THREE.MeshBasicMaterial({
-        color: col,
-        transparent: true,
-        opacity: 0.92,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const dMat = new THREE.MeshBasicMaterial({
-        color: '#ffffff',
-        transparent: true,
-        opacity: 0.85,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      });
-      const grp = new THREE.Group();
-      grp.add(new THREE.Mesh(ringGeo, rMat));
-      grp.add(new THREE.Mesh(coreDotGeo, dMat));
-      grp.visible = false;
-      grp.position.z = G3D.STRING_Z + 0.05;
-      scene.add(grp);
-      return { grp, rMat, dMat };
+    // S2EP06 V21.2 3D Glowing Fretboard LED Lamps (4 independent LEDs for full multi-finger chords!)
+    const ledGlowTex = createSharedLedGlowTexture();
+    const fretLeds = [0, 1, 2, 3].map(() => {
+      const led = createFretLedAssembly(ledGlowTex);
+      scene.add(led.grp);
+      return led;
     });
+
+    // Crisp luminous pick strike spark right at the active electric string
+    const pickSparkGeo = new THREE.SphereGeometry(0.18, 14, 12);
+    const pickSparkMat = new THREE.MeshBasicMaterial({
+      color: '#ffaa55',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const pickSpark = new THREE.Mesh(pickSparkGeo, pickSparkMat);
+    pickSpark.renderOrder = 7;
+    scene.add(pickSpark);
+
+    // Async load 21-bone Loop-subdivided real human 3D hands (~205 KB gzipped, cached after 1st load!)
+    const contourMats = createCrystalContourMaterials();
+    let leftHand: RealHumanHandRig | null = null;
+    let rightHand: RealHumanHandRig | null = null;
+    let disposed = false;
+
+    void fetchRealHandsPack()
+      .then((pack) => {
+        if (disposed) return;
+        leftHand = createRealHumanHandRig(pack, 'left', contourMats);
+        rightHand = createRealHumanHandRig(pack, 'right', contourMats);
+        // Realistic sleek proportions relative to 5.16cm guitar neck & 4.0cm string span:
+        // Left hand 0.92x covers Frets 1-4 cleanly; Right hand 0.68x fits P-i-m-a & 351 pick completely inside viewport!
+        leftHand.root.scale.setScalar(0.92);
+        rightHand.root.scale.setScalar(0.68);
+        scene.add(leftHand.root);
+        scene.add(rightHand.root);
+        // Trigger fresh exact FK solve immediately on first frame after mount
+        animRef.current.lastSolveSig = '';
+      })
+      .catch((err) => {
+        console.error('[Hands3DStage] Failed to initialize 21-bone real human hands:', err);
+      });
 
     const leftCam = new THREE.PerspectiveCamera(27, 3.5, 0.5, 100);
     const rightCam = new THREE.PerspectiveCamera(28, 3.5, 0.5, 100);
@@ -310,26 +345,26 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
     ro?.observe(container);
 
-    // Scratch objects (zero GC churn!)
+    // Pre-allocated scratch math objects (zero GC churn at 60fps!)
     const desiredTarget = new THREE.Vector3();
-    const correctedTarget = new THREE.Vector3();
-    const actualTip = new THREE.Vector3();
-    const tipErr = new THREE.Vector3();
+    const curPickWorld = new THREE.Vector3();
+    const curTipWorld = new THREE.Vector3();
+    const errSum = new THREE.Vector3();
+    const tmpErr = new THREE.Vector3();
     const projWorld = new THREE.Vector3();
     const projOut = { xPct: 0, yPct: 0 };
+    const lFingerAxis = new THREE.Vector3();
+    const lDorsalAxis = new THREE.Vector3();
+    const rFwdAxis = new THREE.Vector3();
+    const rDorsalAxis = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
 
-    const leftFingerOrder = [
-      leftHand.fingers.index,
-      leftHand.fingers.middle,
-      leftHand.fingers.ring,
-      leftHand.fingers.pinky,
-    ] as const;
-    const rightDigits = {
-      P: rightHand.fingers.thumb,
-      i: rightHand.fingers.index,
-      m: rightHand.fingers.middle,
-      a: rightHand.fingers.ring,
-    } as const;
+    const rightDigitToBone: Record<'P' | 'i' | 'm' | 'a', RealFingerName> = {
+      P: 'thumb',
+      i: 'index-finger',
+      m: 'middle-finger',
+      a: 'ring-finger',
+    };
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -339,6 +374,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       lastTs = now;
       const a = animRef.current;
       const smooth = 1 - Math.exp(-16 * dt);
+      const tSec = now * 0.001;
 
       // Interactive drag tilt
       const dr = dragRef.current;
@@ -394,29 +430,36 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       const baseFret =
         baseFretCnt > 0 ? Math.max(1, Math.min(9, Math.round(baseFretSum / baseFretCnt))) : 1;
 
-      // Left Macro Camera: generous left margin before Nut (0) so 1弦..6弦 NEVER overlap the nut bar!
-      // Smoothly glides right when playing higher frets (6..12)
       const goalLeftCamX =
         maxF <= 6
           ? 7.2
           : THREE.MathUtils.clamp((fret3DCenterX(minF) + fret3DCenterX(maxF)) * 0.5, 7.2, 16.0);
       a.leftCamX = THREE.MathUtils.lerp(a.leftCamX, goalLeftCamX, 1 - Math.exp(-10 * dt));
 
-      const tiltY = a.angleMode === 'top' ? -0.2 : -1.85;
-      const tiltZ = a.angleMode === 'top' ? 16.4 : 16.0;
-      leftCam.position.set(a.leftCamX + dr.yaw * 4.2, tiltY + dr.pitch * 3.2, tiltZ);
-      leftCam.lookAt(a.leftCamX, 0.1, 0.0);
+      // 3 Studio Camera Presets: 3D特写 / 45°琴头俯拍 (S2EP06 V22.1!) / 正俯视
+      if (a.angleMode === 'headstock45') {
+        leftCam.position.set(a.leftCamX - 6.4 + dr.yaw * 4.0, -2.0 + dr.pitch * 3.0, 15.4);
+        leftCam.lookAt(a.leftCamX + 0.8, 0.52, 0.0);
+        rightCam.position.set(G3D.SOUNDHOLE_X - 4.0 + dr.yaw * 4.0, -1.8 + dr.pitch * 3.0, 15.6);
+        rightCam.lookAt(G3D.SOUNDHOLE_X + 0.5, -0.3, 0.0);
+      } else if (a.angleMode === 'top') {
+        leftCam.position.set(a.leftCamX + dr.yaw * 4.2, -0.2 + dr.pitch * 3.2, 16.4);
+        leftCam.lookAt(a.leftCamX, 0.05, 0.0);
+        rightCam.position.set(G3D.SOUNDHOLE_X - 0.3 + dr.yaw * 4.2, 0.0 + dr.pitch * 3.2, 16.8);
+        rightCam.lookAt(G3D.SOUNDHOLE_X - 0.3, -0.35, 0.0);
+      } else {
+        leftCam.position.set(a.leftCamX + dr.yaw * 4.2, -2.0 + dr.pitch * 3.2, 15.8);
+        leftCam.lookAt(a.leftCamX, 0.15, 0.0);
+        rightCam.position.set(G3D.SOUNDHOLE_X - 0.3 + dr.yaw * 4.2, 0.5 + dr.pitch * 3.2, 16.8);
+        rightCam.lookAt(G3D.SOUNDHOLE_X - 0.3, -0.42, 0.0);
+      }
       leftCam.updateMatrixWorld();
-
-      const rightTiltY = a.angleMode === 'top' ? 0.0 : 1.15;
-      rightCam.position.set(G3D.SOUNDHOLE_X - 0.5 + dr.yaw * 4.2, rightTiltY + dr.pitch * 3.2, 16.2);
-      rightCam.lookAt(G3D.SOUNDHOLE_X - 0.5, -0.05, 0.0);
       rightCam.updateMatrixWorld();
 
-      // ---- 2. Active Fret Glow & Luminous Vibrating 3D Strings ----
+      // ---- 2. Active Fret Glow, Luminous Vibrating Strings & 3D Fretboard LED Lamps ----
       guitar.fretGlowMeshes.forEach((mesh, idx) => {
         const mat = mesh.material as THREE.MeshBasicMaterial;
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, activeFrets.has(idx + 1) ? 0.24 : 0.0, smooth);
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, activeFrets.has(idx + 1) ? 0.22 : 0.0, smooth);
       });
 
       guitar.stringMeshes.forEach((mesh, sIdx) => {
@@ -449,247 +492,284 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         }
       });
 
-      // ---- 3. Compact Sculpted 3D Holographic TRUE Left Hand Entering From 1弦 (TOP +Y) Side! ----
-      // In real Player-POV (1弦 TOP, 6弦 BOTTOM), the left hand wraps from the 1弦 edge downward onto 1弦..6弦,
-      // keeping the bottom fret-number pills (空 1 2 3...) 100% clear & unobstructed!
-      const boxLeftX = fret3DPressX(baseFret);
-      const boxRightX = fret3DPressX(Math.min(12, baseFret + 3));
-      const activeAvgX =
-        pressedMap.size > 0
-          ? Array.from(pressedMap.values()).reduce((s, p) => s + p.tx, 0) / pressedMap.size
-          : (boxLeftX + boxRightX) * 0.5;
-      const goalPalmX = THREE.MathUtils.clamp(
-        pressedMap.size > 0 ? THREE.MathUtils.lerp((boxLeftX + boxRightX) * 0.5, activeAvgX, 0.55) : (boxLeftX + boxRightX) * 0.5,
-        1.8,
-        23.0
-      );
-      // Park MCP knuckles cleanly along the 1弦 (+Y) edge so fingers arch naturally DOWNWARD (-Y) onto 1弦..6弦!
-      const avgTargetY =
-        pressedMap.size > 0
-          ? Array.from(pressedMap.values()).reduce((s, p) => s + p.ty, 0) / pressedMap.size
-          : 0.0;
-      const goalPalmY = THREE.MathUtils.clamp(avgTargetY + 7.15, 5.4, 8.8);
+      // Update S2EP06 V21.2 3D Glowing Fretboard LED Lamps directly at every pressed fret/string!
+      const ledPulse = 1.0 + 0.09 * Math.sin(tSec * 10);
+      let firstLedX = 0;
+      let firstLedY = 0;
+      let firstLedCol = '#fbbf24';
+      let hasAnyLed = false;
 
-      a.leftPalmX = THREE.MathUtils.lerp(a.leftPalmX, goalPalmX, smooth);
-      a.leftPalmY = THREE.MathUtils.lerp(a.leftPalmY, goalPalmY, smooth);
-
-      leftHand.root.position.set(a.leftPalmX, a.leftPalmY, -0.35);
-      // Rotate 180° around Z so wrist enters cleanly from the 1弦 (TOP +Y) side,
-      // dorsal back of the true left hand faces camera (+Z), Index(1) aligns to LEFT Fret 1 & Pinky(4) to RIGHT Fret 4!
-      leftHand.root.rotation.set(0, 0, Math.PI);
-      leftHand.wristPivot.rotation.set(0.16, 0, 0.03);
-
-      // Left thumb tucked cleanly behind the rosewood neck (-Z)
-      leftHand.fingers.thumb.mcpPivot.rotation.set(-0.55, 0.35, 0.25);
-      leftHand.fingers.thumb.pipPivot.rotation.set(0.18, 0, 0);
-      leftHand.fingers.thumb.dipPivot.rotation.set(0.12, 0, 0);
-
-      leftHand.root.updateMatrixWorld(true);
-
-      leftFingerOrder.forEach((fRig, idx) => {
-        const fNum = idx + 1;
+      [1, 2, 3, 4].forEach((fNum, idx) => {
+        const led = fretLeds[idx];
         const hit = pressedMap.get(fNum);
-        const tipMat = fRig.tipGlassMat;
-        const tipGlowMat = fRig.tipGlowMesh.material as THREE.MeshBasicMaterial;
-        let goalAngles: FingerJointAngles;
-
         if (hit) {
-          desiredTarget.set(hit.tx, hit.ty, G3D.STRING_Z + 0.05);
-          correctedTarget.copy(desiredTarget);
-
-          // 4-Pass Exact Closed-Loop World-Space IK Refinement -> guarantees <0.03cm fingertip accuracy!
-          goalAngles = solveLeftFingerIK3D(fRig, leftHand.palmGroup, correctedTarget, a.isBarre);
-          for (let pass = 0; pass < 4; pass++) {
-            fRig.mcpPivot.rotation.set(goalAngles.mcpX, 0, goalAngles.mcpZ);
-            fRig.pipPivot.rotation.set(goalAngles.pipX, 0, 0);
-            fRig.dipPivot.rotation.set(goalAngles.dipX, 0, 0);
-            fRig.mcpPivot.updateMatrixWorld(true);
-            fRig.tipMarker.getWorldPosition(actualTip);
-            tipErr.subVectors(desiredTarget, actualTip);
-            if (tipErr.lengthSq() < 0.002) break;
-            correctedTarget.addScaledVector(tipErr, 0.8);
-            goalAngles = solveLeftFingerIK3D(fRig, leftHand.palmGroup, correctedTarget, a.isBarre);
+          led.grp.visible = true;
+          led.grp.position.set(hit.tx, hit.ty, 0.03);
+          led.setColorHex(hit.color);
+          led.setPower(0.95, ledPulse);
+          if (!hasAnyLed) {
+            firstLedX = hit.tx;
+            firstLedY = hit.ty;
+            firstLedCol = hit.color;
+            hasAnyLed = true;
           }
-
-          tipMat.uniforms.uGlowColor.value.set(hit.color);
-          tipMat.uniforms.uGlowStrength.value = THREE.MathUtils.lerp(tipMat.uniforms.uGlowStrength.value, 0.95, smooth);
-          tipGlowMat.color.set(hit.color);
-          tipGlowMat.opacity = THREE.MathUtils.lerp(tipGlowMat.opacity, 0.72, smooth);
-
-          const cm = contactMarkers[idx];
-          cm.grp.visible = true;
-          cm.grp.position.set(hit.tx, hit.ty, G3D.STRING_Z + 0.04);
-          cm.rMat.color.set(hit.color);
         } else {
-          // Relaxed 1-finger-per-fret hovering C-arch cleanly over the middle/upper strings (never blocking bottom fret pills!)
-          const homeFret = Math.min(12, baseFret + idx);
-          const hx = fret3DPressX(homeFret);
-          const hoverY = THREE.MathUtils.clamp(avgTargetY + 0.2 + (fNum === 2 || fNum === 3 ? -0.35 : 0.25), -0.95, 1.85);
-          desiredTarget.set(hx, hoverY, 1.05);
-          goalAngles = solveLeftFingerIK3D(fRig, leftHand.palmGroup, desiredTarget, false);
-
-          tipMat.uniforms.uGlowStrength.value = THREE.MathUtils.lerp(tipMat.uniforms.uGlowStrength.value, 0.0, smooth);
-          tipGlowMat.opacity = THREE.MathUtils.lerp(tipGlowMat.opacity, 0.0, smooth);
-          contactMarkers[idx].grp.visible = false;
+          led.grp.visible = false;
         }
-
-        // Fast snappy finger landing (28/s) so active fingertips arrive squarely on the string inside the beat!
-        const fingerSmooth = 1 - Math.exp(-26 * dt);
-        const cur = a.leftAngles[idx];
-        cur.mcpZ = THREE.MathUtils.lerp(cur.mcpZ, goalAngles.mcpZ, fingerSmooth);
-        cur.mcpX = THREE.MathUtils.lerp(cur.mcpX, goalAngles.mcpX, fingerSmooth);
-        cur.pipX = THREE.MathUtils.lerp(cur.pipX, goalAngles.pipX, fingerSmooth);
-        cur.dipX = THREE.MathUtils.lerp(cur.dipX, goalAngles.dipX, fingerSmooth);
-
-        fRig.mcpPivot.rotation.set(cur.mcpX, 0, cur.mcpZ);
-        fRig.pipPivot.rotation.set(cur.pipX, 0, 0);
-        fRig.dipPivot.rotation.set(cur.dipX, 0, 0);
       });
 
-      // ---- 4. Compact Sculpted 3D Holographic Right Hand (Bottom-Right 6弦 Soundhole/Pickups Entry!) ----
+      if (hasAnyLed) {
+        activeLedBounceLight.position.set(firstLedX, firstLedY, 1.45);
+        activeLedBounceLight.color.set(firstLedCol);
+        activeLedBounceLight.intensity = THREE.MathUtils.lerp(activeLedBounceLight.intensity, 3.2, smooth);
+      } else {
+        activeLedBounceLight.intensity = THREE.MathUtils.lerp(activeLedBounceLight.intensity, 0, smooth);
+      }
+
+      // ---- 3. S2EP06 21-Bone Real Human Left Hand Entering From 1弦 (TOP +Y) Edge! ----
+      if (leftHand) {
+        const boxLeftX = fret3DPressX(baseFret);
+        const boxRightX = fret3DPressX(Math.min(12, baseFret + 3));
+        const activeAvgX =
+          pressedMap.size > 0
+            ? Array.from(pressedMap.values()).reduce((s, p) => s + p.tx, 0) / pressedMap.size
+            : (boxLeftX + boxRightX) * 0.5;
+        const goalPalmX = THREE.MathUtils.clamp(
+          pressedMap.size > 0
+            ? THREE.MathUtils.lerp((boxLeftX + boxRightX) * 0.5, activeAvgX, 0.65)
+            : (boxLeftX + boxRightX) * 0.5,
+          1.4,
+          23.2
+        );
+        const avgTargetY =
+          pressedMap.size > 0
+            ? Array.from(pressedMap.values()).reduce((s, p) => s + p.ty, 0) / pressedMap.size
+            : 0.2;
+        // Park palm cleanly along 1弦 (+Y) edge so even Ring finger reaches 5弦3品 dead-center without stretching short!
+        const goalPalmY = THREE.MathUtils.clamp(avgTargetY + 2.55, 1.65, 3.85);
+
+        a.leftPalmX = THREE.MathUtils.lerp(a.leftPalmX, goalPalmX, smooth);
+        a.leftPalmY = THREE.MathUtils.lerp(a.leftPalmY, goalPalmY, smooth);
+
+        leftHand.root.position.set(a.leftPalmX, a.leftPalmY, 0.76);
+        // Exact S2EP06 rock/classical diagonal grip rotated cleanly 180° around Z into Player-POV TAB space:
+        // Fingers angle gently rightward & DOWNWARD from 1弦 (+Y) toward 6弦 (-Y); dorsal faces UP-OUT (+Y, +Z)!
+        lFingerAxis.set(0.24, -0.58, 0.78).normalize();
+        lDorsalAxis.set(0.14, 0.80, 0.58).normalize();
+        leftHand.root.quaternion.copy(basisQuatFromBoneDir(lFingerAxis, lDorsalAxis, tmpQuat));
+
+        for (const bn of METACARPAL_BONES) {
+          leftHand.byName[bn]?.quaternion.copy(leftHand.poseData[bn].rest);
+        }
+        // Real anatomical left thumb tucked cleanly behind the rosewood neck toward 6弦 edge (-Z)
+        setBoneBlend(leftHand, 'thumb-trapez', 'rest', 'rest', 0.0, 0.2, 0.86);
+        setBoneBlend(leftHand, 'thumb-metacarpal', 'rest', 'rest', 0.0, 0.08, 0.22);
+        setBoneBlend(leftHand, 'thumb-phalanx-proximal', 'rest', 'ok', 0.1, 0, 0);
+        setBoneBlend(leftHand, 'thumb-phalanx-distal', 'rest', 'ok', 0.2, 0, 0);
+
+        leftHand.root.updateMatrixWorld(true);
+
+        // Build target signature so heavy full 4-DOF solve runs ONLY on note change (60fps silky smooth!)
+        const solveSig = `${baseFret}|${a.isBarre ? 1 : 0}|${Array.from(pressedMap.entries())
+          .map(([k, v]) => `${k}:${v.s}:${v.f}`)
+          .join(',')}`;
+        const needFreshSolve = solveSig !== a.lastSolveSig;
+
+        LEFT_FINGER_NAMES.forEach((fn, idx) => {
+          const fNum = idx + 1;
+          const hit = pressedMap.get(fNum);
+          if (hit) {
+            desiredTarget.set(hit.tx, hit.ty, G3D.STRING_Z + 0.14);
+            a.leftFkSolved[idx] = solveFingerHealthyFK(
+              leftHand!,
+              fn,
+              desiredTarget,
+              needFreshSolve ? { wM: 0.38, wP: 0.74, wD: 0.58, sp: 0 } : a.leftFkSolved[idx],
+              a.isBarre && fNum === 1,
+              !needFreshSolve
+            );
+          } else {
+            const homeFret = Math.min(12, baseFret + idx);
+            const hx = fret3DPressX(homeFret);
+            const hy = THREE.MathUtils.clamp(avgTargetY + 0.25 + (fNum === 4 ? 0.35 : -0.15), -0.95, 1.8);
+            desiredTarget.set(hx, hy, G3D.STRING_Z + 0.96);
+            a.leftFkSolved[idx] = solveFingerHealthyFK(
+              leftHand!,
+              fn,
+              desiredTarget,
+              needFreshSolve ? { wM: 0.42, wP: 0.68, wD: 0.52, sp: 0 } : a.leftFkSolved[idx],
+              false,
+              !needFreshSolve
+            );
+          }
+        });
+        a.lastSolveSig = solveSig;
+
+        // Smooth 60fps anatomical interpolation of healthy FK angles
+        const fkSmooth = 1 - Math.exp(-24 * dt);
+        LEFT_FINGER_NAMES.forEach((fn, idx) => {
+          const cur = a.leftFkCur[idx];
+          const tgt = a.leftFkSolved[idx];
+          cur.wM = THREE.MathUtils.lerp(cur.wM, tgt.wM, fkSmooth);
+          cur.wP = THREE.MathUtils.lerp(cur.wP, tgt.wP, fkSmooth);
+          cur.wD = THREE.MathUtils.lerp(cur.wD, tgt.wD, fkSmooth);
+          cur.sp = THREE.MathUtils.lerp(cur.sp, tgt.sp, fkSmooth);
+          setFingerHealthyFK(leftHand!, fn, cur.wM, cur.wP, cur.wD, cur.sp);
+        });
+
+        // Fine whole-hand root micro-align (exact S2EP06 method!) so active fingertip pad kisses the glowing LED dead-center!
+        if (pressedMap.size > 0) {
+          leftHand.root.updateMatrixWorld(true);
+          errSum.set(0, 0, 0);
+          let errCnt = 0;
+          pressedMap.forEach((hit, fNum) => {
+            const fn = LEFT_FINGER_NAMES[fNum - 1];
+            if (!fn) return;
+            leftHand!.tipMarkers[fn].getWorldPosition(curTipWorld);
+            tmpErr.set(hit.tx, hit.ty, G3D.STRING_Z + 0.14).sub(curTipWorld);
+            errSum.add(tmpErr);
+            errCnt += 1;
+          });
+          if (errCnt > 0) {
+            errSum.divideScalar(errCnt);
+            if (errSum.length() > 1.8) errSum.setLength(1.8);
+            leftHand.root.position.add(errSum);
+            leftHand.root.updateMatrixWorld(true);
+          }
+        }
+      }
+
+      // ---- 4. S2EP06 21-Bone Real Human Right Hand (Bottom-Right 6弦 Soundhole / Pickups Entry!) ----
       a.rightCurY = THREE.MathUtils.lerp(a.rightCurY, a.rightTargetY, Math.min(1, dt * 19));
       a.rightTargetY = THREE.MathUtils.lerp(a.rightTargetY, a.rightRestY, Math.min(1, dt * 7.5));
       a.rightStrumRot = THREE.MathUtils.lerp(a.rightStrumRot, a.rightStrumTargetRot, Math.min(1, dt * 16));
       a.rightStrumTargetRot = THREE.MathUtils.lerp(a.rightStrumTargetRot, 0, Math.min(1, dt * 6.5));
+      a.pickEnergy *= Math.pow(0.015, dt);
       a.thumbStroke *= Math.pow(0.008, dt);
       for (let i = 0; i < 3; i++) a.fingerCurl[i] *= Math.pow(0.006, dt);
 
-      if (rightHand.pickMesh) {
-        rightHand.pickMesh.visible = a.usesPick;
-      }
+      if (rightHand) {
+        rightHand.root.scale.setScalar(a.usesPick ? 0.68 : 0.58);
+        for (const bn of METACARPAL_BONES) {
+          rightHand.byName[bn]?.quaternion.copy(rightHand.poseData[bn].rest);
+        }
 
-      if (a.usesPick) {
-        // Anatomically TRUE Right-Hand Pick Grip (Dorsal back facing camera, wrist entering from RIGHT/BOTTOM-RIGHT):
-        // Thumb sits on bottom-left (bass side) opposing curled Index; Middle/Ring/Pinky curl gently on upper-right treble side!
-        rightHand.root.position.set(G3D.SOUNDHOLE_X + 4.4, -3.4, 2.25);
-        rightHand.root.rotation.set(-0.08, -0.22, 1.06 + a.rightStrumRot);
-        rightHand.wristPivot.rotation.set(-0.14, 0.08, -0.04);
+        if (rightHand.pickMesh) {
+          rightHand.pickMesh.visible = a.usesPick;
+        }
 
-        // Thumb abducts OUTWARD left (+Z) with natural pronation (-Y) opposing curled Index to pinch the crimson pick!
-        rightHand.fingers.thumb.mcpPivot.rotation.set(-0.16, -0.46, 0.24);
-        rightHand.fingers.thumb.pipPivot.rotation.set(-0.24, 0, 0);
-        rightHand.fingers.thumb.dipPivot.rotation.set(-0.18, 0, 0);
+        if (a.usesPick && rightHand.pickMesh) {
+          // EXACT S2EP06 V18 TEXTBOOK PAD-TO-SIDE CROSS-PINCH 351 CORAL PICK GRIP (scaled 0.68x inside frame!)
+          // Tight C-hook Index cradles under pick; flat straight Thumb crosses perpendicularly on top;
+          // Flatter dorsal angle (+0.12, -0.18, +0.97) keeps the ENTIRE sculpted hand & coral pick cleanly inside the viewport!
+          setBoneBlend(rightHand, 'thumb-trapez', 'ok', 'fistClosed', 0.3);
+          setBoneBlend(rightHand, 'thumb-metacarpal', 'ok', 'fistClosed', 0.3);
+          setBoneBlend(rightHand, 'thumb-phalanx-proximal', 'ok', 'fistClosed', 0.15);
+          setBoneBlend(rightHand, 'thumb-phalanx-distal', 'rest', 'ok', 0.08);
 
-        // Index curls tightly inward behind the pick to form a firm ergonomic pinch
-        rightHand.fingers.index.mcpPivot.rotation.set(-0.24, 0, 0.14);
-        rightHand.fingers.index.pipPivot.rotation.set(-1.26, 0, 0);
-        rightHand.fingers.index.dipPivot.rotation.set(-0.92, 0, 0);
+          setFingerHealthyFK(rightHand, 'index-finger', 0.78, 0.9, 0.78, 0.0);
+          setFingerHealthyFK(rightHand, 'middle-finger', 0.8, 0.88, 0.76, 0.0);
+          setFingerHealthyFK(rightHand, 'ring-finger', 0.84, 0.9, 0.8, 0.0);
+          setFingerHealthyFK(rightHand, 'pinky-finger', 0.88, 0.94, 0.84, 0.0);
 
-        // Middle, Ring, Pinky curl softly on upper-right (treble side, cleanly clear of both pick tip and divider!)
-        rightHand.fingers.middle.mcpPivot.rotation.set(-0.24, 0, 0.02);
-        rightHand.fingers.middle.pipPivot.rotation.set(-1.04, 0, 0);
-        rightHand.fingers.middle.dipPivot.rotation.set(-0.66, 0, 0);
+          const isUp = a.rightAction === 'strum-up' || a.rightAction === 'strum-up-accent';
+          rFwdAxis
+            .set(-0.88, (isUp ? 0.36 : 0.44) + a.rightStrumRot * 0.42, 0.14)
+            .normalize();
+          rDorsalAxis
+            .set(isUp ? -0.06 : 0.12, (isUp ? -0.22 : -0.18) + a.rightStrumRot * 0.14, 0.96)
+            .normalize();
+          rightHand.root.position.set(0, 0, 0);
+          rightHand.root.quaternion.copy(basisQuatFromBoneDir(rFwdAxis, rDorsalAxis, tmpQuat));
+          rightHand.root.updateMatrixWorld(true);
 
-        rightHand.fingers.ring.mcpPivot.rotation.set(-0.34, 0, -0.09);
-        rightHand.fingers.ring.pipPivot.rotation.set(-1.14, 0, 0);
-        rightHand.fingers.ring.dipPivot.rotation.set(-0.72, 0, 0);
+          // Snap exact 351 pick tip dead-center onto active electric string!
+          rightHand.pickMesh.getWorldPosition(curPickWorld);
+          desiredTarget.set(G3D.SOUNDHOLE_X + 0.12, a.rightCurY, G3D.STRING_Z + 0.06);
+          rightHand.root.position.copy(desiredTarget).sub(curPickWorld);
+          rightHand.root.updateMatrixWorld(true);
 
-        rightHand.fingers.pinky.mcpPivot.rotation.set(-0.46, 0, -0.22);
-        rightHand.fingers.pinky.pipPivot.rotation.set(-1.28, 0, 0);
-        rightHand.fingers.pinky.dipPivot.rotation.set(-0.82, 0, 0);
+          pickSpark.position.set(G3D.SOUNDHOLE_X + 0.12, a.rightCurY, G3D.STRING_Z + 0.18);
+          pickSparkMat.opacity = Math.min(0.88, a.pickEnergy * 0.9);
+          const spSc = 0.55 + a.pickEnergy * 0.75;
+          pickSpark.scale.set(spSc, spSc, spSc);
+        } else {
+          // CONSERVATORY BARE-FINGER ACOUSTIC RIGHT HAND (Python-verified 0.58x exact 0.8cm string pitch!)
+          // Full dorsal back faces camera (+Z); wrist enters naturally from bottom-right (6弦 side);
+          // Thumb (P) independently tracks 4/5/6弦 at BOTTOM-LEFT while i/m/a stay cleanly fanned on 3/2/1弦,
+          // and Pinky curls gently behind Ring (zero top-divider collision, zero inverted-hand ambiguity!)
+          pickSparkMat.opacity = 0;
 
-        // Exact Closed-Loop Pick Tip Alignment -> 3D Crimson Pick Tip hits exact active string!
-        rightHand.root.updateMatrixWorld(true);
-        pickTipMarker.getWorldPosition(actualTip);
-        desiredTarget.set(G3D.SOUNDHOLE_X + 0.15, a.rightCurY, G3D.STRING_Z + 0.14);
-        tipErr.subVectors(desiredTarget, actualTip);
-        rightHand.root.position.add(tipErr);
+          const isAcousticStrum =
+            a.rightAction === 'strum-down' ||
+            a.rightAction === 'strum-down-accent' ||
+            a.rightAction === 'strum-up' ||
+            a.rightAction === 'strum-up-accent' ||
+            a.rightAction === 'chuck' ||
+            a.rightAction === 'palm-mute' ||
+            a.rightAction === 'slide';
 
-        Object.values(rightDigits).forEach((d) => {
-          d.tipGlassMat.uniforms.uGlowStrength.value = THREE.MathUtils.lerp(d.tipGlassMat.uniforms.uGlowStrength.value, 0, smooth);
-          (d.tipGlowMesh.material as THREE.MeshBasicMaterial).opacity = 0;
-        });
-      } else {
-        // Anatomically TRUE Bare-Finger Acoustic Right Hand (both P-i-m-a Fingerstyle AND Bare-Finger Chord Strumming!):
-        // Forearm enters from bottom-right (6弦 side) at +48° so back of hand faces camera cleanly:
-        // Thumb (P) extends OUTWARD LEFT on bass strings (4/5/6弦) ahead of Index,
-        // Index (i) arches down onto 3弦 (+0.4), Middle (m) onto 2弦 (+1.2), Ring (a) onto 1弦 (+2.0), Pinky tucked top-right!
-        const isAcousticStrum =
-          a.rightAction === 'strum-down' ||
-          a.rightAction === 'strum-down-accent' ||
-          a.rightAction === 'strum-up' ||
-          a.rightAction === 'strum-up-accent' ||
-          a.rightAction === 'chuck' ||
-          a.rightAction === 'palm-mute' ||
-          a.rightAction === 'slide';
-        const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, -0.4);
-        const bassT = THREE.MathUtils.clamp((bassY - -2.0) / 1.6, 0, 1); // 0 = 6弦, 1 = 4弦
-        rightHand.root.position.set(G3D.SOUNDHOLE_X + 4.2, -3.5, 2.45);
-        rightHand.root.rotation.set(-0.08, -0.24, 0.84 + (isAcousticStrum ? a.rightStrumRot * 0.85 : 0));
-        rightHand.wristPivot.rotation.set(-0.14, 0.06, -0.04);
+          const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, -0.4);
+          const bassT = THREE.MathUtils.clamp((bassY - -2.0) / 1.6, 0, 1); // 0=6弦, 0.5=5弦, 1=4弦
 
-        const tPlunge = a.thumbStroke * 0.28;
-        // Positive mcpZ (+0.34..+0.54) abducts Thumb OUTWARD LEFT toward neck/bass strings (never folded into palm!)
-        const thumbSpread = isAcousticStrum ? 0.36 : THREE.MathUtils.lerp(0.54, 0.34, bassT);
-        rightHand.fingers.thumb.mcpPivot.rotation.set(-0.14 - tPlunge, -0.44, thumbSpread);
-        rightHand.fingers.thumb.pipPivot.rotation.set(-0.18 - tPlunge * 0.24, 0, 0);
-        rightHand.fingers.thumb.dipPivot.rotation.set(-0.14, 0, 0);
+          // Independent anatomical Thumb (P) tracking 6弦 (-2.0) / 5弦 (-1.2) / 4弦 (-0.4) at bottom-left!
+          const tPlunge = a.thumbStroke * 0.14;
+          const tRx = isAcousticStrum ? 0.14 : THREE.MathUtils.lerp(-0.02, 0.28, bassT);
+          const tRz = isAcousticStrum ? -0.36 : THREE.MathUtils.lerp(-0.4, -0.52, bassT) - tPlunge;
+          setBoneBlend(rightHand, 'thumb-trapez', 'rest', 'ok', 0.55, tRx, tRz);
+          setBoneBlend(rightHand, 'thumb-metacarpal', 'rest', 'ok', 0.28 + tPlunge * 0.35);
+          setBoneBlend(rightHand, 'thumb-phalanx-proximal', 'rest', 'ok', 0.04 + tPlunge * 0.22);
+          setBoneBlend(rightHand, 'thumb-phalanx-distal', 'rest', 'ok', 0.02 + tPlunge * 0.18);
 
-        const [cI, cM, cA] = a.fingerCurl;
-        // Steep classical/fingerstyle arch diving cleanly downward (-Z) into 3弦 / 2弦 / 1弦!
-        rightHand.fingers.index.mcpPivot.rotation.set(-0.16 - cI * 0.32, 0, 0.08);
-        rightHand.fingers.index.pipPivot.rotation.set(-1.14 - cI * 0.34, 0, 0);
-        rightHand.fingers.index.dipPivot.rotation.set(-0.72 - cI * 0.22, 0, 0);
+          // Cleanly separated conservatory i / m / a over 3弦 (+0.4) / 2弦 (+1.2) / 1弦 (+1.8), pinky softly tucked!
+          const [cI, cM, cA] = a.fingerCurl;
+          const sCurl = isAcousticStrum ? 0.06 : 0;
+          setFingerHealthyFK(rightHand, 'index-finger', 0.28 + sCurl + cI * 0.2, 0.46 + sCurl + cI * 0.2, 0.34 + cI * 0.14, 0.06);
+          setFingerHealthyFK(rightHand, 'middle-finger', 0.3 + sCurl + cM * 0.2, 0.48 + sCurl + cM * 0.2, 0.36 + cM * 0.14, 0.0);
+          setFingerHealthyFK(rightHand, 'ring-finger', 0.34 + sCurl + cA * 0.2, 0.52 + sCurl + cA * 0.2, 0.4 + cA * 0.14, -0.06);
+          setFingerHealthyFK(rightHand, 'pinky-finger', 0.66, 0.84, 0.7, -0.14);
 
-        rightHand.fingers.middle.mcpPivot.rotation.set(-0.2 - cM * 0.32, 0, 0);
-        rightHand.fingers.middle.pipPivot.rotation.set(-1.18 - cM * 0.34, 0, 0);
-        rightHand.fingers.middle.dipPivot.rotation.set(-0.74 - cM * 0.22, 0, 0);
+          const strumYaw = isAcousticStrum ? a.rightStrumRot * 0.42 : 0;
+          rFwdAxis.set(-0.74, 0.67 + strumYaw, -0.02).normalize();
+          rDorsalAxis.set(0.06, -0.08 + strumYaw * 0.12, 0.99).normalize();
+          rightHand.root.position.set(0, 0, 0);
+          rightHand.root.quaternion.copy(basisQuatFromBoneDir(rFwdAxis, rDorsalAxis, tmpQuat));
+          rightHand.root.updateMatrixWorld(true);
 
-        rightHand.fingers.ring.mcpPivot.rotation.set(-0.24 - cA * 0.32, 0, -0.08);
-        rightHand.fingers.ring.pipPivot.rotation.set(-1.2 - cA * 0.34, 0, 0);
-        rightHand.fingers.ring.dipPivot.rotation.set(-0.76 - cA * 0.22, 0, 0);
-
-        rightHand.fingers.pinky.mcpPivot.rotation.set(-0.44, 0, -0.25);
-        rightHand.fingers.pinky.pipPivot.rotation.set(-1.32, 0, 0);
-        rightHand.fingers.pinky.dipPivot.rotation.set(-0.82, 0, 0);
-
-        // Anchor Index (i) cleanly over 3弦 (+0.40) for P-i-m-a, or sweep smoothly across soundhole during bare-finger strum!
-        rightHand.root.updateMatrixWorld(true);
-        rightHand.fingers.index.tipMarker.getWorldPosition(actualTip);
-        const anchorY = isAcousticStrum
-          ? THREE.MathUtils.clamp(0.1 + a.rightCurY * 0.42, -0.85, 0.95)
-          : a.activeRightDigit === 'P'
-            ? THREE.MathUtils.lerp(0.12, 0.56, bassT)
+          // Always anchor Index (i) cleanly over 3弦 (or subtle strum glide) so ALL 5 digits stay 100% framed over the soundhole!
+          rightHand.tipMarkers['index-finger'].getWorldPosition(curTipWorld);
+          const anchorY = isAcousticStrum
+            ? THREE.MathUtils.clamp(0.35 + a.rightCurY * 0.18, -0.05, 0.72)
             : 0.4;
-        desiredTarget.set(G3D.SOUNDHOLE_X + 0.55, anchorY, G3D.STRING_Z + 0.24);
-        tipErr.subVectors(desiredTarget, actualTip);
-        rightHand.root.position.add(tipErr);
-
-        (['P', 'i', 'm', 'a'] as const).forEach((key) => {
-          const rig = rightDigits[key];
-          const isHot = a.activeRightDigit === key;
-          const col = key === 'P' ? '#38bdf8' : '#fbbf24';
-          rig.tipGlassMat.uniforms.uGlowColor.value.set(col);
-          rig.tipGlassMat.uniforms.uGlowStrength.value = THREE.MathUtils.lerp(
-            rig.tipGlassMat.uniforms.uGlowStrength.value,
-            isHot ? 0.92 : 0.0,
-            smooth
-          );
-          const gm = rig.tipGlowMesh.material as THREE.MeshBasicMaterial;
-          gm.color.set(col);
-          gm.opacity = THREE.MathUtils.lerp(gm.opacity, isHot ? 0.65 : 0.0, smooth);
-        });
+          desiredTarget.set(G3D.SOUNDHOLE_X + 0.45, anchorY, G3D.STRING_Z + 0.54);
+          rightHand.root.position.copy(desiredTarget).sub(curTipWorld);
+          rightHand.root.updateMatrixWorld(true);
+        }
       }
 
       // ---- 5. DUAL-MACRO SCISSOR RENDER PASS ----
       const halfH = Math.floor(viewH * 0.5);
 
-      // PASS A: TOP HALF -> Left Hand Fretboard Macro
+      // PASS A: TOP HALF -> Left Hand Fretboard Macro + 3D Glowing LEDs
       renderer.setViewport(0, halfH, viewW, viewH - halfH);
       renderer.setScissor(0, halfH, viewW, viewH - halfH);
-      leftHand.root.visible = true;
-      rightHand.root.visible = false;
+      if (leftHand) leftHand.root.visible = true;
+      if (rightHand) rightHand.root.visible = false;
+      pickSpark.visible = false;
       renderer.render(scene, leftCam);
 
       // PASS B: BOTTOM HALF -> Right Hand Soundhole / Pickups Macro
       renderer.setViewport(0, 0, viewW, halfH);
       renderer.setScissor(0, 0, viewW, halfH);
-      leftHand.root.visible = false;
-      rightHand.root.visible = true;
+      if (leftHand) leftHand.root.visible = false;
+      if (rightHand) rightHand.root.visible = true;
+      pickSpark.visible = a.usesPick;
       renderer.render(scene, rightCam);
 
-      // ---- 6. SYNCHRONOUS ZERO-LAG 60FPS DOM PROJECTION (0px Drift on Panning!) ----
-      // 6a. Fret Number Pills (0..12) locked 1:1 to exact rendered 3D fret centers!
+      // ---- 6. SYNCHRONOUS ZERO-LAG 60FPS DOM PROJECTION (WITH 45° ANTI-COLLISION SPACING GUARD!) ----
+      let lastPillX = -99;
+      let lastPillEl: HTMLSpanElement | null = null;
+      let lastPillHot = false;
       FRETS_0_TO_12.forEach((f, idx) => {
         const el = fretPillRefs.current[idx];
         if (!el) return;
@@ -700,18 +780,35 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
           el.style.display = 'none';
           return;
         }
+        const isHot = f === 0 ? openStrings.size > 0 : activeFrets.has(f);
+        if (projOut.xPct - lastPillX < 4.6) {
+          if (isHot && !lastPillHot && lastPillEl) {
+            lastPillEl.style.display = 'none';
+          } else {
+            el.style.display = 'none';
+            return;
+          }
+        }
         el.style.display = 'inline-flex';
         el.style.left = `${projOut.xPct.toFixed(2)}%`;
         el.style.top = `${Math.min(91, Math.max(76, projOut.yPct)).toFixed(2)}%`;
+        lastPillX = projOut.xPct;
+        lastPillEl = el;
+        lastPillHot = isHot;
       });
 
-      // 6b. String Labels (1弦..6弦 on far left) + Nut Open-String Badge ("空")
       G3D.STRING_YS.forEach((sy, sIdx) => {
         projWorld.set(G3D.NUT_X, sy, G3D.STRING_Z);
         projSubPct(projWorld, leftCam, projOut);
         const lblEl = stringLblRefs.current[sIdx];
         if (lblEl) {
-          lblEl.style.top = `${projOut.yPct.toFixed(2)}%`;
+          // Keep string labels cleanly visible below top-left "左手按弦 · 品位" pill even in 45° perspective!
+          if (projOut.yPct < 17 || projOut.yPct > 92) {
+            lblEl.style.opacity = '0';
+          } else {
+            lblEl.style.opacity = '1';
+            lblEl.style.top = `${projOut.yPct.toFixed(2)}%`;
+          }
         }
         const opEl = openBadgeRefs.current[sIdx];
         if (opEl) {
@@ -725,7 +822,6 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         }
       });
 
-      // 6c. Left-Hand Finger Number Badges (1青 2紫 3粉 4金) locked directly onto exact pressed fret/string!
       [1, 2, 3, 4].forEach((fNum, idx) => {
         const el = leftBadgeRefs.current[idx];
         if (!el) return;
@@ -743,13 +839,13 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         el.textContent = hit.label;
       });
 
-      // 6d. Right-Hand Active Fingerstyle Digit Badge (P / i / m / a) locked right onto active fingertip!
       const rEl = rightBadgeRef.current;
       if (rEl) {
-        if (!a.usesPick && a.activeRightDigit) {
+        if (!a.usesPick && a.activeRightDigit && rightHand) {
           rightHand.root.visible = true;
           rightHand.root.updateMatrixWorld(true);
-          rightDigits[a.activeRightDigit].dipMarker.getWorldPosition(projWorld);
+          const boneFn = rightDigitToBone[a.activeRightDigit];
+          rightHand.tipMarkers[boneFn].getWorldPosition(projWorld);
           projSubPct(projWorld, rightCam, projOut);
           rEl.style.opacity = '1';
           rEl.style.left = `${projOut.xPct.toFixed(2)}%`;
@@ -767,23 +863,21 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     rafId = window.requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      ringGeo.dispose();
-      coreDotGeo.dispose();
-      contactMarkers.forEach((cm) => {
-        cm.rMat.dispose();
-        cm.dMat.dispose();
-      });
-      leftHand.dispose();
-      rightHand.dispose();
+      ledGlowTex.dispose();
+      fretLeds.forEach((l) => l.dispose());
+      pickSparkGeo.dispose();
+      pickSparkMat.dispose();
+      leftHand?.dispose();
+      rightHand?.dispose();
       guitar.dispose();
-      holoMats.dispose();
+      contourMats.dispose();
       renderer.dispose();
     };
   }, [isElectric]);
 
-  // Active fret & open string highlights for pill CSS classes
   const activeFretSet = new Set<number>();
   const openStringSet = new Set<number>();
   activeNotes.forEach((n) => {
@@ -798,6 +892,13 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       </div>
     );
   }
+
+  const angleLabel =
+    angleMode === 'holo3d'
+      ? t('3D特写', '3D')
+      : angleMode === 'headstock45'
+        ? t('45°琴头', '45° Neck')
+        : t('正俯视', 'Top');
 
   return (
     <div
@@ -904,7 +1005,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 overflow-hidden select-none z-10">
         <span className="absolute left-1.5 top-1 px-1.5 py-[1px] rounded bg-slate-950/75 border border-amber-400/25 text-[8px] font-bold text-amber-200 leading-tight">
           {usesPick
-            ? t('右手拨片/扫弦', 'Right Hand · Pick')
+            ? t('右手十字持拨片', 'Right Hand · 351 Pick')
             : isStrumAction
               ? t('右手手指扫弦', 'Right Hand · Finger Strum')
               : t('右手 P-i-m-a 指弹', 'Right Hand · P-i-m-a')}
@@ -918,27 +1019,31 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         <span
           ref={rightBadgeRef}
           style={{ opacity: 0 }}
-          className="absolute -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] rounded-full border border-white text-white text-[8px] font-black font-readout inline-flex items-center justify-center leading-none shadow-md"
+          className="absolute -translate-x-1/2 -translate-y-1/2 w-[14px] h-[14px] rounded-full border border-white text-white text-[8.5px] font-black font-readout inline-flex items-center justify-center leading-none shadow-md"
         />
       </div>
 
-      {/* Interactive 3D Angle Toggle Pill */}
+      {/* Interactive 3D Camera Angle Toggle Pill (3D特写 -> 45°琴头 -> 正俯视) */}
       <button
         type="button"
         data-testid="hands3d-angle-toggle"
         onClick={(e) => {
           e.stopPropagation();
-          setAngleMode((prev) => (prev === 'holo3d' ? 'top' : 'holo3d'));
+          setAngleMode((prev) =>
+            prev === 'holo3d' ? 'headstock45' : prev === 'headstock45' ? 'top' : 'holo3d'
+          );
         }}
-        className="absolute right-1.5 top-0.5 z-20 px-2 py-[1px] rounded-full bg-slate-950/75 hover:bg-slate-900 border border-sky-400/30 text-[8.5px] font-bold text-sky-100 inline-flex items-center gap-1 backdrop-blur-xs transition active:scale-95"
+        className="absolute right-1.5 top-0.5 z-20 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-900/85 hover:bg-slate-800 border border-sky-400/35 text-[8.5px] font-bold text-sky-200 shadow-md backdrop-blur-sm active:scale-95 transition"
       >
         <Rotate3D className="w-2.5 h-2.5 text-sky-400" />
-        <span>{angleMode === 'holo3d' ? t('3D全息', '3D Holo') : t('正俯视', 'Top View')}</span>
+        <span>{angleLabel}</span>
       </button>
 
-      {/* Accessibility & E2E semantic summary */}
-      <span data-testid="real-hands-meta" className="sr-only">
-        3D全息建模手 品位 0 1 2 3 4 5 6 7 8 9 10 11 12 空
+      {/* Hidden accessible semantic metadata for automated QA checks */}
+      <span className="sr-only" data-testid="real-hands-meta">
+        {lang === 'zh'
+          ? '3D 21骨骼真人透明轮廓手型 · 品位 空 1 2 3 4 5 6 7 8 9 10 11 12 · 3D发光指板灯'
+          : '3D 21-Bone Real Human Hands · Frets 0 1 2 3 4 5 6 7 8 9 10 11 12 · 3D LEDs'}
       </span>
     </div>
   );
