@@ -27,17 +27,17 @@ interface DownloadManifest {
 }
 
 const DEFAULT_MANIFEST: DownloadManifest = {
-  version: 'v2.9.0',
-  updatedAt: '2026-12-23 13:43',
+  version: 'v3.0.0',
+  updatedAt: '2026-12-23 14:37',
   apk: {
-    path: '/downloads/FretGlow-v2.9.0-Android.apk',
-    fileName: '指板光_FretGlow_v2.9.0.apk',
-    sizeBytes: 6458717,
+    path: '/downloads/FretGlow-v3.0.0-Android.apk',
+    fileName: '指板光_FretGlow_v3.0.0.apk',
+    sizeBytes: 6500000,
   },
   ipa: {
-    path: '/downloads/FretGlow-v2.9.0-iOS.ipa',
-    fileName: '指板光_FretGlow_v2.9.0_iOS.ipa',
-    sizeBytes: 3969193,
+    path: '/downloads/FretGlow-v3.0.0-iOS.ipa',
+    fileName: '指板光_FretGlow_v3.0.0_iOS.ipa',
+    sizeBytes: 4050000,
   },
 };
 
@@ -347,10 +347,10 @@ export const DownloadPage: React.FC = () => {
               • <strong>{CURATED_SONGS.length} 首完整交互曲谱</strong>：全部 28–44 小节多段落编配 + 60fps 滚动 6 线 TAB 谱红线跟弹
             </li>
             <li>
-              • <strong>21 骨骼 3D 真人手型 + 发光指板灯</strong>：4-DOF 真实指法、木吉他裸指 P-i-m-a / 扫弦、电吉他 351 拨片与 45° 琴头视角
+              • <strong>6 轨乐队调音台 + 多乐器谱 + 联机合奏</strong>：支持吉他/鼓/贝斯/键盘分轨消音、L/R 演出分声道、蓝牙延迟校准、贝斯/鼓谱、演出歌单与乐队扫码同步
             </li>
             <li>
-              • <strong>42 关零基础系统教程 + 智能离线扒谱</strong>：民谣四套课 + 电吉他实战，含 135 个实弹交互预设与 10 大专业工具
+              • <strong>21 骨骼 3D 真人手型 + 离线智能扒谱</strong>：支持 iPhone MOV/MP4 视频本地抽音轨扒谱、45° 琴头视角与 iOS 原生麦克风调音
             </li>
             <li>
               • <strong>一站式伴学体系</strong>：同一账号互通 AI 分步白板讲题与《词海擂台》英语/速算闯关
