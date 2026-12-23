@@ -22,17 +22,52 @@ import {
   Timer,
   ChevronRight,
   ChevronDown,
+  Sliders,
+  Users,
+  Save,
+  StickyNote,
+  ListMusic,
+  Sparkles,
+  Bluetooth,
 } from 'lucide-react';
-import { useApp } from '../services/appState';
+import {
+  DEFAULT_PEDAL_MAPPING,
+  useApp,
+  type PedalAction,
+  type PedalMapping,
+  type PlayerViewMode,
+} from '../services/appState';
 import { CURATED_SONGS, customSongToSongItem } from '../data/songs';
 import { findChordByName } from '../data/chords';
 import { nameToPc } from '../data/musicTheory';
-import { guitarSynth } from '../audio/guitarSynth';
-import { MicPitchListener, type PitchReading } from '../audio/pitchDetector';
+import {
+  cloneBandMixer,
+  DEFAULT_BAND_MIXER,
+  guitarSynth,
+  type BackingStyle,
+  type BandMixerState,
+  type CountInVoiceMode,
+} from '../audio/guitarSynth';
+import {
+  MicPitchListener,
+  hasNativeIosMic,
+  openNativeIosSettings,
+  type PitchReading,
+} from '../audio/pitchDetector';
 import { ChordDiagram } from '../components/ChordDiagram';
 import { ScrollingTabJianpu } from '../components/ScrollingTabJianpu';
 import { ScoreExportModal } from '../components/ScoreExportModal';
 import { ChordDegreeLyricsSheet } from '../components/ChordDegreeLyricsSheet';
+import { BandMixerPanel } from '../components/BandMixerPanel';
+import { BandInstrumentScoreView } from '../components/BandInstrumentScoreView';
+import { BandSyncRoomModal } from '../components/BandSyncRoomModal';
+import {
+  generateBandRoomCode,
+  pullBandRoomState,
+  pushBandRoomState,
+  subscribeBandRoomLocal,
+  type BandRoomState,
+} from '../services/bandRoomApi';
 import { IosListRow, IosSegmentedControl, IosSquircleIcon, IosSwitch } from '../components/IosPrimitives';
 import {
   buildSongTabTimeline,
@@ -61,7 +96,19 @@ export const PracticePlayerPage: React.FC = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { lang, t, stats, voice, logPractice, chartNotationMode, setChartNotationMode } = useApp();
+  const {
+    lang,
+    t,
+    stats,
+    user,
+    voice,
+    logPractice,
+    chartNotationMode,
+    setChartNotationMode,
+    saveSongPreset,
+    setMeasureNote,
+    setPedalMapping,
+  } = useApp();
 
   const song = useMemo(() => {
     const found = CURATED_SONGS.find((s) => s.id === id);
@@ -71,6 +118,27 @@ export const PracticePlayerPage: React.FC = () => {
     return CURATED_SONGS[0];
   }, [id, stats.customSongs]);
 
+  const savedPreset = stats.songPresets?.[song.id];
+  const activeSetlistId = searchParams.get('setlist');
+  const activeSetlist = useMemo(
+    () => (activeSetlistId ? (stats.setlists ?? []).find((s) => s.id === activeSetlistId) ?? null : null),
+    [activeSetlistId, stats.setlists]
+  );
+  const setlistPos = useMemo(
+    () => (activeSetlist ? activeSetlist.songIds.indexOf(song.id) : -1),
+    [activeSetlist, song.id]
+  );
+  const songMeasureNotes = stats.measureNotes?.[song.id] ?? {};
+  const pedalMap: PedalMapping = stats.pedalMapping ?? DEFAULT_PEDAL_MAPPING;
+
+  const backingStyle: BackingStyle = useMemo(() => {
+    const g = `${song.genreZh} ${song.genreEn}`.toLowerCase();
+    if (g.includes('摇滚') || g.includes('电吉他') || g.includes('rock') || g.includes('electric')) return 'rock';
+    if (g.includes('蓝调') || g.includes('blues')) return 'blues';
+    if (g.includes('爵士') || g.includes('jazz')) return 'jazz';
+    return 'pop';
+  }, [song.genreZh, song.genreEn]);
+
   const flatMeasures = useMemo(
     () =>
       song.sections.flatMap((sec, sIdx) =>
@@ -78,6 +146,7 @@ export const PracticePlayerPage: React.FC = () => {
           ...m,
           sectionIdx: sIdx,
           sectionId: sec.id,
+          sectionName: sec.nameZh.split(/[·•]/)[0].trim(),
           playStyle: resolveSectionPlayStyle(sec, song, sIdx),
         }))
       ),
@@ -88,19 +157,46 @@ export const PracticePlayerPage: React.FC = () => {
 
   const queryBpm = Number(searchParams.get('bpm'));
   const queryCapo = searchParams.get('capo');
-  const [viewMode, setViewMode] = useState<'lyrics' | 'tab' | 'fretboard' | 'classic'>('lyrics');
-  const [playKey, setPlayKey] = useState(song.key);
+  const [viewMode, setViewMode] = useState<PlayerViewMode>(savedPreset?.viewMode ?? 'lyrics');
+  const [playKey, setPlayKey] = useState(savedPreset?.playKey ?? song.key);
   const [bpm, setBpm] = useState(
-    Number.isFinite(queryBpm) && queryBpm >= 40 && queryBpm <= 200 ? Math.round(queryBpm) : song.bpm
+    Number.isFinite(queryBpm) && queryBpm >= 40 && queryBpm <= 200
+      ? Math.round(queryBpm)
+      : savedPreset?.bpm ?? song.bpm
   );
   const [capo, setCapo] = useState(
     queryCapo !== null && Number.isFinite(Number(queryCapo))
       ? Math.max(0, Math.min(9, Math.round(Number(queryCapo))))
-      : song.capo
+      : savedPreset?.capo ?? song.capo
   );
   const [playing, setPlaying] = useState(false);
   const [activeEventIdx, setActiveEventIdx] = useState(0);
   const [playEpoch, setPlayEpoch] = useState(0);
+
+  // Bandeng V9 Pro Studio States: 6-Track Band Mixer + L/R Split + Spoken Count-In + BT Latency + Measure Note + Band Sync Room
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [bandMixer, setBandMixer] = useState<BandMixerState>(() =>
+    savedPreset?.mixer ? cloneBandMixer(savedPreset.mixer) : cloneBandMixer(DEFAULT_BAND_MIXER)
+  );
+  const [splitClickChannel, setSplitClickChannel] = useState<boolean>(savedPreset?.splitClickChannel ?? false);
+  const [countInVoice, setCountInVoice] = useState<CountInVoiceMode>(savedPreset?.countInVoice ?? 'click');
+  const [btLatencyMs, setBtLatencyMs] = useState<number>(savedPreset?.btLatencyMs ?? 0);
+  const [masterVol, setMasterVol] = useState<number>(() => guitarSynth.getMasterVolume());
+  const [editingNoteIdx, setEditingNoteIdx] = useState<number | null>(null);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [bandRoomOpen, setBandRoomOpen] = useState(false);
+  const [roomCode, setRoomCode] = useState<string | null>(() => {
+    const qRoom = (searchParams.get('room') || '').trim().toUpperCase();
+    return qRoom.length >= 4 ? qRoom : null;
+  });
+  const [roomRole, setRoomRole] = useState<'leader' | 'member' | null>(() => {
+    const qRoom = (searchParams.get('room') || '').trim().toUpperCase();
+    return qRoom.length >= 4 ? 'member' : null;
+  });
+  const [roomLeaderName, setRoomLeaderName] = useState<string>('队长');
+  const roomRevRef = useRef<number>(1);
+  const lastAppliedRoomRevRef = useRef<number>(0);
+  const visualDelayTimersRef = useRef<number[]>([]);
 
   const [performanceMode, setPerformanceMode] = useState(searchParams.get('mode') === 'stage');
   const { isLandscape, isCompactLandscape } = useViewportOrientation();
@@ -213,14 +309,49 @@ export const PracticePlayerPage: React.FC = () => {
     targetPcsRef.current = targetPcs;
   }, [targetPcs]);
 
+  // Sync 6-Track Band Mixer, L/R Stage Split, and Master Volume into WebAudio Synth Engine
+  const bandMixerRef = useRef(bandMixer);
+  const btLatencyRef = useRef(btLatencyMs);
+  useEffect(() => {
+    bandMixerRef.current = bandMixer;
+    guitarSynth.setBandMixer(bandMixer, true);
+  }, [bandMixer]);
+  useEffect(() => {
+    guitarSynth.setSplitClickChannel(splitClickChannel);
+  }, [splitClickChannel]);
+  useEffect(() => {
+    btLatencyRef.current = btLatencyMs;
+  }, [btLatencyMs]);
+  useEffect(() => {
+    guitarSynth.setMasterVolume(masterVol);
+  }, [masterVol]);
+  useEffect(() => {
+    return () => {
+      guitarSynth.resetMixerRouting();
+    };
+  }, []);
+
+  // Load saved per-song Performance Preset when switching songs
   useEffect(() => {
     const qb = Number(searchParams.get('bpm'));
     const qc = searchParams.get('capo');
-    setPlayKey(song.key);
-    setBpm(Number.isFinite(qb) && qb >= 40 && qb <= 200 ? Math.round(qb) : song.bpm);
-    setCapo(
-      qc !== null && Number.isFinite(Number(qc)) ? Math.max(0, Math.min(9, Math.round(Number(qc)))) : song.capo
+    const sp = stats.songPresets?.[song.id];
+    setPlayKey(sp?.playKey ?? song.key);
+    setBpm(
+      Number.isFinite(qb) && qb >= 40 && qb <= 200
+        ? Math.round(qb)
+        : sp?.bpm ?? song.bpm
     );
+    setCapo(
+      qc !== null && Number.isFinite(Number(qc))
+        ? Math.max(0, Math.min(9, Math.round(Number(qc))))
+        : sp?.capo ?? song.capo
+    );
+    if (sp?.viewMode) setViewMode(sp.viewMode);
+    if (sp?.mixer) setBandMixer(cloneBandMixer(sp.mixer));
+    if (sp?.splitClickChannel !== undefined) setSplitClickChannel(sp.splitClickChannel);
+    if (sp?.countInVoice) setCountInVoice(sp.countInVoice);
+    if (sp?.btLatencyMs !== undefined) setBtLatencyMs(sp.btLatencyMs);
     playIdxRef.current = 0;
     playEventRef.current = 0;
     playBeatRef.current = 0;
@@ -233,6 +364,133 @@ export const PracticePlayerPage: React.FC = () => {
     setPlayEpoch((e) => e + 1);
   }, [song.id]);
 
+  // Band Sync Room: Leader pushes state changes; Member listens via BroadcastChannel (0ms) + Cloud poll
+  const pushLeaderRoomSnapshot = (override?: Partial<BandRoomState>) => {
+    if (roomRole !== 'leader' || !roomCode) return;
+    roomRevRef.current += 1;
+    const payload: BandRoomState = {
+      code: roomCode,
+      songId: override?.songId ?? song.id,
+      playing: override?.playing ?? playing,
+      curIdx: override?.curIdx ?? playIdxRef.current,
+      bpm: override?.bpm ?? bpm,
+      playKey: override?.playKey ?? playKey,
+      capo: override?.capo ?? capo,
+      loopSectionIdx: override?.loopSectionIdx !== undefined ? override.loopSectionIdx : loopSectionIdx,
+      leaderName: user.displayName || '队长',
+      revision: roomRevRef.current,
+      updatedAtMs: Date.now(),
+    };
+    void pushBandRoomState(payload);
+  };
+
+  useEffect(() => {
+    if (roomRole !== 'leader' || !roomCode) return;
+    pushLeaderRoomSnapshot();
+  }, [roomRole, roomCode, song.id, playing, bpm, playKey, capo, loopSectionIdx]);
+
+  useEffect(() => {
+    if (roomRole !== 'member' || !roomCode) return;
+    let active = true;
+
+    const applyIncoming = (incoming: BandRoomState) => {
+      if (!active || incoming.revision <= lastAppliedRoomRevRef.current) return;
+      lastAppliedRoomRevRef.current = incoming.revision;
+      setRoomLeaderName(incoming.leaderName || '队长');
+      if (incoming.songId && incoming.songId !== song.id) {
+        navigate(`/practice/${encodeURIComponent(incoming.songId)}?room=${encodeURIComponent(roomCode)}`, {
+          replace: true,
+        });
+        return;
+      }
+      setBpm(incoming.bpm);
+      setPlayKey(incoming.playKey);
+      setCapo(incoming.capo);
+      setLoopSectionIdx(incoming.loopSectionIdx);
+      if (Math.abs(playIdxRef.current - incoming.curIdx) > 1 || !incoming.playing) {
+        seekToMeasure(incoming.curIdx, false);
+      }
+      setPlaying(incoming.playing);
+    };
+
+    const unsubLocal = subscribeBandRoomLocal(roomCode, applyIncoming);
+    const poll = async () => {
+      const state = await pullBandRoomState(roomCode);
+      if (state) applyIncoming(state);
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 650);
+    return () => {
+      active = false;
+      unsubLocal();
+      window.clearInterval(timer);
+    };
+  }, [roomRole, roomCode, song.id]);
+
+  // Navigate to Prev / Next song inside active Gig Setlist
+  const jumpSetlistSong = (delta: number) => {
+    if (!activeSetlist || activeSetlist.songIds.length === 0) return;
+    const curPos = activeSetlist.songIds.indexOf(song.id);
+    const nextPos = ((curPos < 0 ? 0 : curPos) + delta + activeSetlist.songIds.length) % activeSetlist.songIds.length;
+    const targetId = activeSetlist.songIds[nextPos];
+    stopTimers();
+    setPlaying(false);
+    const roomSuffix = roomCode ? `&room=${encodeURIComponent(roomCode)}` : '';
+    if (roomRole === 'leader' && roomCode) {
+      pushLeaderRoomSnapshot({ songId: targetId, playing: false, curIdx: 0 });
+    }
+    navigate(`/practice/${encodeURIComponent(targetId)}?setlist=${encodeURIComponent(activeSetlist.id)}${roomSuffix}`);
+  };
+
+  // Smart C / G Beginner-Friendly Capo Recommender (Bandeng V9 convenience!)
+  const smartBeginnerCapo = useMemo(() => {
+    const origPc = nameToPc(song.key.replace(/m$/, ''));
+    const isMinor = song.key.endsWith('m');
+    const targetName = isMinor ? 'Am' : 'C';
+    const altName = isMinor ? 'Em' : 'G';
+    const targetPc = isMinor ? 9 : 0;
+    const altPc = isMinor ? 4 : 7;
+    const c1 = (origPc - targetPc + 12) % 12;
+    const c2 = (origPc - altPc + 12) % 12;
+    if (c1 <= 7 && (c1 <= c2 || c2 > 7)) {
+      return { playKey: targetName, capo: c1 };
+    }
+    if (c2 <= 7) {
+      return { playKey: altName, capo: c2 };
+    }
+    return { playKey: targetName, capo: Math.min(7, c1) };
+  }, [song.key]);
+
+  const handleSaveCurrentPreset = () => {
+    saveSongPreset(song.id, {
+      playKey,
+      capo,
+      bpm,
+      viewMode,
+      mixer: cloneBandMixer(bandMixer),
+      splitClickChannel,
+      countInVoice,
+      btLatencyMs,
+    });
+    flashPedalToast(t(`已保存《${song.title}》专属方案`, `Saved preset for ${song.title}`));
+  };
+
+  const openNoteEditor = (mIdx: number) => {
+    setEditingNoteIdx(mIdx);
+    setNoteDraft(songMeasureNotes[mIdx] ?? '');
+  };
+
+  const commitMeasureNote = () => {
+    if (editingNoteIdx === null) return;
+    setMeasureNote(song.id, editingNoteIdx, noteDraft);
+    setEditingNoteIdx(null);
+    flashPedalToast(
+      noteDraft.trim()
+        ? t(`已保存第 ${editingNoteIdx + 1} 小节批注`, `Saved bar #${editingNoteIdx + 1} note`)
+        : t(`已清除第 ${editingNoteIdx + 1} 小节批注`, `Cleared bar #${editingNoteIdx + 1} note`)
+    );
+  };
+
   const stopTimers = () => {
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
@@ -242,6 +500,8 @@ export const PracticePlayerPage: React.FC = () => {
       window.clearInterval(countInTimerRef.current);
       countInTimerRef.current = null;
     }
+    visualDelayTimersRef.current.forEach((id) => window.clearTimeout(id));
+    visualDelayTimersRef.current = [];
     setCountInLeft(0);
   };
 
@@ -284,6 +544,9 @@ export const PracticePlayerPage: React.FC = () => {
     setActiveEventIdx(evIdx);
     setBeat(0);
     setPlayEpoch((e) => e + 1);
+    if (roomRole === 'leader' && roomCode) {
+      pushLeaderRoomSnapshot({ curIdx: clamped });
+    }
     if (audition) {
       const m = flatMeasures[clamped];
       if (m) {
@@ -326,10 +589,12 @@ export const PracticePlayerPage: React.FC = () => {
     const totalCount = cur.beats || 4;
     const beatMs = Math.round((60 / Math.max(40, bpm)) * 1000);
     let left = totalCount;
+    let spokenStep = 1;
     setCountInLeft(left);
-    guitarSynth.playMetronomeClick('strong', 'rim', 0.8);
+    guitarSynth.playSpokenCountIn(spokenStep, countInVoice, totalCount);
     countInTimerRef.current = window.setInterval(() => {
       left--;
+      spokenStep++;
       if (left <= 0) {
         if (countInTimerRef.current !== null) {
           window.clearInterval(countInTimerRef.current);
@@ -339,41 +604,93 @@ export const PracticePlayerPage: React.FC = () => {
         setPlaying(true);
       } else {
         setCountInLeft(left);
-        guitarSynth.playMetronomeClick('normal', 'rim', 0.65);
+        guitarSynth.playSpokenCountIn(spokenStep, countInVoice, totalCount);
       }
     }, beatMs);
   };
 
   useEffect(() => {
+    const runPedalAction = (action: PedalAction) => {
+      if (action === 'play-pause') {
+        toggleStartStop();
+        flashPedalToast(playing ? t('踏板：暂停', 'Pedal: Pause') : t('踏板：播放', 'Pedal: Play'));
+      } else if (action === 'next-measure') {
+        stepMeasure(1);
+        flashPedalToast(`→ m.${next.bar} ${next.chord}`);
+      } else if (action === 'prev-measure') {
+        stepMeasure(-1);
+        const prevM = flatMeasures[(curIdx - 1 + flatMeasures.length) % flatMeasures.length];
+        flashPedalToast(`← m.${prevM?.bar} ${prevM?.chord}`);
+      } else if (action === 'loop-restart') {
+        const startM =
+          loopSectionIdx !== null
+            ? Math.max(0, flatMeasures.findIndex((fm) => fm.sectionIdx === loopSectionIdx))
+            : 0;
+        seekToMeasure(startM, false);
+        flashPedalToast(t('踏板：回到段首重来', 'Pedal: Restart Section'));
+      } else if (action === 'next-song') {
+        if (activeSetlist) {
+          jumpSetlistSong(1);
+        } else {
+          flashPedalToast(t('请从演出歌单进入以使用切歌踏板', 'Open via Setlist to skip songs'));
+        }
+      } else if (action === 'vol-up') {
+        const nv = Math.min(1.3, Math.round((masterVol + 0.1) * 100) / 100);
+        setMasterVol(nv);
+        flashPedalToast(`🔊 ${Math.round(nv * 100)}%`);
+      } else if (action === 'vol-down') {
+        const nv = Math.max(0.2, Math.round((masterVol - 0.1) * 100) / 100);
+        setMasterVol(nv);
+        flashPedalToast(`🔉 ${Math.round(nv * 100)}%`);
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (e.code === 'Space') {
-        e.preventDefault();
-        if (e.shiftKey) {
-          stopTimers();
-          setPlaying(false);
-          flashPedalToast(t(`已定格在第 ${cur.bar} 小节 (${cur.chord})`, `Frozen on m.${cur.bar} (${cur.chord})`));
-        } else {
-          toggleStartStop();
+      if (e.key === 'Escape') {
+        if (editingNoteIdx !== null) {
+          setEditingNoteIdx(null);
+          return;
         }
-      } else if (e.key === 'PageDown' || e.key === 'ArrowRight') {
+        if (performanceMode) {
+          setPerformanceMode(false);
+          return;
+        }
+      }
+
+      if (e.code === 'Space' && e.shiftKey) {
         e.preventDefault();
-        stepMeasure(1);
-        flashPedalToast(`→ m.${next.bar} ${next.chord}`);
-      } else if (e.key === 'PageUp' || e.key === 'ArrowLeft') {
+        stopTimers();
+        setPlaying(false);
+        flashPedalToast(t(`已定格在第 ${cur.bar} 小节 (${cur.chord})`, `Frozen on m.${cur.bar} (${cur.chord})`));
+        return;
+      }
+
+      const keyMapKey: keyof PedalMapping | null =
+        e.code === 'Space'
+          ? 'Space'
+          : e.key === 'PageDown'
+            ? 'PageDown'
+            : e.key === 'PageUp'
+              ? 'PageUp'
+              : e.key === 'ArrowRight'
+                ? 'ArrowRight'
+                : e.key === 'ArrowLeft'
+                  ? 'ArrowLeft'
+                  : e.key === 'Enter'
+                    ? 'Enter'
+                    : null;
+
+      if (keyMapKey && pedalMap[keyMapKey] !== 'none') {
         e.preventDefault();
-        stepMeasure(-1);
-        const prevM = flatMeasures[(curIdx - 1 + flatMeasures.length) % flatMeasures.length];
-        flashPedalToast(`← m.${prevM?.bar} ${prevM?.chord}`);
-      } else if (e.key === 'Escape' && performanceMode) {
-        setPerformanceMode(false);
+        runPedalAction(pedalMap[keyMapKey]);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [cur, next, curIdx, flatMeasures, capo, playing, countInLeft, performanceMode, countInEnabled, bpm]);
+  }, [cur, next, curIdx, flatMeasures, capo, playing, countInLeft, performanceMode, countInEnabled, countInVoice, bpm, pedalMap, masterVol, activeSetlist, loopSectionIdx, editingNoteIdx]);
 
   const setProgressive = (nextVal: boolean) => {
     setProgressiveOn(nextVal);
@@ -505,18 +822,57 @@ export const PracticePlayerPage: React.FC = () => {
       const beatInBar = measureBeatAccum[evIdx] ?? 0;
       const wholeBeat = Math.floor(beatInBar + 0.001);
       playBeatRef.current = wholeBeat;
-      setActiveEventIdx(evIdx);
-      setCurIdx(mIdx);
-      setBeat(wholeBeat);
 
-      if (metronomeOnRef.current && Math.abs(beatInBar - Math.round(beatInBar)) < 0.05) {
-        guitarSynth.playMetronomeClick(Math.round(beatInBar) === 0 ? 'strong' : 'normal', 'wood', 0.62);
+      // Apply Bluetooth Audio Latency Compensation to visual playhead so wireless speakers lock to cursor!
+      const delayVisualMs = btLatencyRef.current;
+      if (delayVisualMs > 0) {
+        const tid = window.setTimeout(() => {
+          if (cancelled) return;
+          setActiveEventIdx(evIdx);
+          setCurIdx(mIdx);
+          setBeat(wholeBeat);
+        }, delayVisualMs);
+        visualDelayTimersRef.current.push(tid);
+        if (visualDelayTimersRef.current.length > 24) {
+          visualDelayTimersRef.current.shift();
+        }
+      } else {
+        setActiveEventIdx(evIdx);
+        setCurIdx(mIdx);
+        setBeat(wholeBeat);
+      }
+
+      const curBeatMs = (60 / Math.max(40, bpmRef.current)) * 1000;
+      const isWholeBeat = Math.abs(beatInBar - Math.round(beatInBar)) < 0.05;
+      if (isWholeBeat) {
+        const beatNum0 = Math.round(beatInBar);
+        if (metronomeOnRef.current) {
+          guitarSynth.playMetronomeClick(beatNum0 === 0 ? 'strong' : 'normal', 'wood', 0.62);
+        }
+        // Drive 6-Track Virtual Band Backing (Drums + Bass + Rhodes Keys + Melody Guide)!
+        const fm = flatMeasures[mIdx];
+        if (fm) {
+          const liveChStr = transposeChordForKey(fm.chord, keyShiftRef.current, playKey);
+          const chMeta = findChordByName(liveChStr);
+          const rootPc = (nameToPc(chMeta.root) + capoRef.current) % 12;
+          const isMinor = liveChStr.includes('m') && !liveChStr.includes('maj');
+          const prevFm = mIdx > 0 ? flatMeasures[mIdx - 1] : null;
+          const isSecStart = beatNum0 === 0 && (!prevFm || prevFm.sectionIdx !== fm.sectionIdx);
+          guitarSynth.playBandBeat({
+            rootMidi: 48 + rootPc,
+            beatInBar: beatNum0,
+            beatsPerBar: fm.beats || 4,
+            style: backingStyle,
+            isMinor,
+            isSectionStart: isSecStart,
+            beatSec: curBeatMs / 1000,
+          });
+        }
       }
       if (guideAudioOnRef.current) {
         playTabNoteEvent(ev, capoRef.current + keyShiftRef.current, voiceRef.current);
       }
 
-      const curBeatMs = (60 / Math.max(40, bpmRef.current)) * 1000;
       const waitMs = Math.max(60, Math.round(ev.beats * curBeatMs));
       timerRef.current = window.setTimeout(() => {
         if (cancelled) return;
@@ -615,74 +971,62 @@ export const PracticePlayerPage: React.FC = () => {
 
   return (
     <div className={wrapperCls}>
-      {/* Apple Music Track Header Bar */}
-      <div className="flex items-center justify-between gap-2 sm:gap-3">
+      {/* Active Gig Setlist Bar (Bandeng Setlist Live Switcher) */}
+      {activeSetlist && (
+        <div
+          data-testid="active-setlist-bar"
+          className="ios-group px-3 py-2 flex items-center justify-between gap-2 bg-gradient-to-r from-[var(--accent-soft)] via-[var(--bg-card)] to-[var(--bg-card)] border border-[var(--accent)]/25"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ListMusic className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <span className="text-[12.5px] font-bold text-[var(--text-primary)] truncate">
+              {activeSetlist.name}
+            </span>
+            <span className="text-[11px] font-readout font-bold text-[var(--accent)] shrink-0">
+              {setlistPos + 1}/{activeSetlist.songIds.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => jumpSetlistSong(-1)}
+              className="h-7 px-2.5 rounded-full bg-[var(--bg-soft)] text-[11.5px] font-bold text-[var(--text-primary)] active:scale-95"
+            >
+              {t('上一首', 'Prev')}
+            </button>
+            <button
+              type="button"
+              data-testid="setlist-next-song-btn"
+              onClick={() => jumpSetlistSong(1)}
+              className="h-7 px-2.5 rounded-full bg-[var(--accent)] text-white text-[11.5px] font-bold active:scale-95"
+            >
+              {t('下一首', 'Next')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Apple Music Track Header Bar (2-Row on Mobile so full Song Title never truncates!) */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         {performanceMode ? (
-          <button
-            type="button"
-            onClick={exitStageMode}
-            className="text-[15px] sm:text-[16px] font-medium text-[var(--accent)] active:opacity-50 shrink-0"
-          >
-            {t('完成', 'Done')}
-          </button>
-        ) : (
-          <div className="min-w-0">
-            <h1 className="text-[20px] font-bold tracking-tight text-[var(--text-primary)] truncate">
-              {song.title}
-            </h1>
-            <p className="text-[13px] text-[var(--text-muted)] truncate">
-              {t(`${song.key} 调`, `Key ${song.key}`)} · {bpm} BPM
-              {capo > 0 ? ` · Capo ${capo}` : ''} · {song.artist}
-            </p>
-          </div>
-        )}
-
-        {performanceMode && (
-          <div className="text-center min-w-0 flex-1">
-            <div className="text-[14.5px] sm:text-[16px] font-semibold text-[var(--text-primary)] truncate">
-              {song.title}
+          <div className="flex items-center justify-between gap-2 w-full">
+            <button
+              type="button"
+              onClick={exitStageMode}
+              className="text-[15px] sm:text-[16px] font-medium text-[var(--accent)] active:opacity-50 shrink-0"
+            >
+              {t('完成', 'Done')}
+            </button>
+            <div className="text-center min-w-0 flex-1">
+              <div className="text-[14.5px] sm:text-[16px] font-semibold text-[var(--text-primary)] truncate">
+                {song.title}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] font-readout">
+                {bpm} BPM · Capo {capo}
+                {btLatencyMs > 0 ? ` · BT ${btLatencyMs}ms` : ''}
+              </div>
             </div>
-            <div className="text-[11px] text-[var(--text-muted)] font-readout">
-              {bpm} BPM · Capo {capo}
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {!performanceMode && (
-            <>
-              <button
-                type="button"
-                onClick={() => setExportOpen(true)}
-                aria-label={t('导出乐谱', 'Export sheet')}
-                className="w-9 h-9 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] inline-flex items-center justify-center active:opacity-60"
-              >
-                <Share className="w-[17px] h-[17px]" />
-              </button>
-              {!isLandscape && (
-                <button
-                  type="button"
-                  onClick={() => void enterStageMode(true)}
-                  aria-label={t('横屏宽幕谱架', 'Landscape Stage Mode')}
-                  className="h-9 px-2.5 sm:px-3 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)] text-[12px] sm:text-[12.5px] font-semibold inline-flex items-center gap-1 active:opacity-60"
-                >
-                  <RotateCw className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  <span>{t('横屏', 'Wide')}<span className="hidden sm:inline">{t('谱架', '')}</span></span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void enterStageMode(false)}
-                aria-label={t('纯净演奏模式', 'Stage Mode')}
-                className="h-9 px-2.5 sm:px-3.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] sm:text-[13px] font-semibold inline-flex items-center gap-1 active:opacity-60"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>{t('全屏', 'Stage')}<span className="hidden sm:inline">{t('谱架', '')}</span></span>
-              </button>
-            </>
-          )}
-          {performanceMode && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {!isLandscape && (
                 <button
                   type="button"
@@ -698,19 +1042,122 @@ export const PracticePlayerPage: React.FC = () => {
                 {cur.bar}/{flatMeasures.length}
               </span>
             </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h1 className="text-[19px] sm:text-[20px] font-bold tracking-tight text-[var(--text-primary)] truncate">
+                  {song.title}
+                </h1>
+                {savedPreset && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold shrink-0">
+                    {t('已存方案', 'Saved')}
+                  </span>
+                )}
+              </div>
+              <p className="text-[12.5px] text-[var(--text-muted)] truncate">
+                {t(`${playKey} 调`, `Key ${playKey}`)} · {bpm} BPM
+                {capo > 0 ? ` · Capo ${capo}` : ''} · {song.artist}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="toggle-band-mixer-btn"
+                  onClick={() => setMixerOpen((v) => !v)}
+                  aria-label={t('6轨分轨调音台', '6-Track Mixer')}
+                  className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-full text-[11.5px] sm:text-[12px] font-bold inline-flex items-center gap-1 active:scale-95 transition ${
+                    mixerOpen || bandMixer.guitar.muted || splitClickChannel
+                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                  <span>{t('调音台', 'Mixer')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="open-band-sync-btn"
+                  onClick={() => setBandRoomOpen(true)}
+                  aria-label={t('乐队联机合奏', 'Band Sync Room')}
+                  className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-full text-[11.5px] sm:text-[12px] font-bold inline-flex items-center gap-1 active:scale-95 transition ${
+                    roomCode
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{roomCode ? roomCode : t('联机', 'Band')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="save-song-preset-btn"
+                  onClick={handleSaveCurrentPreset}
+                  title={t('保存本曲调性/速度/调音台方案', 'Save song preset')}
+                  aria-label={t('保存方案', 'Save preset')}
+                  className="h-8 sm:h-9 px-2.5 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11.5px] font-semibold inline-flex items-center gap-1 active:opacity-60"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{t('存方案', 'Save')}</span>
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setExportOpen(true)}
+                  aria-label={t('导出乐谱', 'Export sheet')}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] inline-flex items-center justify-center active:opacity-60"
+                >
+                  <Share className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void enterStageMode(false)}
+                  aria-label={t('纯净演奏模式', 'Stage Mode')}
+                  className="h-8 sm:h-9 px-2.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11.5px] sm:text-[12.5px] font-semibold inline-flex items-center gap-1 active:opacity-60"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>{t('全屏', 'Stage')}</span>
+                </button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Native iOS UISegmentedControl: Degree+Lyrics | 6-String TAB | Fretboard | Chords */}
+      {/* Collapsible Bandeng V9 6-Track Band Mixer + L/R Split + BT Latency Calibration */}
+      {mixerOpen && !performanceMode && (
+        <BandMixerPanel
+          mixer={bandMixer}
+          onChangeMixer={(nextM) => {
+            setBandMixer(nextM);
+            setMetronomeOn(!nextM.click.muted);
+          }}
+          splitClickChannel={splitClickChannel}
+          onToggleSplitClick={setSplitClickChannel}
+          countInVoice={countInVoice}
+          onChangeCountInVoice={setCountInVoice}
+          btLatencyMs={btLatencyMs}
+          onChangeBtLatencyMs={setBtLatencyMs}
+          masterVol={masterVol}
+          onChangeMasterVol={setMasterVol}
+          t={t}
+        />
+      )}
+
+      {/* Multi-Instrument Synchronized Score Tabs (Lyrics / Guitar TAB / Bass TAB / Drums / Fretboard) */}
       <IosSegmentedControl
-        value={viewMode}
-        onChange={setViewMode}
+        value={viewMode === 'classic' ? 'lyrics' : viewMode}
+        onChange={(v) => setViewMode(v as PlayerViewMode)}
         options={[
-          { value: 'lyrics', label: t('级数/歌词', 'Lyrics') },
-          { value: 'tab', label: t('六线谱', 'TAB') },
-          { value: 'fretboard', label: t('发光指板', 'Fretboard') },
-          { value: 'classic', label: t('大字和弦', 'Big Chord') },
+          { value: 'lyrics', label: t('弹唱', 'Lyrics') },
+          { value: 'tab', label: t('吉他谱', 'Guitar') },
+          { value: 'bass', label: t('贝斯谱', 'Bass') },
+          { value: 'drums', label: t('鼓谱', 'Drums') },
+          { value: 'fretboard', label: t('指板', 'Chord') },
         ]}
       />
 
@@ -804,6 +1251,17 @@ export const PracticePlayerPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--text-muted)] tabular-nums">
+            {splitClickChannel && (
+              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-300 text-[10px] font-bold">
+                L/R分轨
+              </span>
+            )}
+            {btLatencyMs > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-sky-500 text-[10.5px] font-readout font-bold">
+                <Bluetooth className="w-3 h-3" />
+                {btLatencyMs}ms
+              </span>
+            )}
             {wakeLockActive && (
               <span className="inline-flex items-center gap-1 text-[#FF9500]">
                 <Sun className="w-3.5 h-3.5" />
@@ -816,11 +1274,37 @@ export const PracticePlayerPage: React.FC = () => {
               </span>
             )}
             {streak > 0 && <span className="text-[var(--accent)] font-semibold">{streak}x</span>}
+            <button
+              type="button"
+              data-testid="edit-current-measure-note-btn"
+              onClick={() => openNoteEditor(curIdx)}
+              title={t('为当前小节添加批注', 'Annotate current measure')}
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition ${
+                songMeasureNotes[curIdx]
+                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                  : 'bg-[var(--bg-soft)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <StickyNote className="w-3 h-3" />
+              <span>{songMeasureNotes[curIdx] ? t('批注', 'Note') : t('加批注', '+Note')}</span>
+            </button>
             <span>
               {cur.bar} / {flatMeasures.length}
             </span>
           </div>
         </div>
+
+        {/* Active Measure Live Performance Annotation Banner */}
+        {songMeasureNotes[curIdx] && (
+          <div
+            data-testid="active-measure-note-banner"
+            onClick={() => openNoteEditor(curIdx)}
+            className="px-3 py-1.5 rounded-[10px] bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-200 text-[12px] font-semibold flex items-center justify-between gap-2 cursor-pointer"
+          >
+            <span>📝 第 {cur.bar} 小节批注：{songMeasureNotes[curIdx]}</span>
+            <span className="text-[10.5px] opacity-70 shrink-0">{t('点此编辑', 'Edit')}</span>
+          </div>
+        )}
 
         {/* Central Stage Content */}
         <div className="flex flex-col items-center justify-center py-2">
@@ -897,6 +1381,27 @@ export const PracticePlayerPage: React.FC = () => {
                   )}
                 </div>
               )}
+            </div>
+          ) : viewMode === 'bass' || viewMode === 'drums' ? (
+            <div className="w-full">
+              <BandInstrumentScoreView
+                mode={viewMode}
+                measures={flatMeasures.map((fm) => ({
+                  bar: fm.bar,
+                  chord: transposeChordForKey(fm.chord, keyShift, playKey),
+                  sectionIdx: fm.sectionIdx,
+                  sectionName: fm.sectionName,
+                }))}
+                activeMeasureIdx={curIdx}
+                activeBeat={beat}
+                beatsPerBar={cur.beats || 4}
+                style={backingStyle}
+                playing={playing}
+                measureNotes={songMeasureNotes}
+                onSelectMeasure={(idx) => seekToMeasure(idx, true)}
+                onEditNote={openNoteEditor}
+                t={t}
+              />
             </div>
           ) : viewMode === 'tab' ? (
             <div className="w-full space-y-3">
@@ -1051,7 +1556,20 @@ export const PracticePlayerPage: React.FC = () => {
           </div>
         )}
 
-        {micError && <div className="text-center text-[12px] font-medium text-[#FF3B30]">{micError}</div>}
+        {micError && (
+          <div className="text-center space-y-1.5">
+            <div className="text-[12px] font-medium text-[#FF3B30]">{micError}</div>
+            {hasNativeIosMic() && (
+              <button
+                type="button"
+                onClick={() => openNativeIosSettings()}
+                className="px-3 py-1 rounded-full bg-rose-500/15 text-rose-600 text-[11.5px] font-bold"
+              >
+                {t('前往 iOS 系统设置开启麦克风', 'Open iOS Settings')}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Transport Deck + Tablet 2-Column Studio Workspace */}
@@ -1166,6 +1684,36 @@ export const PracticePlayerPage: React.FC = () => {
                   );
                 })}
               </div>
+            )}
+
+            {/* Smart Beginner C/G Capo Preset Chip (Bandeng V9 Style) */}
+            {!(performanceMode && isCompactLandscape) && (
+              <button
+                type="button"
+                data-testid="smart-capo-btn"
+                onClick={() => {
+                  setPlayKey(smartBeginnerCapo.playKey);
+                  setCapo(smartBeginnerCapo.capo);
+                  flashPedalToast(
+                    t(
+                      `已套用 ${smartBeginnerCapo.playKey} 调指法 + 变调夹 ${smartBeginnerCapo.capo} 品`,
+                      `Applied ${smartBeginnerCapo.playKey} shapes + Capo ${smartBeginnerCapo.capo}`
+                    )
+                  );
+                }}
+                className="w-full h-8 px-3 rounded-[9px] bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[11.5px] font-semibold flex items-center justify-between gap-2 active:scale-[0.99] transition"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {t(
+                      `新手推荐：${smartBeginnerCapo.playKey} 调指法 · 变调夹 ${smartBeginnerCapo.capo} 品`,
+                      `Easy Capo: ${smartBeginnerCapo.playKey} shapes · Capo ${smartBeginnerCapo.capo}`
+                    )}
+                  </span>
+                </span>
+                <span className="text-[10.5px] font-bold shrink-0">{t('一键套用', 'Apply')}</span>
+              </button>
             )}
 
             {/* Native iOS Stepper Row: Speed & Capo */}
@@ -1305,8 +1853,52 @@ export const PracticePlayerPage: React.FC = () => {
                       title={t('先去调音', 'Open Tuner')}
                       onClick={() => navigate('/tools/tuner')}
                       chevron
-                      isLast
                     />
+                    {/* Bluetooth Foot Pedal Custom Action Mapping (Bandeng V9 Style) */}
+                    <div className="px-4 py-3 space-y-2 border-t border-[var(--ios-separator)] bg-[var(--bg-soft)]/50">
+                      <div className="text-[12px] font-bold text-[var(--text-primary)] flex items-center justify-between">
+                        <span>{t('蓝牙踏板键位自定义', 'Bluetooth Pedal Key Mapping')}</span>
+                        <span className="text-[10.5px] text-[var(--text-muted)]">
+                          {t('支持翻页/切歌/音量', 'Page / Song / Vol')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            { keyName: 'PageDown', label: '右踏板 (PgDn)' },
+                            { keyName: 'PageUp', label: '左踏板 (PgUp)' },
+                            { keyName: 'Space', label: '中踏板 (Space)' },
+                            { keyName: 'Enter', label: '确认键 (Enter)' },
+                          ] as const
+                        ).map((slot) => (
+                          <label
+                            key={slot.keyName}
+                            className="flex flex-col gap-0.5 text-[10.5px] text-[var(--text-muted)]"
+                          >
+                            <span className="font-semibold">{slot.label}</span>
+                            <select
+                              value={pedalMap[slot.keyName]}
+                              onChange={(e) =>
+                                setPedalMapping({
+                                  ...pedalMap,
+                                  [slot.keyName]: e.target.value as PedalAction,
+                                })
+                              }
+                              className="h-7 px-2 rounded-[8px] bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[11px] font-semibold text-[var(--text-primary)]"
+                            >
+                              <option value="play-pause">{t('播放 / 暂停', 'Play / Pause')}</option>
+                              <option value="next-measure">{t('下一小节', 'Next Bar')}</option>
+                              <option value="prev-measure">{t('上一小节', 'Prev Bar')}</option>
+                              <option value="loop-restart">{t('重播当前段', 'Restart Section')}</option>
+                              <option value="next-song">{t('歌单下一首', 'Next Setlist Song')}</option>
+                              <option value="vol-up">{t('主音量 +10%', 'Volume +10%')}</option>
+                              <option value="vol-down">{t('主音量 -10%', 'Volume -10%')}</option>
+                              <option value="none">{t('关闭', 'Disabled')}</option>
+                            </select>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 )}
               </section>
@@ -1354,6 +1946,7 @@ export const PracticePlayerPage: React.FC = () => {
                           const isActive = globalIdx === curIdx;
                           const degStr = chordToArabicDegree(m.chord, song.key).degree;
                           const liveCh = transposeChordForKey(m.chord, keyShift, playKey);
+                          const barNote = songMeasureNotes[globalIdx];
                           return (
                             <button
                               key={m.bar}
@@ -1361,17 +1954,27 @@ export const PracticePlayerPage: React.FC = () => {
                               onClick={() => {
                                 seekToMeasure(globalIdx, true);
                               }}
-                              className={`py-2 px-1.5 rounded-[10px] text-center transition-all ${
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                openNoteEditor(globalIdx);
+                              }}
+                              className={`relative py-2 px-1.5 rounded-[10px] text-center transition-all ${
                                 isActive
                                   ? 'bg-[var(--accent)] text-white shadow-xs'
                                   : 'bg-[var(--bg-soft)] text-[var(--text-primary)] active:opacity-70'
                               }`}
                             >
+                              {barNote && (
+                                <span
+                                  title={barNote}
+                                  className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-400"
+                                />
+                              )}
                               <div className="text-[14px] font-bold font-readout leading-tight truncate">
                                 {chartNotationMode === 'degree' ? degStr : liveCh}
                               </div>
                               <div className="text-[10px] opacity-65 mt-0.5 font-readout truncate">
-                                {chartNotationMode === 'degree' ? liveCh : degStr}
+                                {barNote ? `📝${barNote}` : chartNotationMode === 'degree' ? liveCh : degStr}
                               </div>
                             </button>
                           );
@@ -1414,6 +2017,123 @@ export const PracticePlayerPage: React.FC = () => {
         capo={capo}
         open={exportOpen}
         onClose={() => setExportOpen(false)}
+      />
+
+      {/* Measure Performance Annotation Editor Modal */}
+      {editingNoteIdx !== null && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+          onClick={() => setEditingNoteIdx(null)}
+        >
+          <div
+            data-testid="measure-note-modal"
+            className="w-full max-w-sm rounded-[20px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="text-[14.5px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                <StickyNote className="w-4 h-4 text-amber-500" />
+                <span>{t(`第 ${editingNoteIdx + 1} 小节演奏批注`, `Bar #${editingNoteIdx + 1} Note`)}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingNoteIdx(null)}
+                className="text-[12px] text-[var(--text-muted)]"
+              >
+                {t('取消', 'Cancel')}
+              </button>
+            </div>
+            <input
+              value={noteDraft}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              data-testid="measure-note-input"
+              placeholder={t('例如：进副歌切过载 / 轻扫渐强 / 此处换气', 'e.g. Switch to overdrive / Soft strum')}
+              maxLength={40}
+              autoFocus
+              className="w-full h-10 px-3 rounded-[10px] bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-[13.5px] text-[var(--text-primary)]"
+            />
+            <div className="flex flex-wrap gap-1.5">
+              {['轻扫渐强', '进副歌切过载', '强拍重扫', '此处换气', '吉他停半拍'].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setNoteDraft(preset)}
+                  className="px-2 py-0.5 rounded-full bg-[var(--bg-soft)] text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)]"
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="measure-note-save-btn"
+                onClick={commitMeasureNote}
+                className="flex-1 h-9 rounded-[10px] bg-[var(--accent)] text-white text-[13px] font-bold"
+              >
+                {t('保存批注', 'Save Note')}
+              </button>
+              {songMeasureNotes[editingNoteIdx] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNoteDraft('');
+                    setMeasureNote(song.id, editingNoteIdx, '');
+                    setEditingNoteIdx(null);
+                  }}
+                  className="h-9 px-3 rounded-[10px] bg-rose-500/12 text-rose-600 text-[12px] font-bold"
+                >
+                  {t('清空', 'Clear')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Band Multi-Device Live Sync Room Modal */}
+      <BandSyncRoomModal
+        open={bandRoomOpen}
+        onClose={() => setBandRoomOpen(false)}
+        songId={song.id}
+        songTitle={song.title}
+        roomCode={roomCode}
+        roomRole={roomRole}
+        leaderName={roomLeaderName}
+        onCreateRoom={() => {
+          const code = generateBandRoomCode();
+          roomRevRef.current = 1;
+          setRoomCode(code);
+          setRoomRole('leader');
+          setRoomLeaderName(user.displayName || '队长');
+          void pushBandRoomState({
+            code,
+            songId: song.id,
+            playing,
+            curIdx: playIdxRef.current,
+            bpm,
+            playKey,
+            capo,
+            loopSectionIdx,
+            leaderName: user.displayName || '队长',
+            revision: 1,
+            updatedAtMs: Date.now(),
+          });
+          flashPedalToast(t(`乐队房间 ${code} 已开启`, `Band Room ${code} Live`));
+        }}
+        onJoinRoom={(code) => {
+          lastAppliedRoomRevRef.current = 0;
+          setRoomCode(code);
+          setRoomRole('member');
+          flashPedalToast(t(`已加入乐队房间 ${code}`, `Joined Band Room ${code}`));
+        }}
+        onLeaveRoom={() => {
+          setRoomCode(null);
+          setRoomRole(null);
+          setBandRoomOpen(false);
+          flashPedalToast(t('已退出乐队联机', 'Left Band Room'));
+        }}
+        t={t}
       />
     </div>
   );

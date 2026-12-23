@@ -19,6 +19,8 @@ import {
   Clapperboard,
   GraduationCap,
   AudioWaveform,
+  ListMusic,
+  Plus,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURRICULUM_LESSONS } from '../data/curriculum';
@@ -97,7 +99,16 @@ export const LibraryPage: React.FC = () => {
     setUploadOpen,
     setPosterOpen,
     deleteCustomSong,
+    saveSetlist,
+    deleteSetlist,
   } = useApp();
+
+  const [setlistModalOpen, setSetlistModalOpen] = useState(false);
+  const [setlistName, setSetlistName] = useState('');
+  const [setlistSelectedIds, setSetlistSelectedIds] = useState<string[]>([]);
+  const [setlistSearch, setSetlistSearch] = useState('');
+  const savedSetlists = stats.setlists ?? [];
+  const allSongsCatalog = useMemo(() => [...stats.customSongs.map(customSongToSongItem), ...CURATED_SONGS], [stats.customSongs]);
 
   const [tab, setTab] = useState<'all' | 'mine' | 'homework'>('all');
   const [genreFilter, setGenreFilter] = useState<string>('all');
@@ -741,6 +752,84 @@ export const LibraryPage: React.FC = () => {
           </span>
         </div>
 
+        {/* Bandeng-Style Gig Setlists Shelf (Create / Launch Multi-Song Rehearsal & Live Gig Lists) */}
+        {!query.trim() && (
+          <div data-testid="library-setlists-section" className="ios-group p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-[var(--text-primary)]">
+                <ListMusic className="w-4 h-4 text-[var(--accent)]" />
+                <span>{t('演出歌单 · 排练连播', 'Gig Setlists')}</span>
+                <span className="text-[11px] font-readout text-[var(--text-muted)]">
+                  ({savedSetlists.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="create-setlist-btn"
+                onClick={() => {
+                  setSetlistName(t('周末弹唱歌单', 'Weekend Gig'));
+                  setSetlistSelectedIds(['canon-c', 'sunny-day-1645', 'chengdu-folk']);
+                  setSetlistSearch('');
+                  setSetlistModalOpen(true);
+                }}
+                className="h-7 px-2.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11.5px] font-bold inline-flex items-center gap-1 active:scale-95"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{t('新建歌单', 'New Setlist')}</span>
+              </button>
+            </div>
+            {savedSetlists.length === 0 ? (
+              <p className="text-[12px] text-[var(--text-muted)] leading-relaxed">
+                {t(
+                  '把常练或演出曲目排成歌单，进入练琴页自动带出每首歌保存的「专属调性/Capo/调音台方案」，支持一键或踏板连切下一首。',
+                  'Group songs into gig setlists. Each song loads its saved key, capo & 6-track mixer preset automatically.'
+                )}
+              </p>
+            ) : (
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {savedSetlists.map((sl) => {
+                  const firstId = sl.songIds[0] || 'canon-c';
+                  return (
+                    <div
+                      key={sl.id}
+                      data-testid={`setlist-card-${sl.id}`}
+                      className="shrink-0 w-[196px] rounded-[12px] bg-[var(--bg-soft)] border border-[var(--border-subtle)] p-2.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[13px] font-bold text-[var(--text-primary)] truncate">
+                          {sl.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteSetlist(sl.id)}
+                          aria-label={t('删除歌单', 'Delete setlist')}
+                          className="text-[var(--text-muted)] hover:text-rose-500 p-0.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] font-readout">
+                        {t(`共 ${sl.songIds.length} 首曲目`, `${sl.songIds.length} songs`)}
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`launch-setlist-${sl.id}`}
+                        onClick={() =>
+                          navigate(`/practice/${encodeURIComponent(firstId)}?setlist=${encodeURIComponent(sl.id)}`)
+                        }
+                        className="w-full h-7 rounded-[8px] bg-[var(--accent)] text-white text-[11.5px] font-bold inline-flex items-center justify-center gap-1 active:opacity-80"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>{t('歌单连播开演', 'Start Setlist')}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Global Chart Notation Switcher: 级数谱 ↔ 和弦歌词谱 ↔ 双显 */}
         <div className="ios-group p-2.5 flex items-center justify-between gap-2.5">
           <span className="text-[12px] font-bold text-[var(--text-secondary)] pl-1 shrink-0">
@@ -957,6 +1046,11 @@ export const LibraryPage: React.FC = () => {
                         <h3 className="text-[15px] font-semibold text-[var(--text-primary)] truncate">
                           {song.title}
                         </h3>
+                        {stats.songPresets?.[song.id] && (
+                          <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                            {t('方案', 'Preset')}
+                          </span>
+                        )}
                         {songHasLyrics && (
                           <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-[5px] bg-[#34C759]/14 text-[#15803D] dark:text-[#4ADE80]">
                             {t('歌词', 'Lyrics')}
@@ -1040,6 +1134,103 @@ export const LibraryPage: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Gig Setlist Creator Modal */}
+      {setlistModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-3"
+          onClick={() => setSetlistModalOpen(false)}
+        >
+          <div
+            data-testid="setlist-creator-modal"
+            className="w-full max-w-md rounded-[22px] bg-[var(--bg-card)] border border-[var(--border-subtle)] p-4 space-y-3 shadow-2xl max-h-[82vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15.5px] font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                <ListMusic className="w-4 h-4 text-[var(--accent)]" />
+                <span>{t('创建演出 / 排练歌单', 'Create Gig Setlist')}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSetlistModalOpen(false)}
+                className="w-7 h-7 rounded-full bg-[var(--bg-soft)] inline-flex items-center justify-center text-[var(--text-secondary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              value={setlistName}
+              onChange={(e) => setSetlistName(e.target.value)}
+              data-testid="setlist-name-input"
+              placeholder={t('歌单名称（如：周末路演 / 乐队排练）', 'Setlist name')}
+              className="w-full h-10 px-3 rounded-[10px] bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-[13.5px] font-semibold text-[var(--text-primary)]"
+            />
+            <input
+              value={setlistSearch}
+              onChange={(e) => setSetlistSearch(e.target.value)}
+              placeholder={t('筛选曲目添加到歌单…', 'Filter songs to add…')}
+              className="w-full h-9 px-3 rounded-[10px] bg-[var(--bg-soft)] border border-[var(--border-subtle)] text-[12.5px] text-[var(--text-primary)]"
+            />
+            <div className="flex-1 overflow-y-auto space-y-1 pr-0.5 min-h-[180px] max-h-[300px]">
+              {allSongsCatalog
+                .filter((s) =>
+                  !setlistSearch.trim()
+                    ? true
+                    : `${s.title} ${s.artist}`.toLowerCase().includes(setlistSearch.trim().toLowerCase())
+                )
+                .slice(0, 45)
+                .map((s) => {
+                  const checked = setlistSelectedIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() =>
+                        setSetlistSelectedIds((prev) =>
+                          prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id]
+                        )
+                      }
+                      className={`w-full px-3 py-2 rounded-[10px] flex items-center justify-between gap-2 text-left transition ${
+                        checked
+                          ? 'bg-[var(--accent-soft)] border border-[var(--accent)]/40'
+                          : 'bg-[var(--bg-soft)] border border-transparent'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+                          {s.title}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] truncate">
+                          {s.artist} · {s.key}调 · {s.bpm} BPM
+                        </div>
+                      </div>
+                      <span
+                        className={`w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                          checked ? 'bg-[var(--accent)] text-white' : 'bg-[var(--bg-card)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        {checked ? setlistSelectedIds.indexOf(s.id) + 1 : '+'}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+            <button
+              type="button"
+              data-testid="setlist-confirm-save-btn"
+              disabled={setlistSelectedIds.length === 0}
+              onClick={() => {
+                saveSetlist({ name: setlistName, songIds: setlistSelectedIds });
+                setSetlistModalOpen(false);
+              }}
+              className="w-full h-10 rounded-[11px] bg-[var(--accent)] disabled:opacity-40 text-white text-[13.5px] font-bold"
+            >
+              {t(`保存歌单（已选 ${setlistSelectedIds.length} 首）`, `Save Setlist (${setlistSelectedIds.length})`)}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

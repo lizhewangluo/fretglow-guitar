@@ -13,7 +13,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, midiToFreq } from '../../audio/guitarSynth';
-import { MicPitchListener, type PitchReading } from '../../audio/pitchDetector';
+import {
+  MicPitchListener,
+  hasNativeIosMic,
+  openNativeIosSettings,
+  type PitchReading,
+} from '../../audio/pitchDetector';
 
 interface TuningStringDef {
   num: number; // 6..1
@@ -993,7 +998,20 @@ export const TunerPage: React.FC = () => {
           </button>
         </div>
 
-        {error && <p className="text-center text-[12px] text-[var(--accent)] font-medium">{error}</p>}
+        {error && (
+          <div className="text-center space-y-2">
+            <p className="text-[12px] text-[var(--accent)] font-medium">{error}</p>
+            {hasNativeIosMic() && (
+              <button
+                type="button"
+                onClick={() => openNativeIosSettings()}
+                className="inline-flex items-center gap-1.5 h-8 px-4 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[12px] font-semibold active:scale-95 transition"
+              >
+                {t('前往 iOS 系统设置开启麦克风', 'Open iOS Settings for Mic')}
+              </button>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Quick Alternate Tuning Presets Strip (Always Visible, 1-Tap Switch) */}

@@ -8,6 +8,103 @@ export type GuitarVoice = 'acoustic' | 'classical' | 'electric';
 export type MetronomeTone = 'wood' | 'mech' | 'rim' | 'cowbell' | 'hihat' | 'beep';
 export type MetronomeAccent = 'strong' | 'medium' | 'normal' | 'sub';
 export type BackingStyle = 'pop' | 'rock' | 'blues' | 'jazz';
+export type BandTrackId = 'guitar' | 'bass' | 'drums' | 'keys' | 'melody' | 'click';
+export type CountInVoiceMode = 'click' | 'zh' | 'en';
+
+export interface BandTrackChannel {
+  volume: number; // 0..1
+  muted: boolean;
+  solo: boolean;
+}
+
+export type BandMixerState = Record<BandTrackId, BandTrackChannel>;
+
+export const DEFAULT_BAND_MIXER: BandMixerState = {
+  guitar: { volume: 0.88, muted: false, solo: false },
+  bass: { volume: 0.72, muted: false, solo: false },
+  drums: { volume: 0.76, muted: false, solo: false },
+  keys: { volume: 0.54, muted: false, solo: false },
+  melody: { volume: 0.45, muted: true, solo: false },
+  click: { volume: 0.72, muted: false, solo: false },
+};
+
+export interface BandMixerPreset {
+  id: 'full-band' | 'no-guitar' | 'drums-bass' | 'guitar-solo';
+  labelZh: string;
+  labelEn: string;
+  descZh: string;
+  state: BandMixerState;
+}
+
+export const BAND_MIXER_PRESETS: BandMixerPreset[] = [
+  {
+    id: 'full-band',
+    labelZh: '全乐队伴奏',
+    labelEn: 'Full Band',
+    descZh: '吉他+鼓+贝斯+键盘全开',
+    state: {
+      guitar: { volume: 0.86, muted: false, solo: false },
+      bass: { volume: 0.76, muted: false, solo: false },
+      drums: { volume: 0.8, muted: false, solo: false },
+      keys: { volume: 0.56, muted: false, solo: false },
+      melody: { volume: 0.48, muted: false, solo: false },
+      click: { volume: 0.65, muted: false, solo: false },
+    },
+  },
+  {
+    id: 'no-guitar',
+    labelZh: '消吉他跟弹',
+    labelEn: 'Guitar Minus-One',
+    descZh: '关吉他轨，自己当乐队主吉他',
+    state: {
+      guitar: { volume: 0.86, muted: true, solo: false },
+      bass: { volume: 0.84, muted: false, solo: false },
+      drums: { volume: 0.86, muted: false, solo: false },
+      keys: { volume: 0.64, muted: false, solo: false },
+      melody: { volume: 0.42, muted: true, solo: false },
+      click: { volume: 0.7, muted: false, solo: false },
+    },
+  },
+  {
+    id: 'drums-bass',
+    labelZh: '纯鼓贝斯',
+    labelEn: 'Drums & Bass',
+    descZh: '只留节奏组，练稳律动必备',
+    state: {
+      guitar: { volume: 0.86, muted: true, solo: false },
+      bass: { volume: 0.88, muted: false, solo: false },
+      drums: { volume: 0.9, muted: false, solo: false },
+      keys: { volume: 0.5, muted: true, solo: false },
+      melody: { volume: 0.45, muted: true, solo: false },
+      click: { volume: 0.6, muted: false, solo: false },
+    },
+  },
+  {
+    id: 'guitar-solo',
+    labelZh: '独奏听细节',
+    labelEn: 'Solo Guitar',
+    descZh: '单独放大吉他与导奏听指法',
+    state: {
+      guitar: { volume: 0.96, muted: false, solo: true },
+      bass: { volume: 0.72, muted: false, solo: false },
+      drums: { volume: 0.76, muted: false, solo: false },
+      keys: { volume: 0.54, muted: false, solo: false },
+      melody: { volume: 0.55, muted: false, solo: false },
+      click: { volume: 0.65, muted: false, solo: false },
+    },
+  },
+];
+
+export function cloneBandMixer(src: BandMixerState = DEFAULT_BAND_MIXER): BandMixerState {
+  return {
+    guitar: { ...src.guitar },
+    bass: { ...src.bass },
+    drums: { ...src.drums },
+    keys: { ...src.keys },
+    melody: { ...src.melody },
+    click: { ...src.click },
+  };
+}
 
 export const OPEN_STRING_MIDI = [40, 45, 50, 55, 59, 64] as const; // 6E 5A 4D 3G 2B 1E
 
@@ -69,6 +166,14 @@ class GuitarSynthEngine {
   private compressor: DynamicsCompressorNode | null = null;
   private reverbNode: ConvolverNode | null = null;
   private reverbSend: GainNode | null = null;
+  private bandPan: StereoPannerNode | null = null;
+  private clickPan: StereoPannerNode | null = null;
+  private clickMasterGain: GainNode | null = null;
+  private trackGains: Partial<Record<BandTrackId, GainNode>> = {};
+  private mixerActive = false;
+  private mixerState: BandMixerState = cloneBandMixer(DEFAULT_BAND_MIXER);
+  private splitClickChannel = false;
+  private masterVol = 0.96;
   private voice: GuitarVoice = 'acoustic';
   private bufferCache = new Map<string, AudioBuffer>();
   private a4 = 440;
@@ -122,6 +227,10 @@ class GuitarSynthEngine {
       this.compressor = null;
       this.reverbNode = null;
       this.reverbSend = null;
+      this.bandPan = null;
+      this.clickPan = null;
+      this.clickMasterGain = null;
+      this.trackGains = {};
       this.bufferCache.clear();
     }
 
@@ -132,7 +241,26 @@ class GuitarSynthEngine {
       this.ctx = new AudioCtx();
 
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.96;
+      this.masterGain.gain.value = this.masterVol;
+
+      this.clickMasterGain = this.ctx.createGain();
+      this.clickMasterGain.gain.value = this.masterVol;
+
+      const supportsPan = typeof this.ctx.createStereoPanner === 'function';
+      this.bandPan = supportsPan ? this.ctx.createStereoPanner() : null;
+      this.clickPan = supportsPan ? this.ctx.createStereoPanner() : null;
+      if (this.bandPan) {
+        this.bandPan.pan.value = this.splitClickChannel ? -1 : 0;
+        this.bandPan.connect(this.ctx.destination);
+      }
+      if (this.clickPan) {
+        this.clickPan.pan.value = this.splitClickChannel ? 1 : 0;
+        this.clickPan.connect(this.ctx.destination);
+      }
+
+      const bandOut: AudioNode = this.bandPan ?? this.ctx.destination;
+      const clickOut: AudioNode = this.clickPan ?? this.ctx.destination;
+      this.clickMasterGain.connect(clickOut);
 
       try {
         this.compressor = this.ctx.createDynamicsCompressor();
@@ -143,7 +271,7 @@ class GuitarSynthEngine {
         this.compressor.release.value = 0.16;
 
         this.masterGain.connect(this.compressor);
-        this.compressor.connect(this.ctx.destination);
+        this.compressor.connect(bandOut);
 
         // Optional shimmer reverb send (isolated in try/catch so mobile WebViews never fail silently)
         try {
@@ -159,8 +287,17 @@ class GuitarSynthEngine {
         }
       } catch {
         // Bulletproof direct fallback
-        this.masterGain.connect(this.ctx.destination);
+        this.masterGain.connect(bandOut);
       }
+
+      // Initialize 6 independent Band Mixer Track Buses
+      const ids: BandTrackId[] = ['guitar', 'bass', 'drums', 'keys', 'melody', 'click'];
+      for (const id of ids) {
+        const g = this.ctx.createGain();
+        g.connect(id === 'click' ? this.clickMasterGain : this.masterGain);
+        this.trackGains[id] = g;
+      }
+      this.applyMixerGains();
     }
 
     if (this.ctx.state !== 'running') {
@@ -187,6 +324,75 @@ class GuitarSynthEngine {
     const conv = ctx.createConvolver();
     conv.buffer = impulse;
     return conv;
+  }
+
+  private getEffectiveTrackGain(id: BandTrackId): number {
+    if (!this.mixerActive) return 1.0;
+    const ch = this.mixerState[id];
+    if (!ch) return 1.0;
+    const anySolo = (Object.keys(this.mixerState) as BandTrackId[]).some(
+      (k) => k !== 'click' && this.mixerState[k].solo
+    );
+    if (ch.muted) return 0;
+    if (id !== 'click' && anySolo && !ch.solo) return 0;
+    return Math.max(0, Math.min(1.3, ch.volume));
+  }
+
+  private applyMixerGains(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    (Object.keys(this.trackGains) as BandTrackId[]).forEach((id) => {
+      const node = this.trackGains[id];
+      if (!node) return;
+      node.gain.setTargetAtTime(this.getEffectiveTrackGain(id), now, 0.015);
+    });
+  }
+
+  /** Activate or update the 6-track Band Mixer (used in PracticePlayerPage stage mode). */
+  public setBandMixer(next: BandMixerState, active = true): void {
+    this.mixerActive = active;
+    this.mixerState = cloneBandMixer(next);
+    this.applyMixerGains();
+  }
+
+  /** Enable/disable Bandeng-style Stage L/R Split Output: Left = Pure Band Backing, Right = Click Monitor. */
+  public setSplitClickChannel(enabled: boolean): void {
+    this.splitClickChannel = enabled;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.bandPan) this.bandPan.pan.setTargetAtTime(enabled ? -1 : 0, now, 0.02);
+    if (this.clickPan) this.clickPan.pan.setTargetAtTime(enabled ? 1 : 0, now, 0.02);
+  }
+
+  /** Reset mixer & stereo panning back to normal balanced stereo when leaving PracticePlayerPage. */
+  public resetMixerRouting(): void {
+    this.mixerActive = false;
+    this.splitClickChannel = false;
+    this.applyMixerGains();
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      if (this.bandPan) this.bandPan.pan.setTargetAtTime(0, now, 0.02);
+      if (this.clickPan) this.clickPan.pan.setTargetAtTime(0, now, 0.02);
+    }
+  }
+
+  /** Master output volume (0.15..1.4) for live stage / Bluetooth foot-pedal control. */
+  public setMasterVolume(vol: number): void {
+    this.masterVol = Math.max(0.15, Math.min(1.4, vol));
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      this.masterGain?.gain.setTargetAtTime(this.masterVol, now, 0.02);
+      this.clickMasterGain?.gain.setTargetAtTime(this.masterVol, now, 0.02);
+    }
+  }
+
+  public getMasterVolume(): number {
+    return this.masterVol;
+  }
+
+  private getTrackBus(id: BandTrackId): AudioNode {
+    return this.trackGains[id] ?? (id === 'click' ? this.clickMasterGain : this.masterGain) ?? this.ensureContext().destination;
   }
 
   public getState(): string {
@@ -399,8 +605,8 @@ class GuitarSynthEngine {
       src.connect(bodyFilter);
       bodyFilter.connect(gain);
 
-      const target = this.masterGain ?? ctx.destination;
-      if (typeof ctx.createStereoPanner === 'function' && pan !== undefined) {
+      const target = this.getTrackBus('guitar');
+      if (typeof ctx.createStereoPanner === 'function' && pan !== undefined && !this.splitClickChannel) {
         try {
           const panner = ctx.createStereoPanner();
           panner.pan.value = Math.max(-0.8, Math.min(0.8, pan));
@@ -599,7 +805,7 @@ class GuitarSynthEngine {
   ): void {
     this.withRunningContext((ctx) => {
       const t = ctx.currentTime + Math.max(0, delaySec);
-      const target = this.masterGain ?? ctx.destination;
+      const target = this.getTrackBus('click');
       const tierMult =
         accent === 'strong' ? 1.0 : accent === 'medium' ? 0.82 : accent === 'normal' ? 0.68 : 0.4;
       const vol = Math.min(1, volume * tierMult);
@@ -768,6 +974,252 @@ class GuitarSynthEngine {
         osc.start(t + idx * 0.055);
         osc.stop(t + idx * 0.055 + 0.36);
       });
+    });
+  }
+
+  /**
+   * Spoken Chinese/English Count-In ("一、二、三、四" / "One, Two, Three, Four") + click track sync cue.
+   * Always fires a tight click on the `click` bus (so L/R stage monitor hears millisecond timing).
+   */
+  public playSpokenCountIn(beatNumber1Based: number, mode: CountInVoiceMode, totalBeats = 4): void {
+    const accent: MetronomeAccent = beatNumber1Based === 1 ? 'strong' : 'normal';
+    this.playMetronomeClick(accent, 'wood', mode === 'click' ? 0.86 : 0.42);
+    if (mode === 'click' || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const zhWords = ['一', '二', '三', '四', '五', '六'];
+      const enWords = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+      const idx = Math.max(0, Math.min(totalBeats - 1, beatNumber1Based - 1));
+      const word = mode === 'zh' ? zhWords[idx] || String(beatNumber1Based) : enWords[idx] || String(beatNumber1Based);
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(word);
+      utt.lang = mode === 'zh' ? 'zh-CN' : 'en-US';
+      utt.rate = mode === 'zh' ? 1.45 : 1.35;
+      utt.pitch = beatNumber1Based === 1 ? 1.15 : 1.0;
+      utt.volume = Math.min(1, this.masterVol);
+      window.speechSynthesis.speak(utt);
+    } catch {
+      /* ignore speech synthesis errors on restricted WebViews */
+    }
+  }
+
+  /**
+   * Full 6-Track Virtual Band Step Engine (Drums + Electric Bass + Rhodes Keys + Melody Guide):
+   * Every instrument routes to its own real-time Band Mixer GainNode (`drums`, `bass`, `keys`, `melody`),
+   * so users can mute/solo/mix any stem live (e.g. "Guitar Minus-One" band karaoke!).
+   */
+  public playBandBeat(params: {
+    rootMidi: number;
+    beatInBar: number; // 0..3 (or 0..2 in 3/4)
+    beatsPerBar?: number;
+    style: BackingStyle;
+    isMinor?: boolean;
+    isSectionStart?: boolean;
+    beatSec?: number;
+  }): void {
+    const {
+      rootMidi,
+      beatInBar,
+      beatsPerBar = 4,
+      style,
+      isMinor = false,
+      isSectionStart = false,
+      beatSec = 0.65,
+    } = params;
+
+    this.withRunningContext((ctx) => {
+      const t = ctx.currentTime;
+      const drumsBus = this.getTrackBus('drums');
+      const bassBus = this.getTrackBus('bass');
+      const keysBus = this.getTrackBus('keys');
+      const melodyBus = this.getTrackBus('melody');
+
+      // ---- 1. DRUMS TRACK (Kick + Snare + 8th Hi-Hat + Section Crash) ----
+      if (this.getEffectiveTrackGain('drums') > 0.005) {
+        const playKick = (at: number, gainVal: number) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(148, at);
+          osc.frequency.exponentialRampToValueAtTime(46, at + 0.11);
+          g.gain.setValueAtTime(gainVal, at);
+          g.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
+          osc.connect(g);
+          g.connect(drumsBus);
+          osc.start(at);
+          osc.stop(at + 0.19);
+        };
+
+        const playSnare = (at: number, gainVal: number) => {
+          const dur = 0.14;
+          const len = Math.floor(ctx.sampleRate * dur);
+          const nBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const nd = nBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) nd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.042));
+          const nSrc = ctx.createBufferSource();
+          nSrc.buffer = nBuf;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 1850;
+          bp.Q.value = 0.9;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(gainVal * 0.65, at);
+          ng.gain.exponentialRampToValueAtTime(0.001, at + dur);
+          nSrc.connect(bp);
+          bp.connect(ng);
+          ng.connect(drumsBus);
+          nSrc.start(at);
+          nSrc.stop(at + dur + 0.01);
+
+          const body = ctx.createOscillator();
+          const bg = ctx.createGain();
+          body.type = 'triangle';
+          body.frequency.setValueAtTime(210, at);
+          body.frequency.exponentialRampToValueAtTime(125, at + 0.06);
+          bg.gain.setValueAtTime(gainVal * 0.45, at);
+          bg.gain.exponentialRampToValueAtTime(0.001, at + 0.085);
+          body.connect(bg);
+          bg.connect(drumsBus);
+          body.start(at);
+          body.stop(at + 0.09);
+        };
+
+        const playHat = (at: number, gainVal: number, open = false) => {
+          const dur = open ? 0.18 : 0.045;
+          const len = Math.floor(ctx.sampleRate * dur);
+          const hBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const hd = hBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) hd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * (open ? 0.075 : 0.015)));
+          const src = ctx.createBufferSource();
+          src.buffer = hBuf;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.value = open ? 5600 : 7200;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(gainVal, at);
+          g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+          src.connect(hp);
+          hp.connect(g);
+          g.connect(drumsBus);
+          src.start(at);
+          src.stop(at + dur + 0.01);
+        };
+
+        // Beat pattern per style
+        if (beatInBar === 0) {
+          playKick(t, 0.72);
+          if (isSectionStart) playHat(t, 0.34, true); // section crash/open hat accent
+        }
+        if (beatsPerBar === 4) {
+          if (beatInBar === 1 || beatInBar === 3) playSnare(t, 0.54);
+          if (beatInBar === 2) playKick(t, style === 'rock' ? 0.66 : 0.55);
+          if (style === 'rock' && beatInBar === 2) playKick(t + beatSec * 0.5, 0.44);
+          playHat(t, beatInBar === 0 ? 0.24 : 0.18, false);
+          playHat(t + beatSec * 0.5, 0.13, false);
+        } else {
+          // 3/4 Waltz groove
+          if (beatInBar === 1 || beatInBar === 2) playSnare(t, 0.34);
+          playHat(t, 0.18, false);
+        }
+      }
+
+      // ---- 2. ELECTRIC BASS TRACK (Warm Pluck: Root -> 5th -> Octave / Approach) ----
+      if (this.getEffectiveTrackGain('bass') > 0.005) {
+        const shouldPlayBass =
+          beatInBar === 0 ||
+          beatInBar === 2 ||
+          (style === 'rock' && (beatInBar === 1 || beatInBar === 3)) ||
+          (style === 'jazz');
+        if (shouldPlayBass) {
+          let bMidi = rootMidi - 12;
+          while (bMidi < 28) bMidi += 12; // stay above low E1 (41Hz)
+          while (bMidi > 45) bMidi -= 12;
+          if (beatInBar === 2) bMidi += 7; // classic root-fifth groove
+          else if (beatInBar === 3 && style === 'jazz') bMidi += isMinor ? 3 : 4;
+
+          const osc = ctx.createOscillator();
+          const sub = ctx.createOscillator();
+          const lp = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          sub.type = 'sine';
+          const freq = midiToFreq(bMidi, this.a4);
+          osc.frequency.setValueAtTime(freq, t);
+          sub.frequency.setValueAtTime(freq, t);
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(680, t);
+          lp.frequency.exponentialRampToValueAtTime(220, t + Math.min(0.45, beatSec * 0.85));
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(beatInBar === 0 ? 0.42 : 0.3, t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.75, beatSec * 1.15));
+
+          osc.connect(lp);
+          sub.connect(lp);
+          lp.connect(g);
+          g.connect(bassBus);
+          osc.start(t);
+          sub.start(t);
+          const stopAt = t + Math.min(0.78, beatSec * 1.2);
+          osc.stop(stopAt);
+          sub.stop(stopAt);
+        }
+      }
+
+      // ---- 3. RHODES ELECTRIC PIANO KEYS TRACK ----
+      if (this.getEffectiveTrackGain('keys') > 0.005) {
+        const shouldPad = beatInBar === 0 || (style === 'pop' && beatInBar === 2);
+        if (shouldPad) {
+          const ivs = isMinor ? [0, 3, 7, 10] : [0, 4, 7, 11];
+          let baseK = rootMidi;
+          while (baseK < 55) baseK += 12;
+          while (baseK > 66) baseK -= 12;
+          const hold = beatInBar === 0 ? Math.min(1.8, beatSec * 2.1) : Math.min(1.2, beatSec * 1.4);
+          ivs.forEach((semi, idx) => {
+            const osc = ctx.createOscillator();
+            const tine = ctx.createOscillator();
+            const g = ctx.createGain();
+            const f = midiToFreq(baseK + semi, this.a4);
+            osc.type = 'sine';
+            tine.type = 'triangle';
+            osc.frequency.setValueAtTime(f, t + idx * 0.014);
+            tine.frequency.setValueAtTime(f * 2, t + idx * 0.014);
+            const tg = ctx.createGain();
+            tg.gain.setValueAtTime(0.045, t + idx * 0.014);
+            tg.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.014 + 0.14);
+
+            g.gain.setValueAtTime(0.001, t + idx * 0.014);
+            g.gain.linearRampToValueAtTime(0.11, t + idx * 0.014 + 0.018);
+            g.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.014 + hold);
+            osc.connect(g);
+            tine.connect(tg);
+            tg.connect(g);
+            g.connect(keysBus);
+            osc.start(t + idx * 0.014);
+            tine.start(t + idx * 0.014);
+            osc.stop(t + idx * 0.014 + hold + 0.03);
+            tine.stop(t + idx * 0.014 + 0.18);
+          });
+        }
+      }
+
+      // ---- 4. LEAD MELODY GUIDE TRACK (Soft chord-tone vocal melody cue) ----
+      if (this.getEffectiveTrackGain('melody') > 0.005) {
+        const melodyStep = isMinor ? [12, 15, 19, 15] : [12, 16, 19, 16];
+        const semi = melodyStep[beatInBar % melodyStep.length];
+        let mMidi = rootMidi + semi;
+        while (mMidi < 64) mMidi += 12;
+        while (mMidi > 79) mMidi -= 12;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(midiToFreq(mMidi, this.a4), t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.55, beatSec * 0.85));
+        osc.connect(g);
+        g.connect(melodyBus);
+        osc.start(t);
+        osc.stop(t + Math.min(0.58, beatSec * 0.9));
+      }
     });
   }
 

@@ -128,6 +128,123 @@ export function detectPitchYIN(
   };
 }
 
+interface NativeIosMicMessageHandler {
+  postMessage: (msg: Record<string, unknown>) => void;
+}
+
+interface NativeIosMicEvent {
+  type: 'started' | 'denied' | 'error' | 'permission' | 'pitch' | 'recordStarted' | 'recorded' | 'recordError';
+  granted?: boolean;
+  silent?: boolean;
+  frequency?: number;
+  midi?: number;
+  noteName?: string;
+  octave?: number;
+  cents?: number;
+  clarity?: number;
+  rms?: number;
+  message?: string;
+  base64Wav?: string;
+}
+
+type NativeMicSubscriber = (ev: NativeIosMicEvent) => void;
+const nativeMicSubscribers = new Set<NativeMicSubscriber>();
+
+function getNativeIosMicHandler(): NativeIosMicMessageHandler | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as {
+    webkit?: { messageHandlers?: { fretglowMic?: NativeIosMicMessageHandler } };
+  };
+  return w.webkit?.messageHandlers?.fretglowMic ?? null;
+}
+
+function ensureNativeEventHook(): void {
+  if (typeof window === 'undefined') return;
+  const w = window as unknown as {
+    __fretglowNativeMicEvent?: (ev: NativeIosMicEvent) => void;
+  };
+  if (!w.__fretglowNativeMicEvent) {
+    w.__fretglowNativeMicEvent = (ev: NativeIosMicEvent) => {
+      nativeMicSubscribers.forEach((fn) => {
+        try {
+          fn(ev);
+        } catch {
+          /* isolate subscriber errors */
+        }
+      });
+    };
+  }
+}
+
+/** True when running inside native iOS Capacitor IPA with our Swift AVAudioEngine bridge. */
+export function hasNativeIosMic(): boolean {
+  return getNativeIosMicHandler() !== null;
+}
+
+/** Open iOS System Settings directly to the app's Microphone permission screen. */
+export function openNativeIosSettings(): void {
+  getNativeIosMicHandler()?.postMessage({ action: 'openSettings' });
+}
+
+/** Start native iOS WAV recording (bypasses WKWebView MediaRecorder limits on self-signed IPAs). */
+export function startNativeIosRecording(): Promise<void> {
+  const handler = getNativeIosMicHandler();
+  if (!handler) return Promise.reject(new Error('Native iOS recorder unavailable'));
+  ensureNativeEventHook();
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      nativeMicSubscribers.delete(onEv);
+      reject(new Error('麦克风启动超时'));
+    }, 15000);
+    const onEv: NativeMicSubscriber = (ev) => {
+      if (ev.type === 'recordStarted') {
+        window.clearTimeout(timer);
+        nativeMicSubscribers.delete(onEv);
+        resolve();
+      } else if (ev.type === 'denied') {
+        window.clearTimeout(timer);
+        nativeMicSubscribers.delete(onEv);
+        reject(new Error('未获取麦克风权限，请点击下方按钮打开系统设置允许录音'));
+      } else if (ev.type === 'recordError') {
+        window.clearTimeout(timer);
+        nativeMicSubscribers.delete(onEv);
+        reject(new Error(ev.message || '原生录音启动失败'));
+      }
+    };
+    nativeMicSubscribers.add(onEv);
+    handler.postMessage({ action: 'startRecord' });
+  });
+}
+
+/** Stop native iOS WAV recording and receive a decoded standard audio/wav Blob. */
+export function stopNativeIosRecording(): Promise<Blob> {
+  const handler = getNativeIosMicHandler();
+  if (!handler) return Promise.reject(new Error('Native iOS recorder unavailable'));
+  ensureNativeEventHook();
+  return new Promise<Blob>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      nativeMicSubscribers.delete(onEv);
+      reject(new Error('录音读取超时'));
+    }, 10000);
+    const onEv: NativeMicSubscriber = (ev) => {
+      if (ev.type === 'recorded' && ev.base64Wav) {
+        window.clearTimeout(timer);
+        nativeMicSubscribers.delete(onEv);
+        const binStr = atob(ev.base64Wav);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        resolve(new Blob([bytes.buffer], { type: 'audio/wav' }));
+      } else if (ev.type === 'recordError') {
+        window.clearTimeout(timer);
+        nativeMicSubscribers.delete(onEv);
+        reject(new Error(ev.message || '录音保存失败'));
+      }
+    };
+    nativeMicSubscribers.add(onEv);
+    handler.postMessage({ action: 'stopRecord' });
+  });
+}
+
 export class MicPitchListener {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -136,9 +253,14 @@ export class MicPitchListener {
   private rafId: number | null = null;
   private running = false;
   private a4 = 440;
+  private usingNativeIos = false;
+  private nativeSub: NativeMicSubscriber | null = null;
 
   public setA4(hz: number): void {
     this.a4 = hz;
+    if (this.usingNativeIos) {
+      getNativeIosMicHandler()?.postMessage({ action: 'setA4', a4: hz });
+    }
   }
 
   public async start(
@@ -147,8 +269,81 @@ export class MicPitchListener {
   ): Promise<void> {
     this.stop();
     this.a4 = a4;
+
+    // Native iOS Capacitor IPA path: uses AVAudioSession.requestRecordPermission + AVAudioEngine
+    // so self-signed IPAs trigger the real iOS Microphone popup and work reliably on capacitor://localhost!
+    const nativeHandler = getNativeIosMicHandler();
+    if (nativeHandler) {
+      ensureNativeEventHook();
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const timer = window.setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            this.stop();
+            reject(new Error('麦克风权限等待超时，请重试'));
+          }
+        }, 20000);
+
+        const sub: NativeMicSubscriber = (ev) => {
+          if (ev.type === 'started') {
+            if (!settled) {
+              settled = true;
+              window.clearTimeout(timer);
+              this.running = true;
+              this.usingNativeIos = true;
+              resolve();
+            }
+            return;
+          }
+          if (ev.type === 'denied') {
+            if (!settled) {
+              settled = true;
+              window.clearTimeout(timer);
+              this.stop();
+              reject(new Error('未获取麦克风权限，请点击打开系统设置允许录音'));
+            }
+            return;
+          }
+          if (ev.type === 'error') {
+            if (!settled) {
+              settled = true;
+              window.clearTimeout(timer);
+              this.stop();
+              reject(new Error(ev.message || '原生麦克风初始化失败'));
+            }
+            return;
+          }
+          if (ev.type === 'pitch' && this.running) {
+            const rms = typeof ev.rms === 'number' ? ev.rms : 0;
+            if (ev.silent || typeof ev.frequency !== 'number') {
+              onReading(null, rms);
+            } else {
+              onReading(
+                {
+                  frequency: ev.frequency,
+                  midi: ev.midi ?? 69,
+                  noteName: ev.noteName ?? 'A',
+                  octave: ev.octave ?? 4,
+                  cents: ev.cents ?? 0,
+                  clarity: ev.clarity ?? 0.85,
+                  rms,
+                  timestamp: performance.now(),
+                },
+                rms
+              );
+            }
+          }
+        };
+        this.nativeSub = sub;
+        nativeMicSubscribers.add(sub);
+        nativeHandler.postMessage({ action: 'start', a4 });
+      });
+      return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('当前环境不支持麦克风权限');
+      throw new Error('当前环境不支持麦克风权限（iPhone 请使用 Safari 打开或升级至新版 IPA）');
     }
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     // Create & unlock AudioContext before awaiting getUserMedia to preserve iOS Safari user-gesture stack
@@ -192,6 +387,14 @@ export class MicPitchListener {
 
   public stop(): void {
     this.running = false;
+    if (this.nativeSub) {
+      nativeMicSubscribers.delete(this.nativeSub);
+      this.nativeSub = null;
+    }
+    if (this.usingNativeIos) {
+      this.usingNativeIos = false;
+      getNativeIosMicHandler()?.postMessage({ action: 'stop' });
+    }
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;

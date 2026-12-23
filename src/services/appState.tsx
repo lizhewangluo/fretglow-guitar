@@ -1,7 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
+import {
+  guitarSynth,
+  type BandMixerState,
+  type CountInVoiceMode,
+  type GuitarVoice,
+} from '../audio/guitarSynth';
 import type { ChartNotationMode } from '../utils/musicDegree';
 import type { DrillCategory } from '../data/drills';
 import type { TabNoteEvent } from '../data/curriculumTypes';
@@ -74,6 +79,55 @@ export interface CustomSong {
   createdAt: string;
 }
 
+export type PlayerViewMode = 'lyrics' | 'tab' | 'bass' | 'drums' | 'fretboard' | 'classic';
+
+export interface SongPerformancePreset {
+  playKey: string;
+  capo: number;
+  bpm: number;
+  viewMode: PlayerViewMode;
+  mixer: BandMixerState;
+  splitClickChannel: boolean;
+  countInVoice: CountInVoiceMode;
+  btLatencyMs: number;
+  updatedAt: string;
+}
+
+export interface GigSetlist {
+  id: string;
+  name: string;
+  songIds: string[];
+  updatedAt: string;
+}
+
+export type PedalAction =
+  | 'play-pause'
+  | 'next-measure'
+  | 'prev-measure'
+  | 'loop-restart'
+  | 'next-song'
+  | 'vol-up'
+  | 'vol-down'
+  | 'none';
+
+export interface PedalMapping {
+  PageDown: PedalAction;
+  PageUp: PedalAction;
+  ArrowRight: PedalAction;
+  ArrowLeft: PedalAction;
+  Enter: PedalAction;
+  Space: PedalAction;
+}
+
+export const DEFAULT_PEDAL_MAPPING: PedalMapping = {
+  PageDown: 'next-measure',
+  PageUp: 'prev-measure',
+  ArrowRight: 'next-measure',
+  ArrowLeft: 'prev-measure',
+  Enter: 'next-song',
+  Space: 'play-pause',
+};
+
 export interface PracticeStats {
   streakDays: number;
   sessionsThisWeek: number;
@@ -83,6 +137,10 @@ export interface PracticeStats {
   checkupsPassed: number;
   activeDays: number[];
   customSongs: CustomSong[];
+  songPresets?: Record<string, SongPerformancePreset>;
+  setlists?: GigSetlist[];
+  measureNotes?: Record<string, Record<number, string>>;
+  pedalMapping?: PedalMapping;
 }
 
 export interface CoachContextHint {
@@ -146,6 +204,12 @@ interface AppContextValue {
   recordCheckupPass: () => void;
   addCustomSong: (song: Omit<CustomSong, 'id' | 'createdAt'>) => CustomSong;
   deleteCustomSong: (id: string) => void;
+  saveSongPreset: (songId: string, preset: Omit<SongPerformancePreset, 'updatedAt'>) => void;
+  deleteSongPreset: (songId: string) => void;
+  saveSetlist: (setlist: { id?: string; name: string; songIds: string[] }) => GigSetlist;
+  deleteSetlist: (id: string) => void;
+  setMeasureNote: (songId: string, measureIdx: number, note: string) => void;
+  setPedalMapping: (mapping: PedalMapping) => void;
   onboardingDismissed: boolean;
   dismissOnboarding: () => void;
   guestBannerDismissed: boolean;
@@ -732,6 +796,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStats((prev) => ({ ...prev, customSongs: prev.customSongs.filter((s) => s.id !== id) }));
   }, []);
 
+  const saveSongPreset = useCallback((songId: string, preset: Omit<SongPerformancePreset, 'updatedAt'>) => {
+    setStats((prev) => ({
+      ...prev,
+      songPresets: {
+        ...(prev.songPresets ?? {}),
+        [songId]: { ...preset, updatedAt: new Date().toISOString() },
+      },
+    }));
+  }, []);
+
+  const deleteSongPreset = useCallback((songId: string) => {
+    setStats((prev) => {
+      const next = { ...(prev.songPresets ?? {}) };
+      delete next[songId];
+      return { ...prev, songPresets: next };
+    });
+  }, []);
+
+  const saveSetlist = useCallback(
+    (input: { id?: string; name: string; songIds: string[] }): GigSetlist => {
+      const entry: GigSetlist = {
+        id: input.id || `setlist-${Date.now()}`,
+        name: input.name.trim() || '演出歌单',
+        songIds: Array.from(new Set(input.songIds)),
+        updatedAt: new Date().toISOString(),
+      };
+      setStats((prev) => {
+        const list = prev.setlists ?? [];
+        const exists = list.some((s) => s.id === entry.id);
+        return {
+          ...prev,
+          setlists: exists ? list.map((s) => (s.id === entry.id ? entry : s)) : [entry, ...list],
+        };
+      });
+      return entry;
+    },
+    []
+  );
+
+  const deleteSetlist = useCallback((id: string) => {
+    setStats((prev) => ({
+      ...prev,
+      setlists: (prev.setlists ?? []).filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const setMeasureNote = useCallback((songId: string, measureIdx: number, note: string) => {
+    setStats((prev) => {
+      const allNotes = { ...(prev.measureNotes ?? {}) };
+      const songNotes = { ...(allNotes[songId] ?? {}) };
+      const clean = note.trim();
+      if (clean) songNotes[measureIdx] = clean;
+      else delete songNotes[measureIdx];
+      allNotes[songId] = songNotes;
+      return { ...prev, measureNotes: allNotes };
+    });
+  }, []);
+
+  const setPedalMapping = useCallback((mapping: PedalMapping) => {
+    setStats((prev) => ({ ...prev, pedalMapping: { ...mapping } }));
+  }, []);
+
   const dismissOnboarding = useCallback(() => {
     setOnboardingDismissed(true);
     try {
@@ -785,6 +911,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recordCheckupPass,
         addCustomSong,
         deleteCustomSong,
+        saveSongPreset,
+        deleteSongPreset,
+        saveSetlist,
+        deleteSetlist,
+        setMeasureNote,
+        setPedalMapping,
         onboardingDismissed,
         dismissOnboarding,
         guestBannerDismissed,

@@ -24,7 +24,14 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../services/appState';
 import { guitarSynth, OPEN_STRING_MIDI } from '../../audio/guitarSynth';
-import { MicPitchListener, type PitchReading } from '../../audio/pitchDetector';
+import {
+  MicPitchListener,
+  hasNativeIosMic,
+  openNativeIosSettings,
+  startNativeIosRecording,
+  stopNativeIosRecording,
+  type PitchReading,
+} from '../../audio/pitchDetector';
 import { findChordByName } from '../../data/chords';
 import { CHROMATIC_SHARP } from '../../data/musicTheory';
 import type { TabNoteEvent } from '../../data/curriculumTypes';
@@ -406,17 +413,39 @@ export const TranscribePage: React.FC = () => {
     });
   };
 
-  // 3) Live Mic Record & Transcribe
+  // 3) Live Mic Record & Transcribe (supports BOTH Web MediaRecorder AND Native iOS IPA AVAudioRecorder!)
   const handleToggleRecord = async () => {
     if (recording) {
-      recorderRef.current?.stop();
-      micListenerRef.current?.stop();
       if (recTickRef.current !== null) {
         window.clearInterval(recTickRef.current);
         recTickRef.current = null;
       }
       setRecording(false);
       setLivePitch(null);
+      if (hasNativeIosMic()) {
+        setAnalyzing(true);
+        setStatusMsg(t('正在分析录音音高与和弦…', 'Transcribing recording…'));
+        try {
+          const blob = await stopNativeIosRecording();
+          const buf = await decodeAudioFileToBuffer(blob);
+          loadAndTranscribeBuffer(buf, {
+            titleZh: t('我的录音扒谱', 'My Mic Recording'),
+            titleEn: 'My Mic Recording',
+            artist: t('麦克风实录', 'Live Mic'),
+            sourceLabel: t('录音自动扒谱完成', 'Mic Recording Transcribed'),
+            preferTab: true,
+          });
+        } catch (err) {
+          setAnalyzing(false);
+          setStatusMsg(null);
+          setErrorMsg(
+            err instanceof Error ? err.message : t('录音解码失败，请重试或录制 3 秒以上清晰吉他声', 'Could not decode mic recording')
+          );
+        }
+        return;
+      }
+      recorderRef.current?.stop();
+      micListenerRef.current?.stop();
       return;
     }
 
@@ -424,8 +453,17 @@ export const TranscribePage: React.FC = () => {
     stopSynthPlayback();
     setErrorMsg(null);
     try {
+      if (hasNativeIosMic()) {
+        await startNativeIosRecording();
+        setRecording(true);
+        setRecordSec(0);
+        recTickRef.current = window.setInterval(() => {
+          setRecordSec((s) => s + 1);
+        }, 1000);
+        return;
+      }
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-        throw new Error(t('当前浏览器不支持麦克风录音', 'Microphone recording unavailable'));
+        throw new Error(t('当前浏览器不支持麦克风录音（iPhone 请使用 Safari 打开或更新至新版 IPA）', 'Microphone recording unavailable'));
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -951,8 +989,17 @@ export const TranscribePage: React.FC = () => {
           </div>
         )}
         {errorMsg && (
-          <div className="text-[12px] font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 px-3 py-1.5 rounded-[10px]">
-            {errorMsg}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-rose-600 dark:text-rose-400 bg-rose-500/10 px-3 py-1.5 rounded-[10px]">
+            <span>{errorMsg}</span>
+            {hasNativeIosMic() && errorMsg.includes('麦克风') && (
+              <button
+                type="button"
+                onClick={() => openNativeIosSettings()}
+                className="shrink-0 px-2.5 py-1 rounded-full bg-rose-500 text-white text-[11px] font-bold"
+              >
+                {t('去系统设置开启', 'Open Settings')}
+              </button>
+            )}
           </div>
         )}
       </section>
