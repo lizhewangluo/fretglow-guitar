@@ -111,6 +111,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const isWideMusicStandRoute =
     path.startsWith('/practice/') ||
     path.startsWith('/score/') ||
+    path === '/tools/transcribe' ||
     path === '/tools/fretboard' ||
     path === '/tools/caged' ||
     path === '/tools/chords' ||

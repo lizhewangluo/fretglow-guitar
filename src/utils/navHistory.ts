@@ -17,6 +17,7 @@ export const TOOL_TITLES: Record<string, { zh: string; en: string }> = {
   '/tools/checkup': { zh: '吉他声音体检', en: 'Guitar Checkup' },
   '/tools/tuner': { zh: '调音器', en: 'Tuner' },
   '/tools/metronome': { zh: '节拍器', en: 'Metronome' },
+  '/tools/transcribe': { zh: '智能扒谱', en: 'Transcriber' },
   '/tools/chords': { zh: '和弦速查', en: 'Chords' },
   '/tools/fretboard': { zh: '查指板音名', en: 'Fretboard' },
   '/tools/caged': { zh: '全指板指型', en: 'CAGED System' },

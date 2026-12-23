@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Camera, FileAudio } from 'lucide-react';
+import { Play, Camera, FileAudio, AudioWaveform } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { requestGuestAuth } from '../services/guestTrial';
 import { extractChordsFromMidiBuffer } from '../utils/midiParser';
@@ -273,6 +273,30 @@ export const ScoreUploadModal: React.FC = () => {
             { value: 'photo', label: t('AI 拍谱', 'Photo OCR') },
           ]}
         />
+
+        <button
+          type="button"
+          onClick={() => {
+            setUploadOpen(false);
+            navigate('/tools/transcribe');
+          }}
+          className="w-full px-3.5 py-2.5 rounded-[14px] text-left text-white flex items-center gap-3 active:scale-[0.99] transition"
+          style={{
+            background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 58%, #EC4899 100%)',
+          }}
+        >
+          <span className="w-8 h-8 rounded-[10px] bg-white/20 inline-flex items-center justify-center shrink-0">
+            <AudioWaveform className="w-4 h-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-bold">
+              {t('有 MP3 歌曲或视频？打开智能扒谱工作台 →', 'Have MP3/Audio? Open Guitar Transcriber →')}
+            </div>
+            <div className="text-[11px] text-white/85 truncate">
+              {t('自动识和弦与六线谱 · 0.5× 变速不变调 · 免费离线', 'Auto Chords & 6-Line TAB · 0.5× pitch-locked')}
+            </div>
+          </div>
+        </button>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-2.5">

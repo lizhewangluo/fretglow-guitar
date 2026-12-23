@@ -12,6 +12,8 @@ import {
   computeRomanForKey,
   PLAY_STYLE_META,
 } from '../utils/songArrangement';
+import type { TabNoteEvent } from './curriculumTypes';
+import { OPEN_STRING_MIDI } from '../audio/guitarSynth';
 
 export type SectionPlayStyle =
   | 'arp-53231323'
@@ -910,6 +912,8 @@ export function customSongToSongItem(custom: {
   timeSig: '4/4' | '3/4';
   chords: string[];
   lyrics?: string[];
+  capo?: number;
+  tabEvents?: TabNoteEvent[];
 }): SongItem {
   const beats = custom.timeSig === '3/4' ? 3 : 4;
   const chunkSize = 8;
@@ -917,6 +921,20 @@ export function customSongToSongItem(custom: {
   const total = Math.max(1, custom.chords.length);
   const sectionLabelsZh = ['前奏 / 第一段', '主歌 / 第二段', '副歌 / 第三段', '间奏 / 第四段', '终极副歌 / 第五段', '尾奏 / 收束段'];
   const sectionLabelsEn = ['Part 1 · Intro/Verse', 'Part 2 · Verse', 'Part 3 · Chorus', 'Part 4 · Interlude', 'Part 5 · Final Chorus', 'Part 6 · Outro'];
+
+  // Group optional transcribed TAB melody notes by bar number
+  const barMelodyMap = new Map<number, number[]>();
+  if (custom.tabEvents && custom.tabEvents.length > 0) {
+    custom.tabEvents.forEach((ev) => {
+      if (ev.rest || ev.notes.length === 0) return;
+      const n = ev.notes[0];
+      const midi = (OPEN_STRING_MIDI[n.s] ?? 40) + n.f;
+      const bNo = ev.barNumber ?? (ev.measureIndex !== undefined ? ev.measureIndex + 1 : 1);
+      const list = barMelodyMap.get(bNo) ?? [];
+      list.push(midi);
+      barMelodyMap.set(bNo, list);
+    });
+  }
 
   for (let start = 0; start < total; start += chunkSize) {
     const slice = custom.chords.slice(start, start + chunkSize);
@@ -938,14 +956,18 @@ export function customSongToSongItem(custom: {
       playStyle,
       rhythmHintZh: PLAY_STYLE_META[playStyle].patternText,
       rhythmHintEn: PLAY_STYLE_META[playStyle].patternText,
-      measures: slice.map((ch, idx) => ({
-        bar: start + idx + 1,
-        chord: ch,
-        roman: computeRomanForKey(ch, custom.key),
-        jianpu: buildJianpuGuide(ch, custom.key, beats, idx),
-        beats,
-        lyric: custom.lyrics?.[start + idx] || undefined,
-      })),
+      measures: slice.map((ch, idx) => {
+        const barNo = start + idx + 1;
+        return {
+          bar: barNo,
+          chord: ch,
+          roman: computeRomanForKey(ch, custom.key),
+          jianpu: buildJianpuGuide(ch, custom.key, beats, idx),
+          beats,
+          lyric: custom.lyrics?.[start + idx] || undefined,
+          melodyMidi: barMelodyMap.get(barNo),
+        };
+      }),
     });
   }
 
@@ -956,7 +978,7 @@ export function customSongToSongItem(custom: {
     key: custom.key,
     bpm: custom.bpm,
     timeSig: custom.timeSig,
-    capo: 0,
+    capo: custom.capo ?? 0,
     difficulty: 2,
     verified: false,
     hasLive: true,

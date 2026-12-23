@@ -506,9 +506,11 @@ export function buildHoloHand3D(
     const pickGeo = createPick3DGeo();
     disposables.push(pickGeo);
     pickMesh = new THREE.Mesh(pickGeo, mats.pickMat);
-    // Sleek glossy crimson teardrop pick protruding cleanly from thumb/index pinch toward the strings!
-    pickMesh.position.set(-0.22, 1.52, -0.18);
-    pickMesh.rotation.set(0.24, -0.12, 0.55);
+    // Sleek glossy crimson teardrop pick pinched cleanly between thumb pad & curled index side,
+    // angled ~24° flatter toward camera so the iconic crimson teardrop silhouette reads unmistakably!
+    pickMesh.position.set(0.32, 1.36, -0.22);
+    pickMesh.rotation.set(-0.34, 0.24, 0.16);
+    pickMesh.scale.set(1.18, 1.12, 1.0);
     thumb.dipPivot.add(pickMesh);
   }
 

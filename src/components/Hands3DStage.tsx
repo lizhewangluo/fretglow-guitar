@@ -239,8 +239,8 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     scene.add(leftHand.root);
 
     const rightHand = buildHoloHand3D('right', holoMats);
-    // Slightly more compact right hand (~0.92× of compact rig) matching delicate Douyin reference framing!
-    rightHand.root.scale.setScalar(0.92);
+    // Exact 0.90x scale matches 0.80cm string spacing 1:1 when angled at +47° across the soundhole!
+    rightHand.root.scale.setScalar(0.9);
     scene.add(rightHand.root);
 
     // Exact Pick Tip Marker attached directly to the sharp tip of the 3D pick for 0.00cm string alignment!
@@ -396,9 +396,9 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       leftCam.lookAt(a.leftCamX, -0.25, 0.0);
       leftCam.updateMatrixWorld();
 
-      const rightTiltY = a.angleMode === 'top' ? -0.3 : -2.5;
-      rightCam.position.set(G3D.SOUNDHOLE_X - 0.6 + dr.yaw * 4.2, rightTiltY + dr.pitch * 3.2, 16.0);
-      rightCam.lookAt(G3D.SOUNDHOLE_X - 0.6, -0.15, 0.0);
+      const rightTiltY = a.angleMode === 'top' ? 0.0 : 1.15;
+      rightCam.position.set(G3D.SOUNDHOLE_X - 0.5 + dr.yaw * 4.2, rightTiltY + dr.pitch * 3.2, 16.2);
+      rightCam.lookAt(G3D.SOUNDHOLE_X - 0.5, -0.05, 0.0);
       rightCam.updateMatrixWorld();
 
       // ---- 2. Active Fret Glow & Luminous Vibrating 3D Strings ----
@@ -544,30 +544,34 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       }
 
       if (a.usesPick) {
-        // Pose compact pick-grip posture first, then lock 3D pick tip DEAD-CENTER onto active string!
-        rightHand.root.position.set(G3D.SOUNDHOLE_X + 3.6, -4.4, 1.35);
-        rightHand.root.rotation.set(0.06, -0.14, 0.56 + a.rightStrumRot);
-        rightHand.wristPivot.rotation.set(0.22, 0.06, 0.04);
+        // Anatomically TRUE Right-Hand Pick Grip (Dorsal back facing camera, wrist entering from RIGHT/BOTTOM-RIGHT):
+        // Thumb sits on bottom-left (bass side) opposing curled Index; Middle/Ring/Pinky curl gently on upper-right treble side!
+        rightHand.root.position.set(G3D.SOUNDHOLE_X + 4.4, -3.4, 2.25);
+        rightHand.root.rotation.set(-0.08, -0.22, 1.06 + a.rightStrumRot);
+        rightHand.wristPivot.rotation.set(-0.14, 0.08, -0.04);
 
-        rightHand.fingers.thumb.mcpPivot.rotation.set(0.28, 0.22, -0.34);
-        rightHand.fingers.thumb.pipPivot.rotation.set(-0.32, 0, 0);
-        rightHand.fingers.thumb.dipPivot.rotation.set(-0.2, 0, 0);
+        // Thumb abducts OUTWARD left (+Z) with natural pronation (-Y) opposing curled Index to pinch the crimson pick!
+        rightHand.fingers.thumb.mcpPivot.rotation.set(-0.16, -0.46, 0.24);
+        rightHand.fingers.thumb.pipPivot.rotation.set(-0.24, 0, 0);
+        rightHand.fingers.thumb.dipPivot.rotation.set(-0.18, 0, 0);
 
-        rightHand.fingers.index.mcpPivot.rotation.set(0.24, 0, -0.18);
-        rightHand.fingers.index.pipPivot.rotation.set(-1.14, 0, 0);
-        rightHand.fingers.index.dipPivot.rotation.set(-0.74, 0, 0);
+        // Index curls tightly inward behind the pick to form a firm ergonomic pinch
+        rightHand.fingers.index.mcpPivot.rotation.set(-0.24, 0, 0.14);
+        rightHand.fingers.index.pipPivot.rotation.set(-1.26, 0, 0);
+        rightHand.fingers.index.dipPivot.rotation.set(-0.92, 0, 0);
 
-        rightHand.fingers.middle.mcpPivot.rotation.set(0.36, 0, -0.02);
-        rightHand.fingers.middle.pipPivot.rotation.set(-0.78, 0, 0);
-        rightHand.fingers.middle.dipPivot.rotation.set(-0.48, 0, 0);
+        // Middle, Ring, Pinky curl softly on upper-right (treble side, cleanly clear of both pick tip and divider!)
+        rightHand.fingers.middle.mcpPivot.rotation.set(-0.24, 0, 0.02);
+        rightHand.fingers.middle.pipPivot.rotation.set(-1.04, 0, 0);
+        rightHand.fingers.middle.dipPivot.rotation.set(-0.66, 0, 0);
 
-        rightHand.fingers.ring.mcpPivot.rotation.set(0.42, 0, 0.08);
-        rightHand.fingers.ring.pipPivot.rotation.set(-0.88, 0, 0);
-        rightHand.fingers.ring.dipPivot.rotation.set(-0.54, 0, 0);
+        rightHand.fingers.ring.mcpPivot.rotation.set(-0.34, 0, -0.09);
+        rightHand.fingers.ring.pipPivot.rotation.set(-1.14, 0, 0);
+        rightHand.fingers.ring.dipPivot.rotation.set(-0.72, 0, 0);
 
-        rightHand.fingers.pinky.mcpPivot.rotation.set(0.48, 0, 0.16);
-        rightHand.fingers.pinky.pipPivot.rotation.set(-0.98, 0, 0);
-        rightHand.fingers.pinky.dipPivot.rotation.set(-0.58, 0, 0);
+        rightHand.fingers.pinky.mcpPivot.rotation.set(-0.46, 0, -0.22);
+        rightHand.fingers.pinky.pipPivot.rotation.set(-1.28, 0, 0);
+        rightHand.fingers.pinky.dipPivot.rotation.set(-0.82, 0, 0);
 
         // Exact Closed-Loop Pick Tip Alignment -> 3D Crimson Pick Tip hits exact active string!
         rightHand.root.updateMatrixWorld(true);
@@ -581,38 +585,47 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
           (d.tipGlowMesh.material as THREE.MeshBasicMaterial).opacity = 0;
         });
       } else {
-        // Acoustic Fingerstyle Compact P-i-m-a Hand cleanly over lower-right side of soundhole!
-        const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, 0.4);
-        rightHand.root.position.set(G3D.SOUNDHOLE_X + 3.8, -4.6, 1.55);
-        rightHand.root.rotation.set(0.1, -0.16, 0.52);
-        rightHand.wristPivot.rotation.set(0.24, 0.1, 0.04);
+        // Anatomically TRUE Right-Hand Fingerstyle P-i-m-a Posture over Soundhole:
+        // Forearm enters from bottom-right at +48° so back of hand faces camera cleanly:
+        // Thumb (P) extends OUTWARD LEFT on bass strings (4/5/6弦) ahead of Index,
+        // Index (i) arches down onto 3弦 (+0.4), Middle (m) onto 2弦 (+1.2), Ring (a) onto 1弦 (+2.0), Pinky tucked top-right!
+        const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, -0.4);
+        const bassT = THREE.MathUtils.clamp((bassY - -2.0) / 1.6, 0, 1); // 0 = 6弦, 1 = 4弦
+        rightHand.root.position.set(G3D.SOUNDHOLE_X + 4.2, -3.5, 2.45);
+        rightHand.root.rotation.set(-0.08, -0.24, 0.84);
+        rightHand.wristPivot.rotation.set(-0.14, 0.06, -0.04);
 
-        const tPlunge = a.thumbStroke * 0.34;
-        rightHand.fingers.thumb.mcpPivot.rotation.set(0.18 - tPlunge, 0.2, -0.4);
-        rightHand.fingers.thumb.pipPivot.rotation.set(-0.22 - tPlunge * 0.3, 0, 0);
-        rightHand.fingers.thumb.dipPivot.rotation.set(-0.16, 0, 0);
+        const tPlunge = a.thumbStroke * 0.28;
+        // Positive mcpZ (+0.34..+0.54) abducts Thumb OUTWARD LEFT toward neck/bass strings (never folded into palm!)
+        const thumbSpread = THREE.MathUtils.lerp(0.54, 0.34, bassT);
+        rightHand.fingers.thumb.mcpPivot.rotation.set(-0.14 - tPlunge, -0.44, thumbSpread);
+        rightHand.fingers.thumb.pipPivot.rotation.set(-0.18 - tPlunge * 0.24, 0, 0);
+        rightHand.fingers.thumb.dipPivot.rotation.set(-0.14, 0, 0);
 
         const [cI, cM, cA] = a.fingerCurl;
-        rightHand.fingers.index.mcpPivot.rotation.set(0.42 - cI * 0.42, 0, -0.12);
-        rightHand.fingers.index.pipPivot.rotation.set(-0.84 - cI * 0.4, 0, 0);
-        rightHand.fingers.index.dipPivot.rotation.set(-0.58 - cI * 0.24, 0, 0);
+        // Steep classical/fingerstyle arch diving cleanly downward (-Z) into 3弦 / 2弦 / 1弦!
+        rightHand.fingers.index.mcpPivot.rotation.set(-0.16 - cI * 0.32, 0, 0.08);
+        rightHand.fingers.index.pipPivot.rotation.set(-1.14 - cI * 0.34, 0, 0);
+        rightHand.fingers.index.dipPivot.rotation.set(-0.72 - cI * 0.22, 0, 0);
 
-        rightHand.fingers.middle.mcpPivot.rotation.set(0.46 - cM * 0.42, 0, 0);
-        rightHand.fingers.middle.pipPivot.rotation.set(-0.88 - cM * 0.4, 0, 0);
-        rightHand.fingers.middle.dipPivot.rotation.set(-0.6 - cM * 0.24, 0, 0);
+        rightHand.fingers.middle.mcpPivot.rotation.set(-0.2 - cM * 0.32, 0, 0);
+        rightHand.fingers.middle.pipPivot.rotation.set(-1.18 - cM * 0.34, 0, 0);
+        rightHand.fingers.middle.dipPivot.rotation.set(-0.74 - cM * 0.22, 0, 0);
 
-        rightHand.fingers.ring.mcpPivot.rotation.set(0.5 - cA * 0.42, 0, 0.1);
-        rightHand.fingers.ring.pipPivot.rotation.set(-0.92 - cA * 0.4, 0, 0);
-        rightHand.fingers.ring.dipPivot.rotation.set(-0.62 - cA * 0.24, 0, 0);
+        rightHand.fingers.ring.mcpPivot.rotation.set(-0.24 - cA * 0.32, 0, -0.08);
+        rightHand.fingers.ring.pipPivot.rotation.set(-1.2 - cA * 0.34, 0, 0);
+        rightHand.fingers.ring.dipPivot.rotation.set(-0.76 - cA * 0.22, 0, 0);
 
-        rightHand.fingers.pinky.mcpPivot.rotation.set(0.56, 0, 0.2);
-        rightHand.fingers.pinky.pipPivot.rotation.set(-1.0, 0, 0);
-        rightHand.fingers.pinky.dipPivot.rotation.set(-0.64, 0, 0);
+        rightHand.fingers.pinky.mcpPivot.rotation.set(-0.44, 0, -0.25);
+        rightHand.fingers.pinky.pipPivot.rotation.set(-1.32, 0, 0);
+        rightHand.fingers.pinky.dipPivot.rotation.set(-0.82, 0, 0);
 
-        // Lock Thumb P tip cleanly onto exact active bass string (4弦 / 5弦 / 6弦)!
+        // Anchor Index (i) cleanly over 3弦 (+0.40) so m lands on 2弦 (+1.20), a on 1弦 (+2.00),
+        // and Thumb (P) lands cleanly to the left on bass strings (4弦/5弦/6弦)!
         rightHand.root.updateMatrixWorld(true);
-        rightHand.fingers.thumb.tipMarker.getWorldPosition(actualTip);
-        desiredTarget.set(G3D.SOUNDHOLE_X + 0.4, bassY, G3D.STRING_Z + 0.22);
+        rightHand.fingers.index.tipMarker.getWorldPosition(actualTip);
+        const anchorY = a.activeRightDigit === 'P' ? THREE.MathUtils.lerp(0.12, 0.56, bassT) : 0.4;
+        desiredTarget.set(G3D.SOUNDHOLE_X + 0.55, anchorY, G3D.STRING_Z + 0.24);
         tipErr.subVectors(desiredTarget, actualTip);
         rightHand.root.position.add(tipErr);
 

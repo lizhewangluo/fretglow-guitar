@@ -4,6 +4,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { guitarSynth, type GuitarVoice } from '../audio/guitarSynth';
 import type { ChartNotationMode } from '../utils/musicDegree';
 import type { DrillCategory } from '../data/drills';
+import type { TabNoteEvent } from '../data/curriculumTypes';
 import {
   DEFAULT_STORE_SETTINGS,
   fetchHomeworkList,
@@ -68,6 +69,8 @@ export interface CustomSong {
   timeSig: '4/4' | '3/4';
   chords: string[];
   lyrics?: string[];
+  capo?: number;
+  tabEvents?: TabNoteEvent[];
   createdAt: string;
 }
 

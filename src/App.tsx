@@ -51,6 +51,9 @@ const CoursesRewardsPage = lazy(() =>
 const CurriculumPage = lazy(() =>
   import('./pages/CurriculumPage').then((m) => ({ default: m.CurriculumPage }))
 );
+const TranscribePage = lazy(() =>
+  import('./pages/tools/TranscribePage').then((m) => ({ default: m.TranscribePage }))
+);
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -304,6 +307,7 @@ const AppContent: React.FC = () => {
               <Route path="/circle" element={<Navigate to="/tools/circle" replace />} />
               <Route path="/tools/theory" element={<TheoryPage />} />
               <Route path="/tools/sizing" element={<SizingPage />} />
+              <Route path="/tools/transcribe" element={<TranscribePage />} />
               <Route path="/courses" element={<CoursesRewardsPage />} />
               <Route path="/rewards" element={<CoursesRewardsPage />} />
               <Route path="/curriculum" element={<CurriculumPage />} />

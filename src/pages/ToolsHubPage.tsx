@@ -13,6 +13,7 @@ import {
   Clapperboard,
   ChevronDown,
   Swords,
+  AudioWaveform,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { ALL_CHORDS } from '../data/chords';
@@ -235,6 +236,41 @@ export const ToolsHubPage: React.FC = () => {
           </div>
         </button>
       </div>
+
+      {/* Featured Full-Width Studio Card: AI Audio-to-TAB Transcriber */}
+      <button
+        type="button"
+        data-testid="tools-transcribe-hero"
+        onClick={() => navigate('/tools/transcribe')}
+        className="w-full rounded-[22px] p-4 text-left text-white relative overflow-hidden am-card-lift active:scale-[0.985]"
+        style={{
+          background: 'linear-gradient(135deg, #4F46E5 0%, #7C3AED 52%, #EC4899 100%)',
+          boxShadow: '0 14px 28px -10px rgba(124, 58, 237, 0.48), inset 0 1px 0 rgba(255,255,255,0.32)',
+        }}
+      >
+        <AudioWaveform className="pointer-events-none absolute -right-2 -bottom-2 w-28 h-28 text-white/15" />
+        <div className="relative flex items-center gap-3.5">
+          <span className="w-12 h-12 rounded-[15px] bg-white/20 backdrop-blur-md inline-flex items-center justify-center shrink-0">
+            <AudioWaveform className="w-6 h-6 text-white" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-[17px] font-extrabold tracking-tight">
+                {t('智能扒谱工作台', 'Guitar Transcriber')}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-white/25 text-[10px] font-extrabold tracking-wide">
+                {t('新功能 · 免费', 'NEW · FREE')}
+              </span>
+            </div>
+            <div className="text-[12px] text-white/90 mt-0.5 leading-snug">
+              {t(
+                '传歌 / 录音自动识和弦与六线谱 · 0.5× 变速不变调 · 低音根音滤波 · A-B 循环精扒',
+                'Audio/Mic to Chords & 6-Line TAB · 0.5× pitch-locked slowdown · Bass Root EQ · A-B Loop'
+              )}
+            </div>
+          </div>
+        </div>
+      </button>
 
       <div>
         <div className="ios-section-header">{t('练琴常用助手', 'PRACTICE ESSENTIALS')}</div>

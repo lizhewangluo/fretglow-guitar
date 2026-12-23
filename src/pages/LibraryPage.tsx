@@ -18,6 +18,7 @@ import {
   BookOpen,
   Clapperboard,
   GraduationCap,
+  AudioWaveform,
 } from 'lucide-react';
 import { useApp } from '../services/appState';
 import { CURRICULUM_LESSONS } from '../data/curriculum';
@@ -259,14 +260,24 @@ export const LibraryPage: React.FC = () => {
           </div>
           <h1 className="ios-large-title mt-0.5">{t('曲谱库', 'Library')}</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setPosterOpen(true)}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent)] mb-0.5 active:scale-95 transition"
-        >
-          <Award className="w-3.5 h-3.5" />
-          <span>{t('打卡战报', 'Card')}</span>
-        </button>
+        <div className="flex items-center gap-1.5 mb-0.5">
+          <Link
+            to="/tools/transcribe"
+            data-testid="library-transcribe-pill"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-indigo-500/12 text-[12.5px] font-semibold text-indigo-600 dark:text-indigo-400 active:scale-95 transition"
+          >
+            <AudioWaveform className="w-3.5 h-3.5" />
+            <span>{t('智能扒谱', 'Transcribe')}</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setPosterOpen(true)}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--accent-soft)] text-[12.5px] font-semibold text-[var(--accent)] active:scale-95 transition"
+          >
+            <Award className="w-3.5 h-3.5" />
+            <span>{t('打卡战报', 'Card')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Elevated Apple Music Pill SearchBar */}
