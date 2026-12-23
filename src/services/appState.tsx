@@ -4,6 +4,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import {
   guitarSynth,
   type BandMixerState,
+  type BandScoreTrackId,
   type CountInVoiceMode,
   type GuitarVoice,
 } from '../audio/guitarSynth';
@@ -79,13 +80,14 @@ export interface CustomSong {
   createdAt: string;
 }
 
-export type PlayerViewMode = 'lyrics' | 'tab' | 'bass' | 'drums' | 'fretboard' | 'classic';
+export type PlayerViewMode = 'bandeng' | 'lyrics' | 'tab' | 'bass' | 'drums' | 'fretboard' | 'classic';
 
 export interface SongPerformancePreset {
   playKey: string;
   capo: number;
   bpm: number;
   viewMode: PlayerViewMode;
+  scoreTrack?: BandScoreTrackId;
   mixer: BandMixerState;
   splitClickChannel: boolean;
   countInVoice: CountInVoiceMode;

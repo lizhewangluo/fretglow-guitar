@@ -72,7 +72,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   const path = location.pathname;
   const isRootTab = ROOT_TAB_PATHS.has(path);
-  const isPracticeImmersive = path.startsWith('/practice/') || path.endsWith('/live');
+  const isPracticeStudio = path.startsWith('/practice/');
+  const isPracticeImmersive = isPracticeStudio || path.endsWith('/live');
+
+  // Bandeng-style full-bleed studio player on /practice/:id: no duplicate light header or overlapping 5-tab bar
+  if (isPracticeStudio) {
+    return (
+      <div className="min-h-[100dvh] h-[100dvh] w-full flex flex-col overflow-hidden bg-[#18191D]">
+        {children}
+      </div>
+    );
+  }
 
   const navMeta = getFallbackBackMeta(path, t);
   const prevEntry = historyStack.length >= 2 ? historyStack[historyStack.length - 2] : null;

@@ -248,6 +248,49 @@ html.dark .am-floating-dock {
   animation: am-vinyl-spin 12s linear infinite;
 }
 
+/* Bandeng-Style Dark Multi-Track Mixer Teal Fader Slider */
+input[type="range"].bandeng-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].bandeng-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  border: none;
+  transition: transform 120ms ease;
+}
+
+input[type="range"].bandeng-slider:active::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+input[type="range"].bandeng-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  border: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @keyframes am-eq-pulse {
   0%, 100% {
     transform: scaleY(0.32);

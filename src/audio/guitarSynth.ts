@@ -8,7 +8,8 @@ export type GuitarVoice = 'acoustic' | 'classical' | 'electric';
 export type MetronomeTone = 'wood' | 'mech' | 'rim' | 'cowbell' | 'hihat' | 'beep';
 export type MetronomeAccent = 'strong' | 'medium' | 'normal' | 'sub';
 export type BackingStyle = 'pop' | 'rock' | 'blues' | 'jazz';
-export type BandTrackId = 'guitar' | 'bass' | 'drums' | 'keys' | 'melody' | 'click';
+export type BandTrackId = 'melody' | 'guitar1' | 'guitar2' | 'drums' | 'bass' | 'keys' | 'click';
+export type BandScoreTrackId = 'melody' | 'guitar1' | 'guitar2' | 'drums' | 'bass' | 'keys';
 export type CountInVoiceMode = 'click' | 'zh' | 'en';
 
 export interface BandTrackChannel {
@@ -20,16 +21,17 @@ export interface BandTrackChannel {
 export type BandMixerState = Record<BandTrackId, BandTrackChannel>;
 
 export const DEFAULT_BAND_MIXER: BandMixerState = {
-  guitar: { volume: 0.88, muted: false, solo: false },
-  bass: { volume: 0.72, muted: false, solo: false },
-  drums: { volume: 0.76, muted: false, solo: false },
-  keys: { volume: 0.54, muted: false, solo: false },
-  melody: { volume: 0.45, muted: true, solo: false },
-  click: { volume: 0.72, muted: false, solo: false },
+  melody: { volume: 0.72, muted: false, solo: false },
+  guitar1: { volume: 0.88, muted: false, solo: false },
+  guitar2: { volume: 0.8, muted: false, solo: false },
+  drums: { volume: 0.78, muted: false, solo: false },
+  bass: { volume: 0.76, muted: false, solo: false },
+  keys: { volume: 0.64, muted: false, solo: false },
+  click: { volume: 0.68, muted: false, solo: false },
 };
 
 export interface BandMixerPreset {
-  id: 'full-band' | 'no-guitar' | 'drums-bass' | 'guitar-solo';
+  id: 'full-band' | 'no-guitar1' | 'no-guitar2' | 'drums-bass' | 'guitar-solo';
   labelZh: string;
   labelEn: string;
   descZh: string;
@@ -41,28 +43,45 @@ export const BAND_MIXER_PRESETS: BandMixerPreset[] = [
     id: 'full-band',
     labelZh: '全乐队伴奏',
     labelEn: 'Full Band',
-    descZh: '吉他+鼓+贝斯+键盘全开',
+    descZh: '主旋律+双吉他+鼓+贝斯+钢琴全开',
     state: {
-      guitar: { volume: 0.86, muted: false, solo: false },
+      melody: { volume: 0.72, muted: false, solo: false },
+      guitar1: { volume: 0.88, muted: false, solo: false },
+      guitar2: { volume: 0.8, muted: false, solo: false },
+      drums: { volume: 0.78, muted: false, solo: false },
       bass: { volume: 0.76, muted: false, solo: false },
-      drums: { volume: 0.8, muted: false, solo: false },
-      keys: { volume: 0.56, muted: false, solo: false },
-      melody: { volume: 0.48, muted: false, solo: false },
-      click: { volume: 0.65, muted: false, solo: false },
+      keys: { volume: 0.64, muted: false, solo: false },
+      click: { volume: 0.68, muted: false, solo: false },
     },
   },
   {
-    id: 'no-guitar',
-    labelZh: '消吉他跟弹',
-    labelEn: 'Guitar Minus-One',
-    descZh: '关吉他轨，自己当乐队主吉他',
+    id: 'no-guitar1',
+    labelZh: '消主音吉他1',
+    labelEn: 'Minus Lead Gtr1',
+    descZh: '关电吉他1，保留节奏吉他2与全乐队跟弹',
     state: {
-      guitar: { volume: 0.86, muted: true, solo: false },
-      bass: { volume: 0.84, muted: false, solo: false },
-      drums: { volume: 0.86, muted: false, solo: false },
-      keys: { volume: 0.64, muted: false, solo: false },
-      melody: { volume: 0.42, muted: true, solo: false },
-      click: { volume: 0.7, muted: false, solo: false },
+      melody: { volume: 0.56, muted: false, solo: false },
+      guitar1: { volume: 0.88, muted: true, solo: false },
+      guitar2: { volume: 0.82, muted: false, solo: false },
+      drums: { volume: 0.84, muted: false, solo: false },
+      bass: { volume: 0.82, muted: false, solo: false },
+      keys: { volume: 0.66, muted: false, solo: false },
+      click: { volume: 0.68, muted: false, solo: false },
+    },
+  },
+  {
+    id: 'no-guitar2',
+    labelZh: '消节奏吉他2',
+    labelEn: 'Minus Rhythm Gtr2',
+    descZh: '关电吉他2扫弦，自己弹节奏伴奏',
+    state: {
+      melody: { volume: 0.65, muted: false, solo: false },
+      guitar1: { volume: 0.82, muted: false, solo: false },
+      guitar2: { volume: 0.8, muted: true, solo: false },
+      drums: { volume: 0.84, muted: false, solo: false },
+      bass: { volume: 0.82, muted: false, solo: false },
+      keys: { volume: 0.62, muted: false, solo: false },
+      click: { volume: 0.68, muted: false, solo: false },
     },
   },
   {
@@ -71,38 +90,54 @@ export const BAND_MIXER_PRESETS: BandMixerPreset[] = [
     labelEn: 'Drums & Bass',
     descZh: '只留节奏组，练稳律动必备',
     state: {
-      guitar: { volume: 0.86, muted: true, solo: false },
-      bass: { volume: 0.88, muted: false, solo: false },
+      melody: { volume: 0.6, muted: true, solo: false },
+      guitar1: { volume: 0.86, muted: true, solo: false },
+      guitar2: { volume: 0.8, muted: true, solo: false },
       drums: { volume: 0.9, muted: false, solo: false },
-      keys: { volume: 0.5, muted: true, solo: false },
-      melody: { volume: 0.45, muted: true, solo: false },
-      click: { volume: 0.6, muted: false, solo: false },
+      bass: { volume: 0.88, muted: false, solo: false },
+      keys: { volume: 0.54, muted: true, solo: false },
+      click: { volume: 0.64, muted: false, solo: false },
     },
   },
   {
     id: 'guitar-solo',
-    labelZh: '独奏听细节',
-    labelEn: 'Solo Guitar',
-    descZh: '单独放大吉他与导奏听指法',
+    labelZh: '独奏双吉他',
+    labelEn: 'Solo Guitars',
+    descZh: '单独放大吉他声部听清指法细节',
     state: {
-      guitar: { volume: 0.96, muted: false, solo: true },
-      bass: { volume: 0.72, muted: false, solo: false },
-      drums: { volume: 0.76, muted: false, solo: false },
-      keys: { volume: 0.54, muted: false, solo: false },
-      melody: { volume: 0.55, muted: false, solo: false },
+      melody: { volume: 0.72, muted: false, solo: false },
+      guitar1: { volume: 0.94, muted: false, solo: true },
+      guitar2: { volume: 0.78, muted: false, solo: true },
+      drums: { volume: 0.78, muted: false, solo: false },
+      bass: { volume: 0.76, muted: false, solo: false },
+      keys: { volume: 0.64, muted: false, solo: false },
       click: { volume: 0.65, muted: false, solo: false },
     },
   },
 ];
 
-export function cloneBandMixer(src: BandMixerState = DEFAULT_BAND_MIXER): BandMixerState {
+/** Backward-compatible deep clone: migrates legacy v3.0 `{ guitar }` presets cleanly into `guitar1` + `guitar2`. */
+export function cloneBandMixer(
+  src?: Partial<BandMixerState> & { guitar?: BandTrackChannel }
+): BandMixerState {
+  const s = src ?? DEFAULT_BAND_MIXER;
+  const legacyGtr = 'guitar' in s ? s.guitar : undefined;
+  const pick = (id: BandTrackId, fallback?: BandTrackChannel): BandTrackChannel => {
+    const ch = s[id] ?? fallback ?? DEFAULT_BAND_MIXER[id];
+    return {
+      volume: typeof ch.volume === 'number' ? ch.volume : DEFAULT_BAND_MIXER[id].volume,
+      muted: Boolean(ch.muted),
+      solo: Boolean(ch.solo),
+    };
+  };
   return {
-    guitar: { ...src.guitar },
-    bass: { ...src.bass },
-    drums: { ...src.drums },
-    keys: { ...src.keys },
-    melody: { ...src.melody },
-    click: { ...src.click },
+    melody: pick('melody'),
+    guitar1: pick('guitar1', legacyGtr),
+    guitar2: pick('guitar2', legacyGtr),
+    drums: pick('drums'),
+    bass: pick('bass'),
+    keys: pick('keys'),
+    click: pick('click'),
   };
 }
 
@@ -290,8 +325,8 @@ class GuitarSynthEngine {
         this.masterGain.connect(bandOut);
       }
 
-      // Initialize 6 independent Band Mixer Track Buses
-      const ids: BandTrackId[] = ['guitar', 'bass', 'drums', 'keys', 'melody', 'click'];
+      // Initialize 7 independent Band Mixer Track Buses (Melody + Guitar1 Lead + Guitar2 Rhythm + Drums + Bass + Piano + Click)
+      const ids: BandTrackId[] = ['melody', 'guitar1', 'guitar2', 'drums', 'bass', 'keys', 'click'];
       for (const id of ids) {
         const g = this.ctx.createGain();
         g.connect(id === 'click' ? this.clickMasterGain : this.masterGain);
@@ -577,6 +612,7 @@ class GuitarSynthEngine {
       voice?: GuitarVoice;
       muted?: boolean;
       pan?: number;
+      track?: 'guitar1' | 'guitar2';
     }
   ): void {
     const voice = options?.voice ?? this.voice;
@@ -585,6 +621,7 @@ class GuitarSynthEngine {
     const volume = options?.volume ?? 0.72;
     const muted = options?.muted ?? false;
     const pan = options?.pan;
+    const trackBusId: BandTrackId = options?.track ?? 'guitar1';
 
     this.withRunningContext((ctx) => {
       const startTime = ctx.currentTime + delaySec;
@@ -605,7 +642,7 @@ class GuitarSynthEngine {
       src.connect(bodyFilter);
       bodyFilter.connect(gain);
 
-      const target = this.getTrackBus('guitar');
+      const target = this.getTrackBus(trackBusId);
       if (typeof ctx.createStereoPanner === 'function' && pan !== undefined && !this.splitClickChannel) {
         try {
           const panner = ctx.createStereoPanner();
@@ -626,7 +663,7 @@ class GuitarSynthEngine {
   public playStringFret(
     stringIndex: number, // 0 = 6E (low), 5 = 1E (high)
     fret: number,
-    options?: { delaySec?: number; volume?: number; voice?: GuitarVoice; muted?: boolean }
+    options?: { delaySec?: number; volume?: number; voice?: GuitarVoice; muted?: boolean; track?: 'guitar1' | 'guitar2' }
   ): void {
     const base = OPEN_STRING_MIDI[stringIndex] ?? 40;
     const pan = ((stringIndex - 2.5) / 3) * 0.25;
@@ -643,6 +680,8 @@ class GuitarSynthEngine {
       delaySec?: number;
       capo?: number;
       mutedStringIndex?: number;
+      track?: 'guitar1' | 'guitar2';
+      mutedAll?: boolean;
     }
   ): void {
     const dir = options?.direction ?? 'down';
@@ -656,12 +695,13 @@ class GuitarSynthEngine {
     for (const sIdx of indices) {
       const fret = frets[sIdx];
       if (fret === undefined || fret < 0) continue;
-      const isMutedDemo = options?.mutedStringIndex === sIdx;
+      const isMutedDemo = options?.mutedAll || options?.mutedStringIndex === sIdx;
       this.playStringFret(sIdx, fret + capo, {
         delaySec: baseDelay + step * spread,
         volume: vol * (dir === 'down' ? 1 - step * 0.035 : 0.94),
         voice: options?.voice,
         muted: isMutedDemo,
+        track: options?.track,
       });
       step++;
     }
@@ -1003,9 +1043,9 @@ class GuitarSynthEngine {
   }
 
   /**
-   * Full 6-Track Virtual Band Step Engine (Drums + Electric Bass + Rhodes Keys + Melody Guide):
-   * Every instrument routes to its own real-time Band Mixer GainNode (`drums`, `bass`, `keys`, `melody`),
-   * so users can mute/solo/mix any stem live (e.g. "Guitar Minus-One" band karaoke!).
+   * Full 7-Track Virtual Band Step Engine (Melody + Guitar 1 Lead + Guitar 2 Rhythm + Drums + Electric Bass + Piano):
+   * Every instrument routes to its own real-time Band Mixer GainNode (`melody`, `guitar1`, `guitar2`, `drums`, `bass`, `keys`),
+   * matching Bandeng Music's independent stem mixing (mute/solo/fader per instrument).
    */
   public playBandBeat(params: {
     rootMidi: number;
@@ -1015,6 +1055,10 @@ class GuitarSynthEngine {
     isMinor?: boolean;
     isSectionStart?: boolean;
     beatSec?: number;
+    chordFrets?: readonly number[];
+    capo?: number;
+    melodyNoteMidi?: number | null;
+    isRestBar?: boolean;
   }): void {
     const {
       rootMidi,
@@ -1024,7 +1068,57 @@ class GuitarSynthEngine {
       isMinor = false,
       isSectionStart = false,
       beatSec = 0.65,
+      chordFrets,
+      capo = 0,
+      melodyNoteMidi,
+      isRestBar = false,
     } = params;
+
+    // ---- 0. RHYTHM GUITAR 2 TRACK (Electric/Acoustic Chord Comping & Strum on its own `guitar2` bus!) ----
+    if (chordFrets && this.getEffectiveTrackGain('guitar2') > 0.005) {
+      const g2Voice: GuitarVoice = style === 'rock' || style === 'blues' ? 'electric' : this.voice;
+      if (style === 'rock') {
+        // Driving 8th-note rhythm guitar chugs + accented downstrokes
+        this.strumChord(chordFrets, {
+          direction: 'down',
+          spreadSec: 0.012,
+          volume: beatInBar === 0 || beatInBar === 2 ? 0.36 : 0.24,
+          voice: g2Voice,
+          capo,
+          track: 'guitar2',
+          mutedAll: beatInBar === 1 || beatInBar === 3,
+        });
+        this.strumChord(chordFrets, {
+          direction: 'up',
+          spreadSec: 0.012,
+          delaySec: beatSec * 0.5,
+          volume: 0.2,
+          voice: g2Voice,
+          capo,
+          track: 'guitar2',
+          mutedAll: beatInBar !== 3,
+        });
+      } else if (beatsPerBar === 3) {
+        if (beatInBar === 0) {
+          this.strumChord(chordFrets, { direction: 'down', spreadSec: 0.018, volume: 0.34, voice: g2Voice, capo, track: 'guitar2' });
+        } else {
+          this.strumChord(chordFrets, { direction: 'up', spreadSec: 0.016, volume: 0.22, voice: g2Voice, capo, track: 'guitar2' });
+        }
+      } else {
+        // Pop / Folk / Jazz groove comping (Beat 1 down, Beat 2+ up, Beat 3 chuck/down, Beat 4+ up)
+        if (beatInBar === 0) {
+          this.strumChord(chordFrets, { direction: 'down', spreadSec: 0.02, volume: 0.34, voice: g2Voice, capo, track: 'guitar2' });
+        } else if (beatInBar === 1) {
+          this.strumChord(chordFrets, { direction: 'down', spreadSec: 0.014, volume: 0.22, voice: g2Voice, capo, track: 'guitar2', mutedAll: true });
+          this.strumChord(chordFrets, { direction: 'up', spreadSec: 0.016, delaySec: beatSec * 0.5, volume: 0.24, voice: g2Voice, capo, track: 'guitar2' });
+        } else if (beatInBar === 2) {
+          this.strumChord(chordFrets, { direction: 'up', spreadSec: 0.016, delaySec: beatSec * 0.5, volume: 0.24, voice: g2Voice, capo, track: 'guitar2' });
+        } else if (beatInBar === 3) {
+          this.strumChord(chordFrets, { direction: 'down', spreadSec: 0.016, volume: 0.26, voice: g2Voice, capo, track: 'guitar2' });
+          this.strumChord(chordFrets, { direction: 'up', spreadSec: 0.015, delaySec: beatSec * 0.5, volume: 0.22, voice: g2Voice, capo, track: 'guitar2' });
+        }
+      }
+    }
 
     this.withRunningContext((ctx) => {
       const t = ctx.currentTime;
@@ -1201,24 +1295,38 @@ class GuitarSynthEngine {
         }
       }
 
-      // ---- 4. LEAD MELODY GUIDE TRACK (Soft chord-tone vocal melody cue) ----
-      if (this.getEffectiveTrackGain('melody') > 0.005) {
+      // ---- 4. LEAD MELODY GUIDE TRACK (Silent during vocal rest bars like Intro `0 0 0 0`!) ----
+      if (!isRestBar && this.getEffectiveTrackGain('melody') > 0.005) {
         const melodyStep = isMinor ? [12, 15, 19, 15] : [12, 16, 19, 16];
         const semi = melodyStep[beatInBar % melodyStep.length];
-        let mMidi = rootMidi + semi;
+        let mMidi =
+          typeof melodyNoteMidi === 'number' && melodyNoteMidi > 0
+            ? melodyNoteMidi
+            : rootMidi + semi;
         while (mMidi < 64) mMidi += 12;
-        while (mMidi > 79) mMidi -= 12;
+        while (mMidi > 81) mMidi -= 12;
         const osc = ctx.createOscillator();
+        const overtone = ctx.createOscillator();
         const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(midiToFreq(mMidi, this.a4), t);
+        const og = ctx.createGain();
+        osc.type = 'triangle';
+        overtone.type = 'sine';
+        const f = midiToFreq(mMidi, this.a4);
+        osc.frequency.setValueAtTime(f, t);
+        overtone.frequency.setValueAtTime(f * 2, t);
+        og.gain.setValueAtTime(0.05, t);
+        og.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
         g.gain.setValueAtTime(0.001, t);
-        g.gain.linearRampToValueAtTime(0.16, t + 0.012);
-        g.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.55, beatSec * 0.85));
+        g.gain.linearRampToValueAtTime(0.2, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.58, beatSec * 0.88));
         osc.connect(g);
+        overtone.connect(og);
+        og.connect(g);
         g.connect(melodyBus);
         osc.start(t);
-        osc.stop(t + Math.min(0.58, beatSec * 0.9));
+        overtone.start(t);
+        osc.stop(t + Math.min(0.62, beatSec * 0.92));
+        overtone.stop(t + 0.2);
       }
     });
   }
