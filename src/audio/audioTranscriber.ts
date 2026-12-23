@@ -15,6 +15,7 @@ import { detectPitchYIN } from './pitchDetector';
 import { midiToFreq, OPEN_STRING_MIDI } from './guitarSynth';
 import { CHROMATIC_SHARP } from '../data/musicTheory';
 import type { TabNoteEvent } from '../data/curriculumTypes';
+import { extractAudioFromVideo, isIsoBmffContainer } from './videoAudioExtractor';
 
 export type FretPositionPref = 'open' | 'mid' | 'high';
 export type TranscribeDemoId = 'canon-arp' | 'pop-1645' | 'pentatonic-solo';
@@ -130,35 +131,113 @@ function downsampleMono(
   return { data: out, sr: targetRate };
 }
 
-/** Decode user uploaded audio/video File or Blob into Web Audio AudioBuffer */
+function decodeArrayBufferWithWebAudio(ctx: AudioContext, arr: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    let settled = false;
+    const ok = (buf: AudioBuffer) => {
+      if (!settled) {
+        settled = true;
+        resolve(buf);
+      }
+    };
+    const fail = (err: unknown) => {
+      if (!settled) {
+        settled = true;
+        reject(err instanceof Error ? err : new Error('音频解码失败'));
+      }
+    };
+    try {
+      const p = ctx.decodeAudioData(arr.slice(0), ok, fail);
+      if (p && typeof p.then === 'function') {
+        p.then(ok, fail);
+      }
+    } catch (err) {
+      fail(err);
+    }
+  });
+}
+
+/**
+ * Decode user uploaded audio/video File or Blob into Web Audio AudioBuffer.
+ *
+ * iPhone `.mov` / `.mp4` / Screen Recording support:
+ * - Sniffs the first 32 bytes BEFORE allocating full file RAM!
+ * - For QuickTime `.mov` & `.mp4` videos, extracts ONLY the audio track via pure-TS chunk-sliced ISOBMFF demuxer
+ *   (AAC -> hardware-decodable ADTS `.aac` + clean audio-only `.m4a` fallback; PCM -> standard 16-bit WAV),
+ *   fixing iOS Safari / WKWebView `EncodingError` and avoiding OOM crashes on large 4K videos.
+ */
 export async function decodeAudioFileToBuffer(file: Blob): Promise<AudioBuffer> {
-  const arr = await file.arrayBuffer();
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();
+
   try {
-    const decoded = await new Promise<AudioBuffer>((resolve, reject) => {
-      const p = ctx.decodeAudioData(
-        arr.slice(0),
-        (buf) => resolve(buf),
-        (err) => reject(err ?? new Error('音频解码失败'))
-      );
-      if (p && typeof p.then === 'function') {
-        p.then(resolve).catch(reject);
+    const sniff = await isIsoBmffContainer(file);
+
+    // Fast path for iPhone `.mov` / `.mp4` / `.m4v` video containers:
+    // Extract ONLY the tiny audio track first (zero full-video RAM spike, works natively on iOS Safari!).
+    if (sniff.isVideoPreferred) {
+      let silentVideoDetected = false;
+      try {
+        const extracted = await extractAudioFromVideo(file);
+        if (extracted.hasMoov && !extracted.hasAudioTrack) {
+          silentVideoDetected = true;
+        }
+        for (const cand of extracted.candidates) {
+          try {
+            return await decodeArrayBufferWithWebAudio(ctx, cand.buffer);
+          } catch {
+            // Try next candidate (e.g., ADTS AAC -> clean audio-only M4A)
+          }
+        }
+      } catch {
+        // Fall through to native decode attempt if file size is safe
       }
-    });
-    return decoded;
+      if (silentVideoDetected) {
+        throw new Error('该视频不含声音轨道（可能是静音录屏），请导入带声音的视频或 MP3 / M4A 音频');
+      }
+    }
+
+    // Standard native Web Audio decode for MP3 / WAV / M4A / OGG / FLAC / WebM (skip if huge video > 80 MB)
+    if (file.size <= 80 * 1024 * 1024) {
+      try {
+        const arr = await file.arrayBuffer();
+        return await decodeArrayBufferWithWebAudio(ctx, arr);
+      } catch (nativeErr) {
+        // Fallback: if this was an `.m4a` / `.mp4` / `.mov` that native WebKit rejected, try our ISOBMFF extractor!
+        if (sniff.isIso && !sniff.isVideoPreferred) {
+          const extracted = await extractAudioFromVideo(file);
+          if (extracted.hasMoov && !extracted.hasAudioTrack) {
+            throw new Error('该视频不含声音轨道（可能是静音录屏），请导入带声音的视频或 MP3 / M4A 音频');
+          }
+          for (const cand of extracted.candidates) {
+            try {
+              return await decodeArrayBufferWithWebAudio(ctx, cand.buffer);
+            } catch {
+              // continue trying remaining candidates
+            }
+          }
+        }
+        throw nativeErr;
+      }
+    }
+
+    throw new Error('未在视频中检测到可解码音轨，请确认视频包含声音或另存为 MP3 / M4A / MP4');
   } finally {
     void ctx.close().catch(() => {});
   }
 }
 
-/** Encode an AudioBuffer into a standard 16-bit PCM WAV Blob (for pitch-preserving <audio> slow-down) */
+/** Encode an AudioBuffer into a standard 16-bit PCM WAV Blob (for pitch-preserving <audio> slow-down).
+ * Caps duration at 180s and gently downsamples long >60s 48kHz stereo buffers to 24kHz to stay mobile-RAM safe. */
 export function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
   const numChannels = Math.min(2, Math.max(1, buffer.numberOfChannels));
-  const sampleRate = buffer.sampleRate;
-  const length = buffer.length;
+  const srcRate = buffer.sampleRate;
+  const maxSrcLen = Math.min(buffer.length, Math.floor(180 * srcRate));
+  const stride = maxSrcLen / srcRate > 60 && srcRate >= 40000 ? 2 : 1;
+  const sampleRate = Math.round(srcRate / stride);
+  const length = Math.floor(maxSrcLen / stride);
   const bytesPerSample = 2;
   const blockAlign = numChannels * bytesPerSample;
   const dataSize = length * blockAlign;
@@ -190,8 +269,9 @@ export function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
 
   let offset = 44;
   for (let i = 0; i < length; i++) {
+    const srcIdx = i * stride;
     for (let c = 0; c < numChannels; c++) {
-      const sample = Math.max(-1, Math.min(1, channels[c][i]));
+      const sample = Math.max(-1, Math.min(1, channels[c][srcIdx]));
       view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
       offset += 2;
     }

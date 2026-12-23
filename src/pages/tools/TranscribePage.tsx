@@ -359,29 +359,35 @@ export const TranscribePage: React.FC = () => {
     }, 20);
   };
 
-  // 1) Import local MP3 / WAV / M4A / MP4 file
+  // 1) Import local MP3 / WAV / M4A / MP4 / iPhone MOV file
   const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
     setAnalyzing(true);
     setErrorMsg(null);
-    setStatusMsg(t(`正在解码 ${file.name}…`, `Decoding ${file.name}…`));
+    const isVideo = /\.(mov|mp4|m4v|3gp)$/i.test(file.name) || file.type.startsWith('video/');
+    setStatusMsg(
+      isVideo
+        ? t(`正在从视频提取音轨 ${file.name}…`, `Extracting audio track from ${file.name}…`)
+        : t(`正在解码 ${file.name}…`, `Decoding ${file.name}…`)
+    );
     try {
       const buf = await decodeAudioFileToBuffer(file);
       const baseName = file.name.replace(/\.[^.]+$/, '');
       loadAndTranscribeBuffer(buf, {
         titleZh: baseName,
         titleEn: baseName,
-        artist: t('本地音频扒谱', 'Audio Upload'),
-        sourceLabel: t('本地音频解析完成', 'Decoded Audio'),
+        artist: isVideo ? t('视频提音扒谱', 'Video Audio') : t('本地音频扒谱', 'Audio Upload'),
+        sourceLabel: isVideo ? t('视频音轨提取并扒谱完成', 'Video Audio Transcribed') : t('本地音频解析完成', 'Decoded Audio'),
       });
     } catch (err) {
       setAnalyzing(false);
+      setStatusMsg(null);
       setErrorMsg(
         err instanceof Error
-          ? `${t('无法解码该音频格式：', 'Could not decode audio: ')}${err.message}`
-          : t('音频文件解码失败，请尝试 MP3 / WAV / M4A', 'Failed to decode file — try MP3/WAV/M4A')
+          ? `${t('无法解码该音视频格式：', 'Could not decode media: ')}${err.message}`
+          : t('音视频文件解码失败，请确认文件含有效音轨或尝试 MP3 / M4A / MP4 / MOV', 'Failed to decode media — check audio track or try MP3/M4A/MP4/MOV')
       );
     }
   };
@@ -850,7 +856,7 @@ export const TranscribePage: React.FC = () => {
           >
             <input
               type="file"
-              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.flac,.mp4"
+              accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov,.m4v,.3gp"
               onChange={(e) => void handleAudioFileUpload(e)}
               className="hidden"
             />
@@ -862,7 +868,7 @@ export const TranscribePage: React.FC = () => {
                 {t('导入本地音频 / 视频', 'Import Audio / Video')}
               </div>
               <div className="text-[11.5px] text-[var(--text-muted)] truncate">
-                {t('支持 MP3 / WAV / M4A / MP4 · 纯本地解析', 'MP3, WAV, M4A, MP4 · 100% local')}
+                {t('支持 MP3 / WAV / M4A / MP4 / MOV · 本地秒抽音轨', 'MP3, WAV, M4A, MP4, MOV · 100% local')}
               </div>
             </div>
           </label>
