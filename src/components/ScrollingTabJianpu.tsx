@@ -231,15 +231,18 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
       return;
     }
 
-    // Smooth continuous sweep synchronized with the current event's start beat and BPM
-    const startCol = layout.cols[activeIdxRef.current] || layout.cols[0];
+    // Smooth continuous sweep synchronized with the current event's start beat and BPM.
+    // Re-anchoring on activeIdx guarantees zero drift even under heavy WebGL frames!
+    const startCol = layout.cols[activeIdx] || layout.cols[0];
     const originBeat = startCol ? startCol.startBeat : 0;
     const startPerf = performance.now();
     const beatsPerMs = Math.max(40, Math.min(180, bpm)) / 60000;
+    // Keep smooth red playhead gliding cleanly inside the active beat's zone (never visually jumping onto the next beat before it sounds!)
+    const maxBeatAdvance = startCol ? Math.max(0.15, startCol.ev.beats * 0.78) : 0.78;
     let rafId = 0;
 
     const tick = (now: number) => {
-      const elapsedBeats = (now - startPerf) * beatsPerMs;
+      const elapsedBeats = Math.min(maxBeatAdvance, (now - startPerf) * beatsPerMs);
       const curBeat = loopRange
         ? layout.loopStartBeat + ((Math.max(0, originBeat - layout.loopStartBeat) + elapsedBeats) % layout.loopBeats)
         : (originBeat + elapsedBeats) % layout.totalBeats;
@@ -261,7 +264,7 @@ export const ScrollingTabJianpu: React.FC<ScrollingTabJianpuProps> = ({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [playing, bpm, playEpoch, layout, PX_PER_BEAT, loopRange]);
+  }, [playing, activeIdx, bpm, playEpoch, layout, PX_PER_BEAT, loopRange]);
 
   // Keep playhead & scroll synced when user taps a note while paused
   useEffect(() => {

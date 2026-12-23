@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Eye, EyeOff, Hand, User } from 'lucide-react';
 import type { GuitarVoice } from '../audio/guitarSynth';
 import { FINGER_COLORS } from '../data/musicTheory';
-import { RealHandsFretboardCanvas } from './RealHandsFretboardCanvas';
+
+const Hands3DStage = lazy(() => import('./Hands3DStage'));
 
 export type RightHandActionKind =
   | 'idle'
@@ -497,7 +498,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="px-2 py-0.5 rounded-full bg-[#FA2D48] text-white font-bold inline-flex items-center gap-1 shrink-0 shadow-xs">
             {isHandsOnly ? <Hand className="w-2.5 h-2.5" /> : <Sparkles className="w-2.5 h-2.5" />}
-            {isHandsOnly ? t('真人指型特写', 'Real Hands') : t('小音老师', 'XiaoYin')}
+            {isHandsOnly ? t('3D 全息手型', '3D Holo Hands') : t('小音老师', 'XiaoYin')}
           </span>
           {(chordName || activeFretSummaryZh) && (
             <span
@@ -534,7 +535,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
             }`}
           >
             {isHandsOnly ? <User className="w-2.5 h-2.5" /> : <Hand className="w-2.5 h-2.5" />}
-            <span>{isHandsOnly ? t('全景', 'Full') : t('真人指型', 'Hands')}</span>
+            <span>{isHandsOnly ? t('全景', 'Full') : t('3D手型', '3D Hands')}</span>
           </button>
           <button
             type="button"
@@ -552,21 +553,29 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       </div>
 
       {/* =================================================================== */}
-      {/* VIEW 1: PHOTOREALISTIC 60FPS REAL-HANDS MACRO STAGE (演奏时自动启用!) */}
+      {/* VIEW 1: TRUE 3D MODELED HANDS & GUITAR STAGE (Three.js WebGL 60fps) */}
       {/* =================================================================== */}
       {isHandsOnly ? (
-        <RealHandsFretboardCanvas
-          guitarType={guitarType}
-          playing={playing}
-          activeNotes={activeNotes}
-          pluckedStrings={pluckedStrings}
-          rightAction={rightAction}
-          actionTrigger={actionTrigger}
-          isBarre={isBarre}
-          compact={compact}
-          lang={lang}
-          t={t}
-        />
+        <Suspense
+          fallback={
+            <div className={`w-full ${compact ? 'h-[176px]' : 'h-[224px]'} flex items-center justify-center text-[11.5px] font-bold text-slate-300 bg-slate-950/60`}>
+              {t('正在加载 3D 真人手型舞台…', 'Loading 3D Hands Stage…')}
+            </div>
+          }
+        >
+          <Hands3DStage
+            guitarType={guitarType}
+            playing={playing}
+            activeNotes={activeNotes}
+            pluckedStrings={pluckedStrings}
+            rightAction={rightAction}
+            actionTrigger={actionTrigger}
+            isBarre={isBarre}
+            compact={compact}
+            lang={lang}
+            t={t}
+          />
+        </Suspense>
       ) : (
         /* =================================================================== */
         /* VIEW 2: FULL ANIME GIRL TEACHER "小音老师" PREVIEW STAGE            */

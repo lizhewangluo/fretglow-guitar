@@ -1474,7 +1474,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
               </div>
             )}
 
-            {/* Clickable Chord Pills */}
+            {/* Clickable Chord Pills (compact during playback so all 6 chords sit cleanly above sticky dock!) */}
             <div className="flex flex-wrap gap-1.5">
               {preset.chords.map((item, idx) => {
                 const isSel = idx === chordIdx % preset.chords.length;
@@ -1492,7 +1492,7 @@ export const LessonPracticeStage: React.FC<LessonPracticeStageProps> = ({ lesson
                         guitarSynth.strumChord(chObj.frets, { spreadSec: 0.022, volume: 0.68, voice: loopVoice });
                       }
                     }}
-                    className={`px-3 py-1.5 rounded-[11px] text-[12px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+                    className={`${playing ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-[12px]'} rounded-[10px] font-bold inline-flex items-center gap-1 transition-all active:scale-95 ${
                       isSel
                         ? 'bg-[var(--accent)] text-white shadow-xs'
                         : 'bg-[var(--bg-soft)] text-[var(--text-primary)]'
