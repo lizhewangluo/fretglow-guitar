@@ -1,4 +1,4 @@
-# 指板光 FretGlow (`v2.8.3`) — 智能吉他视觉练习助手（Web PWA + Android APK + iOS IPA）
+# 指板光 FretGlow (`v2.8.4`) — 智能吉他视觉练习助手（Web PWA + Android APK + iOS IPA）
 
 面向全国吉他零基础学习者、少儿启蒙与自学者打造的全能练琴与系统教学应用（佳茵乐器教研出品）。采用克制直观的**录音室浅色 + 纯粹 OLED 深色双主题**、**三琴 Karplus-Strong 物理建模原声引擎**（民谣钢弦 / 古典尼龙 / 电吉他）与 **YIN 实时麦克风音高检测**，一套代码同步支持 Web PWA、Android APK 与 iOS IPA 三端分发。
 
