@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Eye, EyeOff, Hand, User } from 'lucide-react';
 import type { GuitarVoice } from '../audio/guitarSynth';
 import { FINGER_COLORS } from '../data/musicTheory';
+import { RealHandsFretboardCanvas } from './RealHandsFretboardCanvas';
 
 export type RightHandActionKind =
   | 'idle'
@@ -31,7 +32,7 @@ export interface ActiveGuitarNote {
 export interface CartoonGuitaristStageProps {
   /** Acoustic / Classical uses wooden dreadnought; Electric uses sky-blue Strat */
   guitarType: GuitarVoice;
-  /** Whether playback is actively running (auto-switches into Hands-Only Close-Up with fret labels!) */
+  /** Whether playback is actively running (auto-switches into Realistic Hands Close-Up with fret labels!) */
   playing: boolean;
   /** Current tempo in BPM for natural head groove & ponytail follow-through */
   bpm: number;
@@ -59,7 +60,7 @@ export interface CartoonGuitaristStageProps {
 }
 
 // =====================================================================
-// GEOMETRY A: FULL-TEACHER PREVIEW STAGE (viewBox="0 0 520 262")
+// FULL-TEACHER PREVIEW STAGE GEOMETRY (viewBox="0 0 520 262")
 // =====================================================================
 const FULL_NUT_X = 456;
 const FULL_BRIDGE_X = 148;
@@ -68,35 +69,18 @@ const FULL_NECK_BOTTOM_Y = 218;
 const FULL_STRING_YS = [181, 188, 195, 202, 209, 216] as const;
 const FULL_RIGHT_ELBOW_X = 134;
 const FULL_RIGHT_ELBOW_Y = 174;
-
-// =====================================================================
-// GEOMETRY B: HANDS-ONLY MACRO CLOSE-UP STAGE (viewBox="0 0 560 198")
-// Used automatically during active playback ("演奏时只显示左右手 标明品位")
-// =====================================================================
-const HANDS_BRIDGE_X = 48;
-const HANDS_NUT_X = 500;
-const HANDS_NECK_LEFT_X = 198;
-const HANDS_NECK_TOP_Y = 50;
-const HANDS_NECK_BOTTOM_Y = 128;
-const HANDS_STRING_YS = [57, 70, 83, 96, 109, 122] as const; // 13px crisp string pitch (6E top -> 1e bottom)
-const HANDS_MID_Y = 89.5;
-const HANDS_RIGHT_ELBOW_X = 36;
-const HANDS_RIGHT_ELBOW_Y = 89.5;
-const HANDS_PICK_RADIUS = 112; // Exact pivot (36,89.5) -> pick/thumb tip (148,89.5)
-
 const STRING_WIDTHS_FULL = [2.4, 2.05, 1.75, 1.45, 1.15, 0.9] as const;
-const STRING_WIDTHS_HANDS = [2.9, 2.45, 2.05, 1.7, 1.35, 1.05] as const;
 
-function makeFretX(fret: number, nutX: number, neckSpan: number, maxFrets = 12, decay = 0.935): number {
+function makeFretX(fret: number, nutX: number, neckSpan: number, maxFrets = 14): number {
   const clamped = Math.max(0, Math.min(maxFrets, fret));
   if (clamped === 0) return nutX;
-  const ratio = 1 - Math.pow(decay, clamped);
-  const maxRatio = 1 - Math.pow(decay, maxFrets);
+  const ratio = 1 - Math.pow(0.935, clamped);
+  const maxRatio = 1 - Math.pow(0.935, maxFrets);
   return nutX - (ratio / maxRatio) * neckSpan;
 }
 
 function fullFretToX(f: number): number {
-  return makeFretX(f, FULL_NUT_X, 192, 14, 0.935);
+  return makeFretX(f, FULL_NUT_X, 192, 14);
 }
 function fullFretPressX(f: number): number {
   if (f <= 0) return FULL_NUT_X - 4;
@@ -105,23 +89,7 @@ function fullFretPressX(f: number): number {
   return wF + (wP - wF) * 0.34;
 }
 
-function handsFretToX(f: number): number {
-  return makeFretX(f, HANDS_NUT_X, HANDS_NUT_X - HANDS_NECK_LEFT_X, 12, 0.945);
-}
-function handsFretPressX(f: number): number {
-  if (f <= 0) return HANDS_NUT_X + 12;
-  const wF = handsFretToX(f);
-  const wP = handsFretToX(f - 1);
-  return wF + (wP - wF) * 0.38;
-}
-function handsFretCenterX(f: number): number {
-  if (f <= 0) return HANDS_NUT_X + 12;
-  return (handsFretToX(f) + handsFretToX(f - 1)) * 0.5;
-}
-
 const FULL_FRET_WIRE_XS = Array.from({ length: 13 }, (_, i) => fullFretToX(i));
-const HANDS_FRET_WIRE_XS = Array.from({ length: 13 }, (_, i) => handsFretToX(i));
-const FRET_LABELS_1_TO_12 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
 function splitSpeechLines(text: string, maxUnitsPerLine: number): [string, string] {
   const clean = text.trim();
@@ -170,7 +138,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [blinking, setBlinking] = useState(false);
-  // Default camera: automatically enters Hands-Only Close-Up when playing; user can manually toggle anytime!
+  // Automatically switches to Realistic Hands Close-Up when playing; user can toggle anytime!
   const [manualCamera, setManualCamera] = useState<'auto' | 'hands' | 'full'>('auto');
 
   const isHandsOnly = manualCamera === 'hands' || (manualCamera === 'auto' && playing);
@@ -185,21 +153,19 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
   const strumTrailRef = useRef<SVGPathElement | null>(null);
   const pickRippleRef = useRef<SVGCircleElement | null>(null);
 
-  const rightRotRef = useRef<number>(0);
-  const rightTargetRotRef = useRef<number>(0);
-  const rightRestRotRef = useRef<number>(0);
+  const rightRotRef = useRef<number>(2);
+  const rightTargetRotRef = useRef<number>(2);
   const trailAlphaRef = useRef<number>(0);
   const trailDirRef = useRef<'down' | 'up'>('down');
   const rippleStateRef = useRef<{ r: number; alpha: number; y: number; color: string }>({
     r: 4,
     alpha: 0,
-    y: 90,
+    y: 198,
     color: '#FA2D48',
   });
 
   const playingRef = useRef(playing);
   const bpmRef = useRef(bpm);
-  const isHandsOnlyRef = useRef(isHandsOnly);
   const beatAnchorRef = useRef(performance.now());
   useEffect(() => {
     playingRef.current = playing;
@@ -208,13 +174,10 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
   useEffect(() => {
     bpmRef.current = bpm;
   }, [bpm]);
-  useEffect(() => {
-    isHandsOnlyRef.current = isHandsOnly;
-  }, [isHandsOnly]);
 
-  // Natural anime blinking loop (for full-teacher view)
+  // Natural anime blinking loop (only runs in full-teacher view)
   useEffect(() => {
-    if (isHandsOnly) return;
+    if (isHandsOnly || collapsed) return;
     let alive = true;
     let blinkTimer: number | null = null;
     let openTimer: number | null = null;
@@ -236,11 +199,11 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       if (blinkTimer !== null) window.clearTimeout(blinkTimer);
       if (openTimer !== null) window.clearTimeout(openTimer);
     };
-  }, [isHandsOnly]);
+  }, [isHandsOnly, collapsed]);
 
-  // Trigger string physical oscillation + elbow-pivoted right-hand motion
+  // Trigger string physical oscillation + elbow-pivoted right-hand motion for Full-Teacher view
   useEffect(() => {
-    if (actionTrigger <= 0) return;
+    if (actionTrigger <= 0 || isHandsOnly) return;
 
     const stringsToExcite =
       pluckedStrings.length > 0
@@ -260,41 +223,32 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       }
     });
 
-    const handsMode = isHandsOnlyRef.current;
-    const ys = handsMode ? HANDS_STRING_YS : FULL_STRING_YS;
-    const midY = handsMode ? HANDS_MID_Y : 198.5;
+    const midY = 198.5;
     const avgY =
       stringsToExcite.length > 0
-        ? stringsToExcite.reduce((acc, s) => acc + (ys[s] ?? midY), 0) / stringsToExcite.length
+        ? stringsToExcite.reduce((acc, s) => acc + (FULL_STRING_YS[s] ?? midY), 0) / stringsToExcite.length
         : midY;
-    // Exact inverse-sine rotation so pick/thumb tip (radius=112 from neutral pivot) hits target string dead-center!
-    const exactHandsDeg =
-      Math.asin(Math.max(-0.42, Math.min(0.42, (avgY - HANDS_MID_Y) / HANDS_PICK_RADIUS))) * (180 / Math.PI);
-    const stringRotDeg = handsMode ? exactHandsDeg : ((avgY - midY) / 22) * 16;
+    const stringRotDeg = ((avgY - midY) / 22) * 16;
 
     if (rightAction === 'strum-down' || rightAction === 'strum-down-accent' || rightAction === 'slide') {
-      rightRestRotRef.current = 0;
       rightRotRef.current = -16;
       rightTargetRotRef.current = isAccent ? 19 : 14;
       trailAlphaRef.current = isAccent ? 0.94 : 0.72;
       trailDirRef.current = 'down';
       rippleStateRef.current = { r: 7, alpha: 0.88, y: midY + 4, color: isAccent ? '#FA2D48' : '#FF9500' };
     } else if (rightAction === 'strum-up' || rightAction === 'strum-up-accent') {
-      rightRestRotRef.current = 0;
       rightRotRef.current = 17;
       rightTargetRotRef.current = -14;
       trailAlphaRef.current = isAccent ? 0.9 : 0.68;
       trailDirRef.current = 'up';
       rippleStateRef.current = { r: 7, alpha: 0.82, y: midY - 4, color: '#06B6D4' };
     } else if (rightAction === 'chuck' || rightAction === 'palm-mute' || rightAction === 'slap') {
-      rightRestRotRef.current = 0;
       rightRotRef.current = -7;
       rightTargetRotRef.current = 7;
       trailAlphaRef.current = 0.45;
       trailDirRef.current = 'down';
       rippleStateRef.current = { r: 8, alpha: 0.92, y: midY, color: '#F43F5E' };
     } else if (rightAction === 'pick-bass' || rightAction === 'pick-finger' || rightAction === 'pinch') {
-      rightRestRotRef.current = stringRotDeg;
       const kick = rightAction === 'pick-bass' ? 4.4 : -4.4;
       rightRotRef.current = stringRotDeg - kick * 0.55;
       rightTargetRotRef.current = stringRotDeg + kick * 0.5;
@@ -305,11 +259,11 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
         color: rightAction === 'pick-bass' ? '#F59E0B' : '#22D3EE',
       };
     }
-  }, [actionTrigger, rightAction, pluckedStrings, activeNotes]);
+  }, [actionTrigger, rightAction, pluckedStrings, activeNotes, isHandsOnly]);
 
-  // 60fps Physics Loop (handles both Hands-Only Close-Up and Full-Teacher views cleanly!)
+  // 60fps Physics Loop (ONLY active in Full-Teacher preview; RealHandsFretboardCanvas runs its own 60fps loop!)
   useEffect(() => {
-    if (collapsed) return;
+    if (collapsed || isHandsOnly) return;
     let rafId = 0;
     let lastTs = performance.now();
 
@@ -317,18 +271,10 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       const dt = Math.min(0.05, (now - lastTs) / 1000);
       lastTs = now;
 
-      const handsMode = isHandsOnlyRef.current;
-      const ys = handsMode ? HANDS_STRING_YS : FULL_STRING_YS;
-      const bx = handsMode ? HANDS_BRIDGE_X : FULL_BRIDGE_X;
-      const nx = handsMode ? HANDS_NUT_X : FULL_NUT_X;
-      const pivotX = handsMode ? HANDS_RIGHT_ELBOW_X : FULL_RIGHT_ELBOW_X;
-      const pivotY = handsMode ? HANDS_RIGHT_ELBOW_Y : FULL_RIGHT_ELBOW_Y;
-
-      // 1) 6 strings damped standing-wave physics
       const amps = stringAmpRef.current;
       const phases = stringPhaseRef.current;
       for (let s = 0; s < 6; s++) {
-        const y = ys[s];
+        const y = FULL_STRING_YS[s];
         const amp = amps[s];
         const pathEl = stringPathRefs.current[s];
         const glowEl = stringGlowRefs.current[s];
@@ -336,8 +282,8 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
           phases[s] += dt * (44 + s * 9);
           amps[s] = amp * Math.pow(0.05, dt);
           const dy = Math.sin(phases[s]) * amp;
-          const midX = (bx + nx) * 0.45;
-          const d = `M ${bx} ${y} Q ${midX.toFixed(1)} ${(y + dy).toFixed(2)} ${nx} ${y}`;
+          const midX = (FULL_BRIDGE_X + FULL_NUT_X) * 0.45;
+          const d = `M ${FULL_BRIDGE_X} ${y} Q ${midX.toFixed(1)} ${(y + dy).toFixed(2)} ${FULL_NUT_X} ${y}`;
           if (pathEl) pathEl.setAttribute('d', d);
           if (glowEl) {
             glowEl.setAttribute('d', d);
@@ -345,54 +291,41 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
           }
         } else {
           amps[s] = 0;
-          const flatD = `M ${bx} ${y} L ${nx} ${y}`;
+          const flatD = `M ${FULL_BRIDGE_X} ${y} L ${FULL_NUT_X} ${y}`;
           if (pathEl && pathEl.getAttribute('d') !== flatD) pathEl.setAttribute('d', flatD);
           if (glowEl && glowEl.getAttribute('opacity') !== '0') glowEl.setAttribute('opacity', '0');
         }
       }
 
-      // 2) Elbow-Pivoted Right Arm Sweep (settles cleanly onto exact active string angle in hands mode!)
-      const restDeg = handsMode ? rightRestRotRef.current : 2;
-      rightRotRef.current += (rightTargetRotRef.current - rightRotRef.current) * Math.min(1, dt * 18);
-      rightTargetRotRef.current += (restDeg - rightTargetRotRef.current) * Math.min(1, dt * 6.5);
+      rightRotRef.current += (rightTargetRotRef.current - rightRotRef.current) * Math.min(1, dt * 16);
+      rightTargetRotRef.current += (2 - rightTargetRotRef.current) * Math.min(1, dt * 4.5);
       if (rightArmPivotRef.current) {
         rightArmPivotRef.current.setAttribute(
           'transform',
-          `rotate(${rightRotRef.current.toFixed(2)} ${pivotX} ${pivotY})`
+          `rotate(${rightRotRef.current.toFixed(2)} ${FULL_RIGHT_ELBOW_X} ${FULL_RIGHT_ELBOW_Y})`
         );
       }
 
-      // 3) Strum Motion Arc Trail
       if (strumTrailRef.current) {
         if (trailAlphaRef.current > 0.02) {
           trailAlphaRef.current *= Math.pow(0.015, dt);
           strumTrailRef.current.setAttribute('opacity', trailAlphaRef.current.toFixed(2));
-          if (handsMode) {
-            strumTrailRef.current.setAttribute(
-              'd',
-              trailDirRef.current === 'down'
-                ? 'M 142 46 Q 162 90 144 134'
-                : 'M 144 134 Q 162 90 142 46'
-            );
-          } else {
-            strumTrailRef.current.setAttribute(
-              'd',
-              trailDirRef.current === 'down'
-                ? 'M 196 172 Q 210 198 197 224'
-                : 'M 197 224 Q 210 198 196 172'
-            );
-          }
+          strumTrailRef.current.setAttribute(
+            'd',
+            trailDirRef.current === 'down'
+              ? 'M 196 172 Q 210 198 197 224'
+              : 'M 197 224 Q 210 198 196 172'
+          );
         } else {
           trailAlphaRef.current = 0;
           strumTrailRef.current.setAttribute('opacity', '0');
         }
       }
 
-      // 4) Acoustic Soundhole / Pickup Ripple
       if (pickRippleRef.current) {
         const rp = rippleStateRef.current;
         if (rp.alpha > 0.02) {
-          rp.r += dt * (handsMode ? 68 : 54);
+          rp.r += dt * 54;
           rp.alpha *= Math.pow(0.03, dt);
           pickRippleRef.current.setAttribute('cy', rp.y.toFixed(1));
           pickRippleRef.current.setAttribute('r', rp.r.toFixed(1));
@@ -404,29 +337,26 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
         }
       }
 
-      // 5) Head Groove & Ponytail Lag (only in full-teacher view)
-      if (!handsMode) {
-        const beatSec = 60 / Math.max(44, bpmRef.current);
-        const tSec = (now - beatAnchorRef.current) / 1000;
-        const headBob = playingRef.current
-          ? Math.sin((tSec / beatSec) * Math.PI * 2) * 2.1
-          : Math.sin(now / 1450) * 0.85;
-        const headTilt = playingRef.current
-          ? Math.sin((tSec / beatSec) * Math.PI) * 2.0
-          : Math.sin(now / 1850) * 0.7;
-        const hairLag = playingRef.current
-          ? Math.sin((tSec / beatSec) * Math.PI - 0.55) * 4.4
-          : Math.sin(now / 1600 - 0.5) * 1.5;
+      const beatSec = 60 / Math.max(44, bpmRef.current);
+      const tSec = (now - beatAnchorRef.current) / 1000;
+      const headBob = playingRef.current
+        ? Math.sin((tSec / beatSec) * Math.PI * 2) * 2.1
+        : Math.sin(now / 1450) * 0.85;
+      const headTilt = playingRef.current
+        ? Math.sin((tSec / beatSec) * Math.PI) * 2.0
+        : Math.sin(now / 1850) * 0.7;
+      const hairLag = playingRef.current
+        ? Math.sin((tSec / beatSec) * Math.PI - 0.55) * 4.4
+        : Math.sin(now / 1600 - 0.5) * 1.5;
 
-        if (headGroupRef.current) {
-          headGroupRef.current.setAttribute(
-            'transform',
-            `translate(0, ${headBob.toFixed(2)}) rotate(${headTilt.toFixed(2)} 260 92)`
-          );
-        }
-        if (ponytailRef.current) {
-          ponytailRef.current.setAttribute('transform', `rotate(${hairLag.toFixed(2)} 292 66)`);
-        }
+      if (headGroupRef.current) {
+        headGroupRef.current.setAttribute(
+          'transform',
+          `translate(0, ${headBob.toFixed(2)}) rotate(${headTilt.toFixed(2)} 260 92)`
+        );
+      }
+      if (ponytailRef.current) {
+        ponytailRef.current.setAttribute('transform', `rotate(${hairLag.toFixed(2)} 292 66)`);
       }
 
       rafId = requestAnimationFrame(tick);
@@ -434,22 +364,19 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [collapsed]);
+  }, [collapsed, isHandsOnly]);
 
-  // Active fret set & open-string set (for luminous fret-number badges!)
-  const { activeFretSet, openStringSet, activeFretSummaryZh } = useMemo(() => {
+  // Active fret summary badge
+  const { activeFretSet, activeFretSummaryZh } = useMemo(() => {
     const fSet = new Set<number>();
-    const oSet = new Set<number>();
     activeNotes.forEach((n) => {
       if (n.f > 0) fSet.add(n.f);
-      else oSet.add(n.s);
     });
     const parts = activeNotes.slice(0, 3).map((n) =>
       n.f === 0 ? `${6 - n.s}弦空` : `${6 - n.s}弦${n.f}品`
     );
     return {
       activeFretSet: fSet,
-      openStringSet: oSet,
       activeFretSummaryZh: parts.join(' · '),
     };
   }, [activeNotes]);
@@ -479,106 +406,17 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
     return { palmX, palmY, elbowX, elbowY, eyeLookX: 1.5 + lookRatio * 2.1, fingers };
   }, [activeNotes]);
 
-  // Dynamic Macro Close-Up 4-Finger Anatomical Left Hand Layout (always renders all 4 natural fingers!)
-  const handsLeftLayout = useMemo(() => {
-    const fretted = activeNotes.filter((n) => n.f > 0);
-    const minF = fretted.length > 0 ? Math.min(...fretted.map((n) => n.f)) : 1;
-
-    // Assign each pressed note to its finger 1..4
-    const pressedMap = new Map<
-      number,
-      { tipX: number; tipY: number; color: string; label: string; fret: number }
-    >();
-    let baseFretSum = 0;
-    let baseFretCnt = 0;
-
-    fretted.forEach((n) => {
-      const fNum =
-        n.finger && n.finger >= 1 && n.finger <= 4 ? n.finger : Math.min(4, Math.max(1, n.f - minF + 1));
-      const color = n.harmonic ? '#38BDF8' : FINGER_COLORS[fNum]?.hex || '#FA2D48';
-      const tipX = n.harmonic ? handsFretToX(n.f) : handsFretPressX(n.f);
-      const tipY = HANDS_STRING_YS[n.s] ?? 83;
-      if (!pressedMap.has(fNum)) {
-        pressedMap.set(fNum, {
-          tipX,
-          tipY,
-          color,
-          label: n.harmonic ? '◇' : String(fNum),
-          fret: n.f,
-        });
-      }
-      baseFretSum += n.f - (fNum - 1);
-      baseFretCnt += 1;
-    });
-
-    const baseFret =
-      baseFretCnt > 0 ? Math.max(1, Math.min(9, Math.round(baseFretSum / baseFretCnt))) : 1;
-
-    // Natural 4-finger span center (Fret baseFret on right for Index 1 -> baseFret+3 on left for Pinky 4)
-    const spanRightX = handsFretPressX(baseFret);
-    const spanLeftX = handsFretPressX(Math.min(12, baseFret + 3));
-    const palmX = Math.max(238, Math.min(458, (spanRightX + spanLeftX) * 0.5));
-    const palmY = 158;
-    const thumbX = Math.max(218, Math.min(484, handsFretPressX(Math.min(12, baseFret + 1))));
-
-    // Build all 4 fingers (1=Index right .. 4=Pinky left) so hand NEVER looks like a stump or single rod!
-    const allFingers = ([1, 2, 3, 4] as const).map((fNum) => {
-      // Knuckle root arched across palm (Index=+21 right, Middle=+7, Ring=-7, Pinky=-21 left)
-      const rootX = palmX + (2.5 - fNum) * 14.5;
-      const rootY = palmY - 12 + Math.abs(fNum - 2.3) * 2.4;
-      const hit = pressedMap.get(fNum);
-      if (hit) {
-        return {
-          fNum,
-          pressed: true,
-          rootX,
-          rootY,
-          tipX: hit.tipX,
-          tipY: hit.tipY,
-          color: hit.color,
-          label: hit.label,
-        };
-      }
-      // Relaxed resting arch hovering cleanly at the bottom edge of its home fret
-      const homeFret = Math.min(12, baseFret + (fNum - 1));
-      const restTipX = handsFretPressX(homeFret);
-      const restTipY = HANDS_NECK_BOTTOM_Y + 3 + (fNum === 4 ? 4 : fNum === 1 ? 1 : 0);
-      return {
-        fNum,
-        pressed: false,
-        rootX,
-        rootY,
-        tipX: restTipX,
-        tipY: restTipY,
-        color: FINGER_COLORS[fNum]?.hex || '#94A3B8',
-        label: String(fNum),
-      };
-    });
-
-    const pressedFingers = allFingers.filter((fg) => fg.pressed);
-    const restingFingers = allFingers.filter((fg) => !fg.pressed);
-    return { palmX, palmY, thumbX, pressedFingers, restingFingers };
-  }, [activeNotes]);
-
   const isElectric = guitarType === 'electric';
-  const usesPick =
-    isElectric ||
-    rightAction === 'strum-down' ||
-    rightAction === 'strum-down-accent' ||
-    rightAction === 'strum-up' ||
-    rightAction === 'strum-up-accent' ||
-    rightAction === 'chuck' ||
-    rightAction === 'palm-mute';
   const defaultCueZh = playing
     ? chordName
       ? `正在示范 ${chordName}，盯住左右手节奏`
       : '跟着节拍走，指尖立起按紧品丝旁'
-    : '点开始跟练，自动切左右手特写并标品位';
+    : '点开始跟练，自动切真人指型特写并标品位';
   const defaultCueEn = playing
     ? chordName
       ? `Playing ${chordName} — match both hands!`
       : 'Stay relaxed and follow the beat!'
-    : 'Tap Play for live hands close-up with fret labels!';
+    : 'Tap Play for live realistic hands close-up!';
 
   const liveCue = lang === 'zh' ? coachCueZh || defaultCueZh : coachCueEn || defaultCueEn;
   const [cueLine1, cueLine2] = useMemo(
@@ -626,7 +464,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
             className="w-6 h-6 rounded-full object-cover border border-[#FA2D48]/40 shrink-0"
           />
           <span className="font-bold text-[var(--text-primary)] truncate">
-            {t('小音老师演奏画面（已收起）', 'XiaoYin Stage (Collapsed)')}
+            {t('演奏演示画面（已收起）', 'Stage (Collapsed)')}
           </span>
         </div>
         <button
@@ -648,9 +486,9 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       className="rounded-[16px] overflow-hidden border border-[var(--border-subtle)] relative select-none"
       style={{
         background: isElectric
-          ? 'linear-gradient(145deg, #0B1220 0%, #172554 60%, #1E293B 100%)'
+          ? 'linear-gradient(145deg, #09111F 0%, #111E36 60%, #0C1424 100%)'
           : isHandsOnly
-            ? 'linear-gradient(145deg, #1C1411 0%, #2C1E17 55%, #1A1310 100%)'
+            ? 'linear-gradient(145deg, #17110E 0%, #241A15 55%, #140E0C 100%)'
             : 'linear-gradient(145deg, #FFF7ED 0%, #FFEDD5 48%, #FEE2E2 100%)',
       }}
     >
@@ -659,7 +497,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="px-2 py-0.5 rounded-full bg-[#FA2D48] text-white font-bold inline-flex items-center gap-1 shrink-0 shadow-xs">
             {isHandsOnly ? <Hand className="w-2.5 h-2.5" /> : <Sparkles className="w-2.5 h-2.5" />}
-            {isHandsOnly ? t('左右手特写', 'Hands View') : t('小音老师', 'XiaoYin')}
+            {isHandsOnly ? t('真人指型特写', 'Real Hands') : t('小音老师', 'XiaoYin')}
           </span>
           {(chordName || activeFretSummaryZh) && (
             <span
@@ -688,7 +526,7 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
             type="button"
             data-testid="cartoon-camera-toggle"
             onClick={() => setManualCamera(isHandsOnly ? 'full' : 'hands')}
-            aria-label={isHandsOnly ? t('切换小音老师全景', 'Switch to full teacher view') : t('切换只看左右手', 'Switch to hands close-up')}
+            aria-label={isHandsOnly ? t('切换小音老师全景', 'Switch to full teacher view') : t('切换真人指型特写', 'Switch to real hands close-up')}
             className={`h-6 px-2 rounded-full text-[10px] font-bold inline-flex items-center gap-1 transition ${
               isElectric || isHandsOnly
                 ? 'bg-white/12 text-white hover:bg-white/22'
@@ -696,12 +534,12 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
             }`}
           >
             {isHandsOnly ? <User className="w-2.5 h-2.5" /> : <Hand className="w-2.5 h-2.5" />}
-            <span>{isHandsOnly ? t('全景', 'Full') : t('看手', 'Hands')}</span>
+            <span>{isHandsOnly ? t('全景', 'Full') : t('真人指型', 'Hands')}</span>
           </button>
           <button
             type="button"
             onClick={() => setCollapsed(true)}
-            aria-label={t('收起卡通老师', 'Hide anime teacher')}
+            aria-label={t('收起卡通老师', 'Hide stage')}
             className={`h-6 px-1.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-0.5 transition ${
               isElectric || isHandsOnly
                 ? 'bg-white/10 text-slate-300 hover:bg-white/20'
@@ -714,522 +552,21 @@ export const CartoonGuitaristStage: React.FC<CartoonGuitaristStageProps> = ({
       </div>
 
       {/* =================================================================== */}
-      {/* VIEW 1: HANDS-ONLY MACRO CLOSE-UP WITH FRET RULER (演奏时自动启用!)  */}
+      {/* VIEW 1: PHOTOREALISTIC 60FPS REAL-HANDS MACRO STAGE (演奏时自动启用!) */}
       {/* =================================================================== */}
       {isHandsOnly ? (
-        <div className="relative w-full flex items-center justify-center">
-          <svg
-            data-testid="cartoon-stage-svg"
-            viewBox="0 0 560 198"
-            className={`w-full h-auto ${compact ? 'max-h-[172px]' : 'max-h-[218px]'} block`}
-            role="img"
-            aria-label={t('吉他演奏左右手特写与品位标尺', 'Close-up left and right hands playing guitar with fret numbers')}
-          >
-            <defs>
-              <linearGradient id="hcAcousticBody" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#F5D399" />
-                <stop offset="55%" stopColor="#E1A95F" />
-                <stop offset="100%" stopColor="#B87433" />
-              </linearGradient>
-              <linearGradient id="hcElectricBody" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#7DD3FC" />
-                <stop offset="55%" stopColor="#0EA5E9" />
-                <stop offset="100%" stopColor="#0369A1" />
-              </linearGradient>
-              <linearGradient id="hcRosewood" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#3E2316" />
-                <stop offset="50%" stopColor="#522F1E" />
-                <stop offset="100%" stopColor="#2B160D" />
-              </linearGradient>
-              <linearGradient id="hcSkin" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#FFF1E7" />
-                <stop offset="100%" stopColor="#F6CEB7" />
-              </linearGradient>
-              <linearGradient id="hcSkinShade" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#F5CCB4" />
-                <stop offset="100%" stopColor="#E2AE93" />
-              </linearGradient>
-              <linearGradient id="hcCardigan" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FFFDF9" />
-                <stop offset="100%" stopColor="#F3E2CE" />
-              </linearGradient>
-            </defs>
-
-            {/* 1. Guitar Body Left Zone (Soundhole / Electric Pickups) */}
-            {isElectric ? (
-              <g>
-                <path
-                  d="M 6 24 Q 84 4, 170 24 Q 202 32, 202 52 L 202 130 Q 202 156, 166 166 Q 90 184, 6 164 Z"
-                  fill="url(#hcElectricBody)"
-                  stroke="#0C4A6E"
-                  strokeWidth="2.4"
-                />
-                <path
-                  d="M 76 32 Q 160 30, 190 48 L 190 134 Q 158 154, 90 146 Q 68 114, 76 32 Z"
-                  fill="#F1F5F9"
-                  stroke="#CBD5E1"
-                  strokeWidth="1.5"
-                />
-                {[98, 128, 158].map((px) => (
-                  <rect key={px} x={px} y="46" width="14" height="86" rx="6" fill="#E2E8F0" stroke="#64748B" strokeWidth="1.3" />
-                ))}
-                <rect x="36" y="45" width="22" height="88" rx="4" fill="#CBD5E1" stroke="#475569" strokeWidth="1.6" />
-              </g>
-            ) : (
-              <g>
-                <path
-                  d="M 4 18 Q 96 0, 184 24 Q 206 32, 206 54 L 206 132 Q 206 158, 180 166 Q 92 184, 4 164 Z"
-                  fill="url(#hcAcousticBody)"
-                  stroke="#6D3819"
-                  strokeWidth="2.4"
-                />
-                <path
-                  d="M 8 24 Q 96 7, 180 30 Q 199 36, 199 56 L 199 130 Q 199 152, 176 160 Q 92 177, 8 158 Z"
-                  fill="none"
-                  stroke="#FFF7ED"
-                  strokeWidth="1.4"
-                  opacity="0.65"
-                />
-                {/* Tortoiseshell Pickguard below soundhole */}
-                <path d="M 118 132 Q 152 130, 176 148 Q 160 164, 124 158 Q 108 148, 118 132 Z" fill="#5C1D0C" opacity="0.88" />
-                {/* Soundhole + Decorative Rosette */}
-                <circle cx="138" cy="89.5" r="42" fill="none" stroke="#FEF3C7" strokeWidth="3" opacity="0.86" />
-                <circle cx="138" cy="89.5" r="37.5" fill="none" stroke="#78350F" strokeWidth="1.5" />
-                <circle cx="138" cy="89.5" r="34" fill="#201109" />
-                {/* Rosewood Bridge + Bone Saddle */}
-                <rect x="38" y="44" width="18" height="90" rx="4" fill="#3B1E10" stroke="#1E0E07" strokeWidth="1.4" />
-                <rect x="48" y="50" width="3.5" height="78" rx="1.5" fill="#FFFDF5" />
-              </g>
-            )}
-
-            {/* 2. Top Fret Number Ruler ("标明品位": 品位 + 12..1 + 空) */}
-            <g>
-              {/* High-contrast dark pill for "品位" unit label (readable over any wood color!) */}
-              <rect
-                x="158"
-                y="16"
-                width="34"
-                height="18"
-                rx="6"
-                fill="rgba(15,23,42,0.86)"
-                stroke="rgba(255,255,255,0.24)"
-                strokeWidth="1"
-              />
-              <text x="175" y="28.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#F1F5F9">
-                {t('品位', 'Fret')}
-              </text>
-
-              {FRET_LABELS_1_TO_12.map((f) => {
-                const cx = handsFretCenterX(f);
-                const isHot = activeFretSet.has(f);
-                const pillW = f >= 10 ? 15.5 : 18.5;
-                return (
-                  <g key={`fr-lbl-${f}`}>
-                    <rect
-                      x={cx - pillW / 2}
-                      y="16"
-                      width={pillW}
-                      height="18"
-                      rx="5.5"
-                      fill={isHot ? '#FA2D48' : 'rgba(15,23,42,0.72)'}
-                      stroke={isHot ? '#FFFFFF' : 'rgba(255,255,255,0.20)'}
-                      strokeWidth={isHot ? 1.2 : 0.8}
-                    />
-                    <text
-                      x={cx}
-                      y="28.5"
-                      textAnchor="middle"
-                      fontSize={f >= 10 ? '8.6' : '10'}
-                      fontWeight="900"
-                      fill={isHot ? '#FFFFFF' : '#F1F5F9'}
-                      className="font-readout"
-                    >
-                      {f}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* "空" Open String Header Badge directly above nut open-string column (x=514) */}
-              <rect
-                x={HANDS_NUT_X + 4}
-                y="16"
-                width="20"
-                height="18"
-                rx="5.5"
-                fill={openStringSet.size > 0 ? '#10B981' : 'rgba(15,23,42,0.72)'}
-                stroke={openStringSet.size > 0 ? '#FFFFFF' : 'rgba(255,255,255,0.22)'}
-                strokeWidth="1"
-              />
-              <text
-                x={HANDS_NUT_X + 14}
-                y="28.5"
-                textAnchor="middle"
-                fontSize="9.5"
-                fontWeight="900"
-                fill="#FFFFFF"
-              >
-                {t('空', 'O')}
-              </text>
-            </g>
-
-            {/* 3. Enlarged 12-Fret Rosewood Fretboard */}
-            <rect
-              x={HANDS_NECK_LEFT_X}
-              y={HANDS_NECK_TOP_Y}
-              width={HANDS_NUT_X - HANDS_NECK_LEFT_X + 4}
-              height={HANDS_NECK_BOTTOM_Y - HANDS_NECK_TOP_Y}
-              rx="3"
-              fill="url(#hcRosewood)"
-              stroke="#E5C9A1"
-              strokeWidth="1.8"
-            />
-
-            {/* Active Fret Highlight Column directly on Rosewood Board */}
-            {FRET_LABELS_1_TO_12.map((f) =>
-              activeFretSet.has(f) ? (
-                <rect
-                  key={`fr-hi-${f}`}
-                  x={handsFretToX(f) + 1}
-                  y={HANDS_NECK_TOP_Y + 1}
-                  width={Math.max(4, handsFretToX(f - 1) - handsFretToX(f) - 2)}
-                  height={HANDS_NECK_BOTTOM_Y - HANDS_NECK_TOP_Y - 2}
-                  fill="#FA2D48"
-                  opacity="0.26"
-                />
-              ) : null
-            )}
-
-            {/* Metallic Fret Wires 1..12 + Ivory Bone Nut */}
-            {HANDS_FRET_WIRE_XS.map((fx, idx) => (
-              <line
-                key={`hfw-${idx}`}
-                x1={fx}
-                y1={HANDS_NECK_TOP_Y}
-                x2={fx}
-                y2={HANDS_NECK_BOTTOM_Y}
-                stroke={idx === 0 ? '#FFFDF5' : '#CBD5E1'}
-                strokeWidth={idx === 0 ? 5.5 : 1.7}
-              />
-            ))}
-
-            {/* Pearl Position Inlay Dots (3, 5, 7, 9, 12) */}
-            {[3, 5, 7, 9].map((f) => (
-              <circle key={`hi-${f}`} cx={handsFretCenterX(f)} cy={(HANDS_NECK_TOP_Y + HANDS_NECK_BOTTOM_Y) / 2} r="3.4" fill="#F8FAFC" opacity="0.45" />
-            ))}
-            <circle cx={handsFretCenterX(12)} cy={HANDS_NECK_TOP_Y + 21} r="3" fill="#F8FAFC" opacity="0.45" />
-            <circle cx={handsFretCenterX(12)} cy={HANDS_NECK_BOTTOM_Y - 21} r="3" fill="#F8FAFC" opacity="0.45" />
-
-            {/* Dedicated Nut Open-String Badge (x=514) SEPARATE from String Labels Column (x=542) — ZERO overlap! */}
-            {HANDS_STRING_YS.map((sy, sIdx) => {
-              const isOpenHit = openStringSet.has(sIdx);
-              return (
-                <g key={`hsl-${sIdx}`}>
-                  {isOpenHit && (
-                    <g>
-                      <circle cx={HANDS_NUT_X + 14} cy={sy} r="6.3" fill="#10B981" stroke="#FFFFFF" strokeWidth="1.4" />
-                      <text
-                        x={HANDS_NUT_X + 14}
-                        y={sy + 3.1}
-                        textAnchor="middle"
-                        fontSize="8.3"
-                        fontWeight="900"
-                        fill="#FFFFFF"
-                      >
-                        空
-                      </text>
-                    </g>
-                  )}
-                  <text
-                    x={542}
-                    y={sy + 3.5}
-                    textAnchor="middle"
-                    fontSize="10"
-                    fontWeight="800"
-                    fill={isOpenHit ? '#34D399' : '#CBD5E1'}
-                    className="font-readout"
-                  >
-                    {6 - sIdx}弦
-                  </text>
-                </g>
-              );
-            })}
-
-            {/* Acoustic Soundhole / Pickup Ripple Ring */}
-            <circle ref={pickRippleRef} cx="138" cy="89.5" r="10" fill="none" stroke="#FA2D48" strokeWidth="2.6" opacity="0" />
-
-            {/* 4. 6 Physically Vibrating Strings spanning Bridge -> Nut */}
-            {HANDS_STRING_YS.map((sy, sIdx) => (
-              <g key={`hgs-${sIdx}`}>
-                {/* Subtle contrast under-stroke on white electric pickguard so idle strings never confuse with active orange glow */}
-                {isElectric && (
-                  <line
-                    x1={HANDS_BRIDGE_X}
-                    y1={sy}
-                    x2={HANDS_NECK_LEFT_X}
-                    y2={sy}
-                    stroke="#0F172A"
-                    strokeWidth={STRING_WIDTHS_HANDS[sIdx] + 1.2}
-                    opacity="0.22"
-                  />
-                )}
-                <path
-                  ref={(el) => { stringGlowRefs.current[sIdx] = el; }}
-                  d={`M ${HANDS_BRIDGE_X} ${sy} L ${HANDS_NUT_X} ${sy}`}
-                  fill="none"
-                  stroke={sIdx <= 2 ? '#F59E0B' : '#38BDF8'}
-                  strokeWidth={STRING_WIDTHS_HANDS[sIdx] + 4.8}
-                  strokeLinecap="round"
-                  opacity="0"
-                />
-                <path
-                  ref={(el) => { stringPathRefs.current[sIdx] = el; }}
-                  d={`M ${HANDS_BRIDGE_X} ${sy} L ${HANDS_NUT_X} ${sy}`}
-                  fill="none"
-                  stroke={
-                    isElectric
-                      ? sIdx <= 2
-                        ? '#94A3B8'
-                        : '#CBD5E1'
-                      : sIdx <= 2
-                        ? '#E6B873'
-                        : '#F8FAFC'
-                  }
-                  strokeWidth={STRING_WIDTHS_HANDS[sIdx]}
-                  strokeLinecap="round"
-                />
-              </g>
-            ))}
-
-            {/* Strum Motion Arc Trail */}
-            <path ref={strumTrailRef} d="M 142 46 Q 162 90 144 134" fill="none" stroke="#FA2D48" strokeWidth="5.2" strokeLinecap="round" opacity="0" />
-
-            {/* 5. MACRO ARTICULATED 4-FINGER LEFT FRETTING HAND (Natural Curved Posture, Zero Stump/Rod Look!) */}
-            <g>
-              {/* Soft Thumb Tip resting cleanly behind top edge of neck */}
-              <path
-                d={`M ${handsLeftLayout.thumbX - 10} ${HANDS_NECK_TOP_Y} Q ${handsLeftLayout.thumbX} ${HANDS_NECK_TOP_Y - 10}, ${handsLeftLayout.thumbX + 10} ${HANDS_NECK_TOP_Y} Z`}
-                fill="url(#hcSkinShade)"
-                stroke="#6B4433"
-                strokeWidth="1.5"
-              />
-
-              {/* Natural Angled Left Forearm & Wrist approaching from lower-right */}
-              <path
-                d={`M ${handsLeftLayout.palmX - 18} 198
-                    Q ${handsLeftLayout.palmX - 24} 176, ${handsLeftLayout.palmX - 28} ${handsLeftLayout.palmY - 8}
-                    L ${handsLeftLayout.palmX + 26} ${handsLeftLayout.palmY - 10}
-                    Q ${handsLeftLayout.palmX + 34} 176, ${handsLeftLayout.palmX + 36} 198 Z`}
-                fill="url(#hcSkin)"
-                stroke="#6B4433"
-                strokeWidth="1.7"
-                strokeLinejoin="round"
-              />
-              {/* Soft Cardigan Wrist Cuff at bottom edge */}
-              <path
-                d={`M ${handsLeftLayout.palmX - 23} 186 Q ${handsLeftLayout.palmX + 8} 180, ${handsLeftLayout.palmX + 40} 186 L ${handsLeftLayout.palmX + 43} 198 L ${handsLeftLayout.palmX - 26} 198 Z`}
-                fill="url(#hcCardigan)"
-                stroke="#47281B"
-                strokeWidth="1.5"
-              />
-              {/* Tilted Anatomical Palm & Knuckle Arch cradling bottom of fretboard */}
-              <path
-                d={`M ${handsLeftLayout.palmX - 30} ${handsLeftLayout.palmY - 4}
-                    Q ${handsLeftLayout.palmX - 32} ${handsLeftLayout.palmY - 22}, ${handsLeftLayout.palmX - 10} ${handsLeftLayout.palmY - 22}
-                    Q ${handsLeftLayout.palmX + 14} ${handsLeftLayout.palmY - 24}, ${handsLeftLayout.palmX + 28} ${handsLeftLayout.palmY - 14}
-                    Q ${handsLeftLayout.palmX + 32} ${handsLeftLayout.palmY + 4}, ${handsLeftLayout.palmX + 12} ${handsLeftLayout.palmY + 10}
-                    Q ${handsLeftLayout.palmX - 18} ${handsLeftLayout.palmY + 12}, ${handsLeftLayout.palmX - 30} ${handsLeftLayout.palmY - 4} Z`}
-                fill="url(#hcSkin)"
-                stroke="#6B4433"
-                strokeWidth="1.7"
-              />
-
-              {/* Resting (Unpressed) Fingers gently arched along lower fretboard edge so ALL 4 fingers are always clear! */}
-              {handsLeftLayout.restingFingers.map((fg) => {
-                const ctrlX = (fg.rootX + fg.tipX) * 0.5 + (fg.fNum >= 3 ? -3 : 3);
-                const ctrlY = Math.min(fg.rootY, fg.tipY) - 6;
-                const d = `M ${fg.rootX.toFixed(1)} ${fg.rootY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${fg.tipX.toFixed(1)} ${fg.tipY.toFixed(1)}`;
-                return (
-                  <g key={`hlr-${fg.fNum}`} opacity="0.92">
-                    <path d={d} fill="none" stroke="#6B4433" strokeWidth="10.2" strokeLinecap="round" />
-                    <path d={d} fill="none" stroke="#F0C7B0" strokeWidth="7.4" strokeLinecap="round" />
-                    <circle cx={fg.tipX} cy={fg.tipY} r="3.2" fill="#FFF3EB" opacity="0.7" />
-                  </g>
-                );
-              })}
-
-              {/* Barre Index Bar Overlay */}
-              {isBarre && handsLeftLayout.pressedFingers.length > 0 && (
-                <rect
-                  x={Math.max(...handsLeftLayout.pressedFingers.map((f) => f.tipX)) - 6}
-                  y={HANDS_NECK_TOP_Y + 2}
-                  width="12"
-                  height={HANDS_NECK_BOTTOM_Y - HANDS_NECK_TOP_Y - 4}
-                  rx="6"
-                  fill={FINGER_COLORS[1]?.hex || '#22D3EE'}
-                  opacity="0.9"
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                />
-              )}
-
-              {/* Active Pressed Fingers — graceful curved arch landing dead-center on exact fret & string! */}
-              {handsLeftLayout.pressedFingers.map((fg) => {
-                const archBend = fg.fNum >= 3 ? -7 : 6;
-                const ctrlX = (fg.rootX + fg.tipX) * 0.5 + archBend;
-                const ctrlY = (fg.rootY + fg.tipY) * 0.5 + 3;
-                const d = `M ${fg.rootX.toFixed(1)} ${fg.rootY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${fg.tipX.toFixed(1)} ${fg.tipY.toFixed(1)}`;
-                return (
-                  <g key={`hlf-${fg.fNum}`}>
-                    {/* Outer shadow outline */}
-                    <path d={d} fill="none" stroke="#6B4433" strokeWidth="10.8" strokeLinecap="round" />
-                    {/* Warm cel-shaded finger body */}
-                    <path d={d} fill="none" stroke="#FAD8C4" strokeWidth="7.8" strokeLinecap="round" />
-                    {/* Soft highlight along finger arch */}
-                    <path d={d} fill="none" stroke="#FFF4EC" strokeWidth="2.2" strokeLinecap="round" opacity="0.65" />
-                    {/* Color-coded fingertip badge */}
-                    <circle cx={fg.tipX} cy={fg.tipY} r="7.8" fill={fg.color} stroke="#FFFFFF" strokeWidth="1.7" />
-                    <text x={fg.tipX} y={fg.tipY + 3.4} textAnchor="middle" fontSize="9.6" fontWeight="900" fill="#FFFFFF">
-                      {fg.label}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Frosted Dark Pill for Left Hand Legend — always 100% legible, never lost on skin! */}
-              <rect x="386" y="177" width="166" height="17" rx="6.5" fill="rgba(15,23,42,0.82)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.9" />
-              <text x="469" y="188.8" textAnchor="middle" fontSize="9.2" fontWeight="700" fill="#E2E8F0">
-                {t('左手按弦（1青 2紫 3粉 4金）', 'Left Hand (1-4 Fingers)')}
-              </text>
-            </g>
-
-            {/* 6. MACRO ARTICULATED RIGHT HAND (Exact Trig Targeting on Active String + Pick vs Fingerstyle P/i!) */}
-            <g>
-              {/* Cardigan Sleeve approaching naturally from upper-left bout */}
-              <path
-                d="M 0 58 Q 22 60, 44 76 L 34 106 Q 14 96, 0 90 Z"
-                fill="url(#hcCardigan)"
-                stroke="#47281B"
-                strokeWidth="1.7"
-              />
-
-              {/* Animated Forearm + Multi-Finger Hand pivoting around exact midline (36, 89.5) -> contact tip (148, 89.5)! */}
-              <g ref={rightArmPivotRef} transform={`rotate(0 ${HANDS_RIGHT_ELBOW_X} ${HANDS_RIGHT_ELBOW_Y})`}>
-                {/* Tapered Forearm & Wrist */}
-                <path
-                  d="M 32 76 Q 72 78, 108 77 L 106 101 Q 70 102, 28 98 Z"
-                  fill="url(#hcSkin)"
-                  stroke="#6B4433"
-                  strokeWidth="1.7"
-                  strokeLinejoin="round"
-                />
-                {/* Curled Support Fingers (Middle / Ring / Pinky tucked naturally underneath hand) */}
-                <path
-                  d="M 118 98 Q 134 106, 140 112 Q 132 117, 118 110 Z"
-                  fill="url(#hcSkinShade)"
-                  stroke="#6B4433"
-                  strokeWidth="1.4"
-                />
-                <path
-                  d="M 111 101 Q 124 111, 130 118 Q 122 122, 108 112 Z"
-                  fill="url(#hcSkinShade)"
-                  stroke="#6B4433"
-                  strokeWidth="1.4"
-                />
-                <path
-                  d="M 104 102 Q 114 114, 119 120 Q 111 123, 100 112 Z"
-                  fill="url(#hcSkinShade)"
-                  stroke="#6B4433"
-                  strokeWidth="1.3"
-                />
-                {/* Sculpted Back of Hand & Knuckle Arch */}
-                <path
-                  d="M 102 76 Q 124 72, 136 81 Q 142 91, 132 103 Q 118 108, 104 102 Z"
-                  fill="url(#hcSkin)"
-                  stroke="#6B4433"
-                  strokeWidth="1.7"
-                />
-                {/* Curled Index Finger (i) */}
-                <path
-                  d="M 126 83 Q 142 84, 146 93 Q 138 98, 126 95"
-                  fill="url(#hcSkin)"
-                  stroke="#6B4433"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                />
-
-                {usesPick ? (
-                  /* Pick Mode (Electric & Strumming): Crimson Teardrop Pick pinched cleanly between Thumb & Index! */
-                  <g>
-                    {/* Teardrop Crimson Pick — exact tip at (148, 89.5) */}
-                    <path
-                      d="M 134 83 Q 144 82, 148 89.5 Q 144 97, 134 96 Q 129 89.5, 134 83 Z"
-                      fill="#FA2D48"
-                      stroke="#FFFFFF"
-                      strokeWidth="1.4"
-                      strokeLinejoin="round"
-                    />
-                    {/* Opposable Thumb pressing top of pick */}
-                    <path
-                      d="M 112 79 Q 128 77, 139 85 Q 136 91, 122 89 Q 112 87, 112 79 Z"
-                      fill="url(#hcSkin)"
-                      stroke="#6B4433"
-                      strokeWidth="1.5"
-                    />
-                  </g>
-                ) : (
-                  /* Acoustic Fingerstyle Mode (拇指 P / 指弹分解): NO Pick! Extended Thumb (P) + Curled Index (i) */
-                  <g>
-                    {/* Extended Acoustic Fingerstyle Thumb reaching exact string contact point (148, 89.5) */}
-                    <path
-                      d="M 114 78 Q 132 76, 148 87 Q 148 93, 136 93 Q 122 92, 114 86 Z"
-                      fill="url(#hcSkin)"
-                      stroke="#6B4433"
-                      strokeWidth="1.6"
-                    />
-                    {/* Small Finger Role Highlight Dot (Amber P for bass thumb / Cyan i for treble fingers) */}
-                    <circle
-                      cx={rightAction === 'pick-finger' ? 144 : 144}
-                      cy={rightAction === 'pick-finger' ? 92 : 89.5}
-                      r="5.5"
-                      fill={rightAction === 'pick-finger' ? '#06B6D4' : '#F59E0B'}
-                      stroke="#FFFFFF"
-                      strokeWidth="1.3"
-                    />
-                    <text
-                      x={144}
-                      y={rightAction === 'pick-finger' ? 94.8 : 92.4}
-                      textAnchor="middle"
-                      fontSize="7.5"
-                      fontWeight="900"
-                      fill="#FFFFFF"
-                    >
-                      {rightAction === 'pick-finger' ? 'i' : 'P'}
-                    </text>
-                  </g>
-                )}
-              </g>
-
-              {/* Soft Cardigan Cuff Cap sealing elbow seam */}
-              <ellipse
-                cx={HANDS_RIGHT_ELBOW_X}
-                cy={HANDS_RIGHT_ELBOW_Y}
-                rx="13"
-                ry="15"
-                transform={`rotate(12 ${HANDS_RIGHT_ELBOW_X} ${HANDS_RIGHT_ELBOW_Y})`}
-                fill="#FFFDF9"
-                stroke="#47281B"
-                strokeWidth="1.7"
-              />
-
-              {/* Frosted Dark Pill for Right Hand Legend — crisp contrast over dark stage & wood edge */}
-              <rect x="8" y="177" width="94" height="17" rx="6.5" fill="rgba(15,23,42,0.82)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.9" />
-              <text x="55" y="188.8" textAnchor="middle" fontSize="9.2" fontWeight="700" fill="#E2E8F0">
-                {usesPick ? t('右手拨片/扫弦', 'Right Hand Pick') : t('右手手指拨弦', 'Right Hand Fingers')}
-              </text>
-            </g>
-          </svg>
-        </div>
+        <RealHandsFretboardCanvas
+          guitarType={guitarType}
+          playing={playing}
+          activeNotes={activeNotes}
+          pluckedStrings={pluckedStrings}
+          rightAction={rightAction}
+          actionTrigger={actionTrigger}
+          isBarre={isBarre}
+          compact={compact}
+          lang={lang}
+          t={t}
+        />
       ) : (
         /* =================================================================== */
         /* VIEW 2: FULL ANIME GIRL TEACHER "小音老师" PREVIEW STAGE            */
