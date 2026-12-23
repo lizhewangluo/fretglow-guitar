@@ -63,14 +63,17 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
   const rightBadgeRef = useRef<HTMLSpanElement | null>(null);
 
   const isElectric = guitarType === 'electric';
-  const usesPick =
-    isElectric ||
+  // Acoustic & Classical guitars ALWAYS play with bare fingers (P-i-m-a plucking & natural finger strumming);
+  // only Electric guitar uses the 3D crimson pick!
+  const usesPick = isElectric;
+  const isStrumAction =
     rightAction === 'strum-down' ||
     rightAction === 'strum-down-accent' ||
     rightAction === 'strum-up' ||
     rightAction === 'strum-up-accent' ||
     rightAction === 'chuck' ||
-    rightAction === 'palm-mute';
+    rightAction === 'palm-mute' ||
+    rightAction === 'slide';
 
   const dragRef = useRef({ active: false, sx: 0, sy: 0, yaw: 0, pitch: 0, ty: 0, tp: 0 });
 
@@ -145,6 +148,11 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       a.rightTargetY = 2.0;
       a.rightStrumRot = -0.2;
       a.rightStrumTargetRot = 0.2;
+      if (!a.usesPick) {
+        a.fingerCurl[0] = 0.72;
+        a.fingerCurl[1] = 0.58;
+        a.thumbStroke = 0.45;
+      }
       a.activeRightDigit = '';
     } else if (rightAction === 'strum-up' || rightAction === 'strum-up-accent') {
       a.rightRestY = -0.15;
@@ -152,6 +160,10 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       a.rightTargetY = -2.0;
       a.rightStrumRot = 0.2;
       a.rightStrumTargetRot = -0.2;
+      if (!a.usesPick) {
+        a.thumbStroke = 0.75;
+        a.fingerCurl[0] = 0.42;
+      }
       a.activeRightDigit = '';
     } else if (rightAction === 'chuck' || rightAction === 'palm-mute' || rightAction === 'slap') {
       a.rightRestY = 0;
@@ -588,19 +600,27 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
           (d.tipGlowMesh.material as THREE.MeshBasicMaterial).opacity = 0;
         });
       } else {
-        // Anatomically TRUE Right-Hand Fingerstyle P-i-m-a Posture over Soundhole:
+        // Anatomically TRUE Bare-Finger Acoustic Right Hand (both P-i-m-a Fingerstyle AND Bare-Finger Chord Strumming!):
         // Forearm enters from bottom-right (6弦 side) at +48° so back of hand faces camera cleanly:
         // Thumb (P) extends OUTWARD LEFT on bass strings (4/5/6弦) ahead of Index,
         // Index (i) arches down onto 3弦 (+0.4), Middle (m) onto 2弦 (+1.2), Ring (a) onto 1弦 (+2.0), Pinky tucked top-right!
+        const isAcousticStrum =
+          a.rightAction === 'strum-down' ||
+          a.rightAction === 'strum-down-accent' ||
+          a.rightAction === 'strum-up' ||
+          a.rightAction === 'strum-up-accent' ||
+          a.rightAction === 'chuck' ||
+          a.rightAction === 'palm-mute' ||
+          a.rightAction === 'slide';
         const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, -0.4);
         const bassT = THREE.MathUtils.clamp((bassY - -2.0) / 1.6, 0, 1); // 0 = 6弦, 1 = 4弦
         rightHand.root.position.set(G3D.SOUNDHOLE_X + 4.2, -3.5, 2.45);
-        rightHand.root.rotation.set(-0.08, -0.24, 0.84);
+        rightHand.root.rotation.set(-0.08, -0.24, 0.84 + (isAcousticStrum ? a.rightStrumRot * 0.85 : 0));
         rightHand.wristPivot.rotation.set(-0.14, 0.06, -0.04);
 
         const tPlunge = a.thumbStroke * 0.28;
         // Positive mcpZ (+0.34..+0.54) abducts Thumb OUTWARD LEFT toward neck/bass strings (never folded into palm!)
-        const thumbSpread = THREE.MathUtils.lerp(0.54, 0.34, bassT);
+        const thumbSpread = isAcousticStrum ? 0.36 : THREE.MathUtils.lerp(0.54, 0.34, bassT);
         rightHand.fingers.thumb.mcpPivot.rotation.set(-0.14 - tPlunge, -0.44, thumbSpread);
         rightHand.fingers.thumb.pipPivot.rotation.set(-0.18 - tPlunge * 0.24, 0, 0);
         rightHand.fingers.thumb.dipPivot.rotation.set(-0.14, 0, 0);
@@ -623,11 +643,14 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         rightHand.fingers.pinky.pipPivot.rotation.set(-1.32, 0, 0);
         rightHand.fingers.pinky.dipPivot.rotation.set(-0.82, 0, 0);
 
-        // Anchor Index (i) cleanly over 3弦 (+0.40) so m lands on 2弦 (+1.20), a on 1弦 (+2.00),
-        // and Thumb (P) lands cleanly to the left on bass strings (4弦/5弦/6弦)!
+        // Anchor Index (i) cleanly over 3弦 (+0.40) for P-i-m-a, or sweep smoothly across soundhole during bare-finger strum!
         rightHand.root.updateMatrixWorld(true);
         rightHand.fingers.index.tipMarker.getWorldPosition(actualTip);
-        const anchorY = a.activeRightDigit === 'P' ? THREE.MathUtils.lerp(0.12, 0.56, bassT) : 0.4;
+        const anchorY = isAcousticStrum
+          ? THREE.MathUtils.clamp(0.1 + a.rightCurY * 0.42, -0.85, 0.95)
+          : a.activeRightDigit === 'P'
+            ? THREE.MathUtils.lerp(0.12, 0.56, bassT)
+            : 0.4;
         desiredTarget.set(G3D.SOUNDHOLE_X + 0.55, anchorY, G3D.STRING_Z + 0.24);
         tipErr.subVectors(desiredTarget, actualTip);
         rightHand.root.position.add(tipErr);
@@ -880,7 +903,11 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
       {/* ================= BOTTOM HALF HUD: RIGHT-HAND SOUNDHOLE / PICKUPS MACRO ================= */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 overflow-hidden select-none z-10">
         <span className="absolute left-1.5 top-1 px-1.5 py-[1px] rounded bg-slate-950/75 border border-amber-400/25 text-[8px] font-bold text-amber-200 leading-tight">
-          {usesPick ? t('右手拨片/扫弦', 'Right Hand · Pick') : t('右手 P-i-m-a 指弹', 'Right Hand · P-i-m-a')}
+          {usesPick
+            ? t('右手拨片/扫弦', 'Right Hand · Pick')
+            : isStrumAction
+              ? t('右手手指扫弦', 'Right Hand · Finger Strum')
+              : t('右手 P-i-m-a 指弹', 'Right Hand · P-i-m-a')}
         </span>
 
         <span className="absolute left-1.5 bottom-1 px-1.5 py-[1px] rounded bg-slate-950/75 border border-white/12 text-[8px] font-bold text-slate-300 leading-tight">
