@@ -84,10 +84,10 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
     angleMode,
     stringAmp: [0, 0, 0, 0, 0, 0],
     stringPhase: [0, 1.1, 2.2, 3.3, 4.4, 5.5],
-    // Smooth left-hand camera pan & rig state
+    // Smooth left-hand camera pan & rig state (Left hand enters from 1弦 TOP +Y side!)
     leftCamX: 7.4,
     leftPalmX: 5.2,
-    leftPalmY: -8.0,
+    leftPalmY: 7.0,
     leftAngles: Array.from({ length: 4 }, () => ({ mcpZ: 0, mcpX: 0.45, pipX: -0.95, dipX: -0.6 })) as FingerJointAngles[],
     // Smooth right-hand kinematics
     rightCurY: 0,
@@ -390,10 +390,10 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
           : THREE.MathUtils.clamp((fret3DCenterX(minF) + fret3DCenterX(maxF)) * 0.5, 7.2, 16.0);
       a.leftCamX = THREE.MathUtils.lerp(a.leftCamX, goalLeftCamX, 1 - Math.exp(-10 * dt));
 
-      const tiltY = a.angleMode === 'top' ? -0.35 : -2.6;
-      const tiltZ = a.angleMode === 'top' ? 16.4 : 15.9;
+      const tiltY = a.angleMode === 'top' ? -0.2 : -1.85;
+      const tiltZ = a.angleMode === 'top' ? 16.4 : 16.0;
       leftCam.position.set(a.leftCamX + dr.yaw * 4.2, tiltY + dr.pitch * 3.2, tiltZ);
-      leftCam.lookAt(a.leftCamX, -0.25, 0.0);
+      leftCam.lookAt(a.leftCamX, 0.1, 0.0);
       leftCam.updateMatrixWorld();
 
       const rightTiltY = a.angleMode === 'top' ? 0.0 : 1.15;
@@ -437,8 +437,9 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         }
       });
 
-      // ---- 3. Compact Sculpted 3D Holographic Left Hand + Exact Zero-Overshoot IK ----
-      // Center palm across active pressed notes (or 4-fret box when open) so C-chord fingers 1/2/3 all sit in natural reach!
+      // ---- 3. Compact Sculpted 3D Holographic TRUE Left Hand Entering From 1弦 (TOP +Y) Side! ----
+      // In real Player-POV (1弦 TOP, 6弦 BOTTOM), the left hand wraps from the 1弦 edge downward onto 1弦..6弦,
+      // keeping the bottom fret-number pills (空 1 2 3...) 100% clear & unobstructed!
       const boxLeftX = fret3DPressX(baseFret);
       const boxRightX = fret3DPressX(Math.min(12, baseFret + 3));
       const activeAvgX =
@@ -450,24 +451,26 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         1.8,
         23.0
       );
-      // Park MCP knuckles cleanly ~2.4–2.8cm below the active strings (matching _ref_douyin_clean_1.png!)
-      // so fingers form a true curved 3D arch diving straight DOWN onto bass OR treble strings with ZERO upward overshoot!
+      // Park MCP knuckles cleanly along the 1弦 (+Y) edge so fingers arch naturally DOWNWARD (-Y) onto 1弦..6弦!
       const avgTargetY =
         pressedMap.size > 0
           ? Array.from(pressedMap.values()).reduce((s, p) => s + p.ty, 0) / pressedMap.size
-          : -0.6;
-      const goalPalmY = THREE.MathUtils.clamp(avgTargetY - 7.15, -9.2, -5.6);
+          : 0.0;
+      const goalPalmY = THREE.MathUtils.clamp(avgTargetY + 7.15, 5.4, 8.8);
 
       a.leftPalmX = THREE.MathUtils.lerp(a.leftPalmX, goalPalmX, smooth);
       a.leftPalmY = THREE.MathUtils.lerp(a.leftPalmY, goalPalmY, smooth);
 
       leftHand.root.position.set(a.leftPalmX, a.leftPalmY, -0.35);
-      leftHand.wristPivot.rotation.set(0.16, 0, -0.02);
+      // Rotate 180° around Z so wrist enters cleanly from the 1弦 (TOP +Y) side,
+      // dorsal back of the true left hand faces camera (+Z), Index(1) aligns to LEFT Fret 1 & Pinky(4) to RIGHT Fret 4!
+      leftHand.root.rotation.set(0, 0, Math.PI);
+      leftHand.wristPivot.rotation.set(0.16, 0, 0.03);
 
-      // Left thumb tucked naturally behind neck
-      leftHand.fingers.thumb.mcpPivot.rotation.set(-0.28, -0.3, -0.22);
-      leftHand.fingers.thumb.pipPivot.rotation.set(0.14, 0, 0);
-      leftHand.fingers.thumb.dipPivot.rotation.set(0.1, 0, 0);
+      // Left thumb tucked cleanly behind the rosewood neck (-Z)
+      leftHand.fingers.thumb.mcpPivot.rotation.set(-0.55, 0.35, 0.25);
+      leftHand.fingers.thumb.pipPivot.rotation.set(0.18, 0, 0);
+      leftHand.fingers.thumb.dipPivot.rotation.set(0.12, 0, 0);
 
       leftHand.root.updateMatrixWorld(true);
 
@@ -506,10 +509,10 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
           cm.grp.position.set(hit.tx, hit.ty, G3D.STRING_Z + 0.04);
           cm.rMat.color.set(hit.color);
         } else {
-          // Relaxed 1-finger-per-fret hovering C-arch cleanly over the middle/lower strings (never shooting past 1弦!)
+          // Relaxed 1-finger-per-fret hovering C-arch cleanly over the middle/upper strings (never blocking bottom fret pills!)
           const homeFret = Math.min(12, baseFret + idx);
           const hx = fret3DPressX(homeFret);
-          const hoverY = THREE.MathUtils.clamp(avgTargetY - 0.15 + (fNum === 2 || fNum === 3 ? 0.35 : -0.15), -1.8, 0.75);
+          const hoverY = THREE.MathUtils.clamp(avgTargetY + 0.2 + (fNum === 2 || fNum === 3 ? -0.35 : 0.25), -0.95, 1.85);
           desiredTarget.set(hx, hoverY, 1.05);
           goalAngles = solveLeftFingerIK3D(fRig, leftHand.palmGroup, desiredTarget, false);
 
@@ -531,7 +534,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         fRig.dipPivot.rotation.set(cur.dipX, 0, 0);
       });
 
-      // ---- 4. Compact Sculpted 3D Holographic Right Hand (Bottom-Right Soundhole/Pickups Entry!) ----
+      // ---- 4. Compact Sculpted 3D Holographic Right Hand (Bottom-Right 6弦 Soundhole/Pickups Entry!) ----
       a.rightCurY = THREE.MathUtils.lerp(a.rightCurY, a.rightTargetY, Math.min(1, dt * 19));
       a.rightTargetY = THREE.MathUtils.lerp(a.rightTargetY, a.rightRestY, Math.min(1, dt * 7.5));
       a.rightStrumRot = THREE.MathUtils.lerp(a.rightStrumRot, a.rightStrumTargetRot, Math.min(1, dt * 16));
@@ -586,7 +589,7 @@ export const Hands3DStage: React.FC<Hands3DStageProps> = ({
         });
       } else {
         // Anatomically TRUE Right-Hand Fingerstyle P-i-m-a Posture over Soundhole:
-        // Forearm enters from bottom-right at +48° so back of hand faces camera cleanly:
+        // Forearm enters from bottom-right (6弦 side) at +48° so back of hand faces camera cleanly:
         // Thumb (P) extends OUTWARD LEFT on bass strings (4/5/6弦) ahead of Index,
         // Index (i) arches down onto 3弦 (+0.4), Middle (m) onto 2弦 (+1.2), Ring (a) onto 1弦 (+2.0), Pinky tucked top-right!
         const bassY = THREE.MathUtils.clamp(a.rightCurY, -2.0, -0.4);

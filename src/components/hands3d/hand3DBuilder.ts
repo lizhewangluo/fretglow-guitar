@@ -272,7 +272,9 @@ function createPalmWithQuadWire(side: 'left' | 'right'): {
   meshGeo: THREE.BufferGeometry;
   wireGeo: THREE.BufferGeometry;
 } {
-  const thumbSign = side === 'left' ? -1 : -1;
+  // True anatomical mirror chirality (with back of hand = +Z, palm = -Z, fingers growing toward +Y):
+  // Right hand has thumb on -X; Left hand has thumb on +X (which becomes -X left after rotating 180° around Z to enter from 1弦 TOP!)
+  const thumbSign = side === 'left' ? 1 : -1;
   // Realistic compact human palm proportions relative to 5.16-unit guitar neck (~4.5cm wide × 4.6cm tall)
   const deform = (ux: number, uy: number, uz: number): THREE.Vector3 => {
     const widthProfile = THREE.MathUtils.lerp(0.74, 1.06, (uy + 1) * 0.5);
@@ -493,13 +495,17 @@ export function buildHoloHand3D(
     return { name, mcpPivot, pipPivot, dipPivot, tipMarker, dipMarker, tipGlassMat, tipGlowMesh, L1, L2, L3 };
   };
 
-  // Delicate, anatomically true 3D hand proportions matching the Douyin reference (~0.58× scale vs guitar neck!):
-  // Knuckle span (±1.82) comfortably covers frets 1–3 on C-major chords without over-splaying!
-  const index = makeFinger('index', [-1.82, 2.02, 0.04], 2.18, 1.42, 1.15, [0.46, 0.41, 0.37, 0.33]);
-  const middle = makeFinger('middle', [-0.61, 2.18, 0.08], 2.42, 1.58, 1.22, [0.48, 0.43, 0.38, 0.34]);
-  const ring = makeFinger('ring', [0.61, 2.08, 0.04], 2.24, 1.46, 1.15, [0.45, 0.4, 0.36, 0.32]);
-  const pinky = makeFinger('pinky', [1.82, 1.78, -0.04], 1.82, 1.18, 0.98, [0.39, 0.35, 0.31, 0.28]);
-  const thumb = makeFinger('thumb', [-2.1, -0.45, -0.18], 1.82, 1.55, 1.28, [0.58, 0.51, 0.45, 0.4]);
+  // Delicate, anatomically true 3D hand proportions (~0.58× scale vs guitar neck):
+  // True mirror chirality:
+  // - Right hand (xSign = +1): index=-1.82 .. pinky=+1.82, thumb=-2.10 (dorsal +Z, palm -Z)
+  // - Left hand  (xSign = -1): index=+1.82 .. pinky=-1.82, thumb=+2.10 (dorsal +Z, palm -Z;
+  //   when rotated 180° around Z to enter from the 1弦 TOP edge, index lands on LEFT Fret 1 & pinky on RIGHT Fret 4!)
+  const xSign = side === 'left' ? -1 : 1;
+  const index = makeFinger('index', [-1.82 * xSign, 2.02, 0.04], 2.18, 1.42, 1.15, [0.46, 0.41, 0.37, 0.33]);
+  const middle = makeFinger('middle', [-0.61 * xSign, 2.18, 0.08], 2.42, 1.58, 1.22, [0.48, 0.43, 0.38, 0.34]);
+  const ring = makeFinger('ring', [0.61 * xSign, 2.08, 0.04], 2.24, 1.46, 1.15, [0.45, 0.4, 0.36, 0.32]);
+  const pinky = makeFinger('pinky', [1.82 * xSign, 1.78, -0.04], 1.82, 1.18, 0.98, [0.39, 0.35, 0.31, 0.28]);
+  const thumb = makeFinger('thumb', [-2.1 * xSign, -0.45, -0.18], 1.82, 1.55, 1.28, [0.58, 0.51, 0.45, 0.4]);
 
   let pickMesh: THREE.Mesh | undefined;
   if (side === 'right') {
